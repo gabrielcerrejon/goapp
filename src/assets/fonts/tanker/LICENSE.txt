@@ -1,0 +1,4 @@
+Font: Tanker
+Source: Fontshare (Indian Type Foundry)
+License: Free for personal and commercial use (ITF Free Font License)
+URL: https://www.fontshare.com/fonts/tanker

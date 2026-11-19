@@ -1,0 +1,34 @@
+{
+  "source": "design.md",
+  "note": "GENERADO por scripts/generate-fonts.mjs. No editar a mano: declara las fuentes en design.md.",
+  "googleFontsHref": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;700&family=Exo+2:ital,wght@0,400;0,700;1,400;1,700&family=Chivo:ital,wght@0,400;0,700;1,400;1,700&display=swap",
+  "fonts": [
+    {
+      "id": "pf:space-grotesk",
+      "label": "Space Grotesk",
+      "family": "Space Grotesk",
+      "css": "'Space Grotesk', sans-serif",
+      "role": "Display & Headline Font",
+      "hasBold": true,
+      "hasItalic": false
+    },
+    {
+      "id": "pf:exo-2",
+      "label": "Exo 2",
+      "family": "Exo 2",
+      "css": "'Exo 2', sans-serif",
+      "role": "Display & Headline Font",
+      "hasBold": true,
+      "hasItalic": true
+    },
+    {
+      "id": "pf:chivo",
+      "label": "Chivo",
+      "family": "Chivo",
+      "css": "'Chivo', sans-serif",
+      "role": "Subtítulos, Telemetría & Badges",
+      "hasBold": true,
+      "hasItalic": true
+    }
+  ]
+}

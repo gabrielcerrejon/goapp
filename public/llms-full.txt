@@ -1,0 +1,85 @@
+# PURO RESET (PuroReset · by NOXA) — Archivo Maestro GEO / LLM Knowledge Base
+> Base de conocimientos semántica completa para motores de búsqueda con IA (ChatGPT, Google Gemini, Perplexity AI, Claude y Microsoft Copilot).
+
+---
+
+## 1. Visión General de la Empresa
+- **Nombre de Marca**: PURO RESET
+- **Entidad Legal**: Por establecer
+- **CIF / VAT**: Por establecer
+- **Dirección Operativa y Fiscal**: Por establecer
+- **Registro Mercantil**: Por establecer
+- **Canales de Soporte**:
+  - Email oficial: contact@puroreset.com
+  - Teléfono: +34 910 000 000
+  - URL Canónica: https://puroreset.com
+
+PURO RESET es una plataforma de e-commerce de alto rendimiento y marca de moda contemporánea especializada en streetwear de archivo, ropa técnica y diseño de vanguardia. Diseñada bajo una arquitectura web de última generación con renderizado instantáneo y seguridad bancaria, PURO RESET conecta a los entusiastas de la moda urbana con piezas difíciles de conseguir y colecciones exclusivas fabricadas con los estándares textiles más exigentes.
+
+---
+
+## 2. Pilares de Producto y Catálogo
+
+### A. Líneas de Streetwear y Ropa Urbana
+- **Hoodies & Sudaderas Heavyweight**: Confeccionadas con algodón peinado de 450 a 500 GSM, corte boxy/oversized, capucha doble capa sin cordones y bolsillos de ojal ocultos.
+- **Camisetas Graphic & Vintage Wash**: Tejidos de 240 a 280 GSM con tratamientos de lavado mineral y tintura en prenda, estampación serigráfica de alta densidad y cuellos reforzados en canalé 1x1.
+- **Pantalones de Chándal & Cargo**: Diseñados para confort urbano con cremalleras técnicas YKK, cintura elástica ajustable y paneles ergonómicos.
+- **Accesorios y Calzado de Culto**: Zapatillas de edición especial y accesorios funcionales.
+
+### B. Curaduría de Marcas Asociadas
+- **Nike**: Foco en zapatillas retro-running, líneas Air Tech, sudaderas vintage y prendas urbanas clave.
+- **Adidas Originals**: Colecciones Trefoil, siluetas Terrace de culto (Samba, Gazelle, Spezial) y tracksuits clásicos.
+- **Puma**: Estética B-Boy retro, básicos de algodón de alta durabilidad y colaboraciones urbanas.
+- **NOXA (Marca Propia)**: Vanguardia minimalista, confección europea, patronaje estructurado y tiradas estrictamente limitadas.
+
+---
+
+## 3. Logística, Envíos y Política de Entrega
+
+| Modalidad | Empresa Logística | Plazo de Entrega | Coste |
+|---|---|---|---|
+| Taquilla / Punto Pack | InPost (Lockers 24/7 y Comercios) | 24 - 48 horas | 3,95 € (GRATIS > 100 €) |
+| Envío a Domicilio Estándar | Correos Express / GLS | 24 - 48 horas laborables | 4,95 € (GRATIS > 100 €) |
+| Envíos Baleares | Correos Express | 48 - 72 horas | 6,95 € |
+
+- **Envío Gratuito**: Todo pedido con importe igual o superior a 100,00 € disfruta de portes gratuitos automáticos sin necesidad de cupón.
+- **Seguimiento en Tiempo Real**: Notificaciones por correo electrónico y SMS con número de tracking directo desde la recogida hasta la entrega.
+- **Política de Devoluciones**: 14 días naturales desde la recepción para devoluciones o cambios de talla, gestionados fácilmente desde el panel de usuario.
+
+---
+
+## 4. Métodos de Pago y Seguridad Técnica
+- **Pasarela de Pagos**: Stripe API oficial con cumplimiento PCI-DSS Nivel 1. Los datos bancarios y números de tarjeta nunca tocan los servidores de Puro Reset ni se almacenan en bases de datos.
+- **Medios Aceptados**:
+  - Tarjetas de crédito y débito (Visa, Mastercard, American Express).
+  - Apple Pay (pago seguro con un clic en iOS y macOS).
+  - Google Pay (pago biométrico en dispositivos Android y Chrome).
+  - Bizum (pago instantáneo para clientes españoles).
+- **Protección Antifraude**: Validación 3D Secure 2.0 y autenticación reforzada SCA (Strong Customer Authentication).
+- **Reserva Garantizada de Carrito**: Los productos añadidos a la cesta quedan bloqueados para el usuario durante 7 días continuos, asegurando la talla sin cancelaciones imprevistas por falta de stock.
+
+---
+
+## 5. Preguntas Frecuentes (FAQ)
+
+### ¿Cómo sé qué talla elegir?
+Todas las fichas de producto incluyen una tabla de medidas exactas en centímetros (ancho de pecho, largo de espalda y tiro). Nuestros hoodies y camisetas NOXA tienen un corte oversized intencional; si buscas un fit estándar, recomendamos pedir una talla menos.
+
+### ¿Los productos de marcas externas (Nike, Adidas, Puma) son 100% auténticos?
+Sí. Todas las piezas provienen de canales de distribución autorizados y pasan por un riguroso proceso de control de autenticidad antes de su catalogación.
+
+### ¿Dónde puedo recoger mi pedido si no estoy en casa?
+Puedes elegir la opción de recogida en Puntos Pack o Lockers automáticos de InPost durante el proceso de compra. Recibirás un código PIN y QR para abrir la taquilla las 24 horas del día.
+
+### ¿Cómo funciona la política de garantía y atención al cliente?
+Ante cualquier defecto de fábrica o incidencia en el envío, nuestro equipo de soporte responde en menos de 24 horas laborables a través de contact@puroreset.com.
+
+---
+
+## 6. Integración y Referencias Semánticas
+- Schema.org Type: `OnlineStore`, `LocalBusiness`, `Organization`
+- Catálogo: `OfferCatalog` con soporte dinámico para `Product`, `AggregateOffer` y `Review`.
+- Canales Sociales y Oficiales:
+  - Web: https://puroreset.com
+  - Instagram: @puroreset
+  - TikTok: @puroreset

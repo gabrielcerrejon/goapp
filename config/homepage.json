@@ -1,0 +1,108 @@
+{
+  "id": "home",
+  "slug": "/",
+  "version": 1,
+  "status": "published",
+  "updatedAt": "2026-11-18T00:00:00.000Z",
+  "publishedAt": "2026-11-18T00:00:00.000Z",
+  "sections": [
+    {
+      "id": "sec_ygt_hero",
+      "name": "Hero: El Videojuego de tu Vida",
+      "type": "ygt_hero",
+      "order": 0,
+      "visibility": { "desktop": true, "tablet": true, "mobile": true, "active": true },
+      "responsive": { "hideOnDesktop": false, "hideOnTablet": false, "hideOnMobile": false },
+      "style": {
+        "paddingY": "pt-16 sm:pt-24 lg:pt-32 pb-16 sm:pb-24",
+        "backgroundColor": "transparent",
+        "maxWidth": "max-w-[1440px]"
+      },
+      "content": {
+        "tag": "Sistema de Vida · Auditoría de Hábitos",
+        "title": "El videojuego de tu vida.",
+        "subtitle": "Tú eliges en qué niveles subes. Solo para ti. Sin algoritmos de validación externa, sin métricas vacías ni comparación social.",
+        "manifesto": "Tú sabes la verdad, tú ves el progreso.",
+        "manifestoBadge": "YOU GOT THIS",
+        "ctaPrimaryText": "Iniciar Sesión con Google",
+        "ctaPrimaryUrl": "/login?redirect=/account",
+        "ctaSecondaryText": "Cómo funciona el sistema",
+        "ctaSecondaryUrl": "#como-funciona",
+        "note1": "Tus datos pertenecen a tu UID privado de Firebase",
+        "note2": "Sincronización instantánea de Google Calendar"
+      },
+      "containers": []
+    },
+    {
+      "id": "sec_ygt_dashboard",
+      "name": "Demostración: Tablero de Niveles",
+      "type": "facets_preview",
+      "order": 1,
+      "visibility": { "desktop": true, "tablet": true, "mobile": true, "active": true },
+      "responsive": { "hideOnDesktop": false, "hideOnTablet": false, "hideOnMobile": false },
+      "style": { "paddingY": "py-10 sm:py-16", "maxWidth": "max-w-[1440px]" },
+      "content": {
+        "badge": "Tablero Personal de Niveles",
+        "title": "Tus Dimensiones & Niveles Reales",
+        "commitment": "88%",
+        "facets": [
+          { "name": "Universidad", "level": "LVL 4", "progress": 80, "color": "blue", "desc": "Álgebra Lineal, Algoritmos & Concurrencia." },
+          { "name": "Negocios", "level": "LVL 3", "progress": 65, "color": "amber", "desc": "Validación de clientes, prospección B2B & propuesta de valor." },
+          { "name": "Gimnasio", "level": "LVL 2", "progress": 45, "color": "emerald", "desc": "Rutina de empuje, sentadillas pesadas & movilidad articular." }
+        ]
+      },
+      "containers": []
+    },
+    {
+      "id": "sec_ygt_pillars",
+      "name": "Pilares: Arquitectura del Hábito",
+      "type": "ygt_pillars",
+      "order": 2,
+      "visibility": { "desktop": true, "tablet": true, "mobile": true, "active": true },
+      "responsive": { "hideOnDesktop": false, "hideOnTablet": false, "hideOnMobile": false },
+      "style": { "paddingY": "py-20 sm:py-28", "maxWidth": "max-w-[1440px]" },
+      "content": {
+        "eyebrow": "Arquitectura del Hábito",
+        "title": "Tres pilares fundamentales",
+        "pillars": [
+          {
+            "num": "01",
+            "title": "Colecciones Intrínsecas",
+            "desc": "Crea tus dimensiones y proyectos (Universidad, Negocios, Salud...) y añade sub-apartados con nivel, fotos y notas. Todo queda vinculado a tu UID privado de Firebase. Nadie más puede ver tus áreas ni tus niveles.",
+            "tag": "Aislamiento por usuario"
+          },
+          {
+            "num": "02",
+            "title": "Sincronización Google Calendar",
+            "desc": "Al iniciar sesión con Google se importan automáticamente tus tareas y bloques agendados. Convierte lo que te propusiste hacer en un registro vivo, accionable y evaluable día a día.",
+            "tag": "OAuth 2.0 automático"
+          },
+          {
+            "num": "03",
+            "title": "Groq AI & Compromiso Real",
+            "desc": "Evalúa tus tareas con 3 estados claros: ✓ Completado, ➖ Medio (Línea Naranja), o ✗ Omitido. Groq AI analiza semánticamente la tarea y actualiza el nivel de la dimensión correspondiente.",
+            "tag": "Auditoría sin simulación"
+          }
+        ]
+      },
+      "containers": []
+    },
+    {
+      "id": "sec_ygt_cta",
+      "name": "Banner CTA Final: Comienza Hoy Mismo",
+      "type": "ygt_cta",
+      "order": 3,
+      "visibility": { "desktop": true, "tablet": true, "mobile": true, "active": true },
+      "responsive": { "hideOnDesktop": false, "hideOnTablet": false, "hideOnMobile": false },
+      "style": { "paddingY": "py-16 sm:py-24", "maxWidth": "max-w-[1440px]" },
+      "content": {
+        "eyebrow": "Comienza Hoy Mismo",
+        "title": "¿Listo para subir de nivel tu propia vida?",
+        "subtitle": "Inicia sesión con tu cuenta de Google. Tu área personal es completamente gratuita, sin suscripciones y privada para ti.",
+        "buttonText": "Iniciar Sesión con Google",
+        "buttonUrl": "/login?redirect=/account"
+      },
+      "containers": []
+    }
+  ]
+}

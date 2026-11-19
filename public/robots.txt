@@ -1,0 +1,49 @@
+# ==============================================================================
+# ROBOTS.TXT - PURO RESET (Control de Rastreo SEO & GEO)
+# ==============================================================================
+
+User-agent: *
+Allow: /
+Allow: /*.webp$
+Allow: /*.png$
+Allow: /*.jpg$
+Allow: /*.jpeg$
+Allow: /*.svg$
+Disallow: /admin/
+Disallow: /account/
+Disallow: /api/
+Disallow: /checkout/
+
+# ------------------------------------------------------------------------------
+# Googlebot-Image (Indexación Prioritaria de Activos Oficiales en Google Imágenes)
+# ------------------------------------------------------------------------------
+User-agent: Googlebot-Image
+Allow: /
+Allow: /*.webp$
+Allow: /*.png$
+Allow: /*.jpg$
+Allow: /*.jpeg$
+Allow: /*.svg$
+
+# ------------------------------------------------------------------------------
+# Rastreadores de Inteligencia Artificial (GEO - Generative Engine Optimization)
+# ------------------------------------------------------------------------------
+User-agent: GPTBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+# ------------------------------------------------------------------------------
+# Índice de Contenidos y Mapa del Sitio
+# ------------------------------------------------------------------------------
+Sitemap: https://puroreset.com/sitemap.xml

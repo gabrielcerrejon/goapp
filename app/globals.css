@@ -1,0 +1,2081 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
+
+@font-face {
+  font-family: 'Compressa VF';
+  src: url('/fonts/CompressaPRO-GX.woff2') format('woff2-variations'),
+       url('/fonts/CompressaPRO-GX.woff2') format('woff2');
+  font-weight: 100 1000;
+  font-stretch: 10% 200%;
+  font-style: normal;
+  font-display: swap;
+}
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 222.2 84% 4.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 84% 4.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222.2 84% 4.9%;
+    --primary: 222.2 47.4% 11.2%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 210 40% 96.1%;
+    --secondary-foreground: 222.2 47.4% 11.2%;
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+    --accent: 210 40% 96.1%;
+    --accent-foreground: 222.2 47.4% 11.2%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 214.3 31.8% 91.4%;
+    --input: 214.3 31.8% 91.4%;
+    --ring: 222.2 84% 4.9%;
+    --radius: 0.5rem;
+    --main-bg: #ffffff;
+    --main-fg: #09090b;
+  }
+
+  .dark {
+    --background: 240 10% 3.9%;
+    --foreground: 0 0% 98%;
+    --card: 240 10% 4.9%;
+    --card-foreground: 0 0% 98%;
+    --popover: 240 10% 3.9%;
+    --popover-foreground: 0 0% 98%;
+    --primary: 0 0% 98%;
+    --primary-foreground: 240 5.9% 10%;
+    --secondary: 240 3.7% 15.9%;
+    --secondary-foreground: 0 0% 98%;
+    --muted: 240 3.7% 15.9%;
+    --muted-foreground: 240 5% 64.9%;
+    --accent: 240 3.7% 15.9%;
+    --accent-foreground: 0 0% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 240 3.7% 15.9%;
+    --input: 240 3.7% 15.9%;
+    --ring: 240 4.9% 83.9%;
+    --main-bg: #09090b;
+    --main-fg: #f4f4f5;
+  }
+
+  /* Color de texto reactivo e independiente para tema claro vs tema oscuro */
+  .theme-dual-color {
+    color: var(--color-light, inherit);
+  }
+  html.dark .theme-dual-color,
+  .dark .theme-dual-color,
+  [data-theme="dark"] .theme-dual-color,
+  .builder-mobile-canvas.dark .theme-dual-color {
+    color: var(--color-dark, var(--color-light, inherit)) !important;
+  }
+
+  /* Global responsive button physics */
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    transition: transform 0.4s cubic-bezier(0.32, 0.72, 0, 1),
+                box-shadow 0.4s cubic-bezier(0.32, 0.72, 0, 1),
+                background-color 0.2s ease,
+                border-color 0.2s ease,
+                color 0.2s ease,
+                opacity 0.2s ease !important;
+    will-change: transform;
+    outline: none;
+  }
+
+  button:not(:disabled):not(.no-tactile-transform):not([class*="-translate-y-"]):not([class*="translate-y-"]):hover,
+  [role="button"]:not(:disabled):not(.no-tactile-transform):not([class*="-translate-y-"]):not([class*="translate-y-"]):hover {
+    transform: translateY(-0.5px) scale(1.005) !important;
+  }
+
+  button:not(:disabled):not(.no-tactile-transform):not([class*="-translate-y-"]):not([class*="translate-y-"]):active,
+  [role="button"]:not(:disabled):not(.no-tactile-transform):not([class*="-translate-y-"]):not([class*="translate-y-"]):active {
+    transform: translateY(0.5px) scale(0.97) !important;
+    transition-duration: 0.1s !important;
+  }
+
+  /* Exención estricta para botones de navegación o flechas que no deben moverse bajo el cursor */
+  .no-tactile-transform,
+  button.no-tactile-transform,
+  button.no-tactile-transform:hover,
+  button.no-tactile-transform:active,
+  button.no-tactile-transform:focus {
+    transform: none !important;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    width: 100%;
+    min-width: 100%;
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    @apply bg-background text-foreground;
+    background-color: var(--main-bg, #ffffff);
+    color: var(--main-fg, #09090b);
+    transition: background-color 0.3s ease, color 0.3s ease;
+    width: 100%;
+    min-width: 100%;
+    min-height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow-x: hidden;
+  }
+}
+
+/* =========================================================
+   Barra lateral de scroll sin bordes (Seamless Borderless Scrollbar)
+   ========================================================= */
+html, body, * {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.22) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 0, 0, 0.22);
+  border-radius: 9999px;
+  border: none !important;
+  box-shadow: none !important;
+  transition: background-color 0.2s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(0, 0, 0, 0.4);
+}
+
+::-webkit-scrollbar-thumb:active {
+  background-color: rgba(0, 0, 0, 0.6);
+}
+
+::-webkit-scrollbar-button {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent !important;
+  border: none !important;
+}
+
+/* =========================================================
+   Mobile Viewport Simulation for Homepage Builder Canvas
+   Overrides Tailwind desktop media queries inside .builder-mobile-canvas
+   so that mobile preview is 100% faithful to shrinking the window
+   ========================================================= */
+.builder-mobile-canvas {
+  max-width: 100% !important;
+  overflow-x: hidden !important;
+  overflow-wrap: break-word;
+  hyphens: manual;
+  box-sizing: border-box !important;
+}
+
+.builder-mobile-canvas .flex.md\:hidden {
+  display: flex !important;
+}
+.builder-mobile-canvas .inline-flex.md\:hidden {
+  display: inline-flex !important;
+}
+.builder-mobile-canvas .grid.md\:hidden {
+  display: grid !important;
+}
+.builder-mobile-canvas .block.md\:hidden {
+  display: block !important;
+}
+.builder-mobile-canvas .md\:hidden:not(.flex):not(.inline-flex):not(.grid) {
+  display: block !important;
+}
+
+.builder-mobile-canvas .hidden.md\:block,
+.builder-mobile-canvas .hidden.md\:flex,
+.builder-mobile-canvas .hidden.md\:inline-flex,
+.builder-mobile-canvas .hidden.md\:inline-block,
+.builder-mobile-canvas .hidden.md\:inline,
+.builder-mobile-canvas .hidden.md\:grid {
+  display: none !important;
+}
+
+/* En el simulador de móvil y pantallas táctiles, suprime overlays y botones que dependen de hover de escritorio */
+.builder-mobile-canvas .group-hover\:opacity-100,
+[data-simulator="true"] .group-hover\:opacity-100 {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.builder-mobile-canvas .md\:flex-row {
+  flex-direction: column !important;
+}
+
+.builder-mobile-canvas .md\:flex-row-reverse {
+  flex-direction: column-reverse !important;
+}
+
+.builder-mobile-canvas .md\:grid-cols-2:not(.category-grid-cols),
+.builder-mobile-canvas .md\:grid-cols-3:not(.category-grid-cols) {
+  grid-template-columns: repeat(1, minmax(0, 1fr)) !important;
+}
+
+.builder-mobile-canvas .md\:grid-cols-4:not(.category-grid-cols),
+.builder-mobile-canvas .lg\:grid-cols-4:not(.category-grid-cols) {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+.builder-mobile-canvas .sm\:grid-cols-3:not(.category-grid-cols),
+.builder-mobile-canvas .md\:grid-cols-4:not(.category-grid-cols),
+.builder-mobile-canvas .lg\:grid-cols-6:not(.category-grid-cols) {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+.builder-mobile-canvas .sm\:py-16,
+.builder-mobile-canvas .sm\:py-20,
+.builder-mobile-canvas .sm\:py-28,
+.builder-mobile-canvas .sm\:py-32 {
+  padding-top: 2.25rem !important;
+  padding-bottom: 2.25rem !important;
+}
+
+/* Responsive mobile text containment */
+.builder-mobile-canvas h1,
+.builder-mobile-canvas h2,
+.builder-mobile-canvas h3,
+.builder-mobile-canvas p,
+.builder-mobile-canvas span {
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+/* Guard against desktop Tailwind media queries bleeding into the mobile phone simulator */
+.builder-mobile-canvas .md\:text-6xl,
+.builder-mobile-canvas .lg\:text-7xl,
+.builder-mobile-canvas .sm\:text-6xl {
+  font-size: 1.75rem;
+  line-height: 1.15;
+}
+.builder-mobile-canvas .md\:text-5xl,
+.builder-mobile-canvas .sm\:text-5xl {
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+/* Hide scrollbar utility for clean mobile carousels */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* ==========================================================================
+   CANONICAL RESPONSIVE ENGINE: 3 SCREEN WIDTH RANGES
+   - Móvil:      < 768px          (@media (max-width: 767px))  [Ref: 390px iPhone Pro]
+   - Tablet:     768px a 1023px   (@media (min-width: 768px) and (max-width: 1023px)) [Ref: 768px iPad]
+   - Ordenador:  >= 1024px        (@media (min-width: 1024px))    [Ref: 1536px MacBook]
+   Garantiza paridad visual 100% exacta (1:1) entre el Editor Visual y la Web Storefront.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   VALORES BASE POR DEFECTO (Mobile-First Fallbacks)
+   -------------------------------------------------------------------------- */
+.ft-decoupled-transform {
+  transform: translate3d(var(--ft-x-mobile, 0px), var(--ft-y-mobile, 0px), 0);
+  z-index: var(--ft-z-mobile, auto);
+}
+
+.ft-responsive-size {
+  width: var(--ft-w-mobile, auto);
+  height: var(--ft-h-mobile, auto);
+  max-width: 100%;
+}
+
+.responsive-el-align {
+  justify-content: var(--el-justify-mobile, center);
+  align-items: var(--el-items-mobile, center);
+  text-align: var(--el-align-mobile, center);
+  align-self: var(--el-self-mobile, center);
+}
+
+.section-responsive-padding {
+  padding-top: var(--sec-pt-mobile, 24px);
+  padding-bottom: var(--sec-pb-mobile, 24px);
+}
+
+.responsive-heading-size {
+  font-size: var(--dynamic-font-size, var(--font-size-mobile, inherit));
+  line-height: var(--line-height-mobile, 1.08);
+  text-align: var(--el-align-mobile, inherit);
+}
+
+.responsive-text-size {
+  font-size: var(--dynamic-font-size, var(--text-font-size-mobile, inherit));
+  line-height: var(--line-height-mobile, 1.625);
+  text-align: var(--el-align-mobile, inherit);
+}
+
+.responsive-btn-size {
+  font-size: var(--dynamic-button-font-size, var(--btn-font-mobile, inherit));
+}
+
+.responsive-svg-size {
+  height: var(--dynamic-svg-height, var(--svg-h-mobile, var(--svg-h-desktop, 48px)));
+  width: var(--dynamic-svg-width, var(--svg-w-mobile, var(--svg-w-desktop, auto)));
+  max-width: 100%;
+  max-height: none;
+}
+
+.responsive-svg-size > svg {
+  height: 100% !important;
+  width: var(--dynamic-svg-width, var(--svg-w-mobile, var(--svg-w-desktop, auto))) !important;
+  max-height: none !important;
+  max-width: 100% !important;
+}
+
+.hero-responsive-min-height {
+  min-height: var(--hero-min-h-mobile, 580px);
+}
+
+.bg-image-responsive {
+  object-position: var(--bg-pos-mobile, 50% 50%);
+}
+
+.has-image-crop {
+  position: absolute !important;
+  width: var(--crop-w-mobile, 100%) !important;
+  height: var(--crop-h-mobile, 100%) !important;
+  left: var(--crop-left-mobile, 0%) !important;
+  top: var(--crop-top-mobile, 0%) !important;
+  max-width: none !important;
+  max-height: none !important;
+  object-fit: cover !important;
+}
+
+/* ==========================================================================
+   RANGO 1: MÓVIL (< 768px)
+   ========================================================================== */
+@media (max-width: 767px) {
+  .ft-decoupled-transform {
+    transform: translate3d(var(--ft-x-mobile, 0px), var(--ft-y-mobile, 0px), 0) !important;
+    z-index: var(--ft-z-mobile, auto) !important;
+  }
+  .ft-responsive-size {
+    width: var(--ft-w-mobile, auto) !important;
+    height: var(--ft-h-mobile, auto) !important;
+    max-width: 100% !important;
+  }
+  .responsive-el-align {
+    justify-content: var(--el-justify-mobile, center) !important;
+    align-items: var(--el-items-mobile, center) !important;
+    text-align: var(--el-align-mobile, center) !important;
+    align-self: var(--el-self-mobile, center) !important;
+  }
+  .section-responsive-padding {
+    padding-top: var(--sec-pt-mobile, 24px) !important;
+    padding-bottom: var(--sec-pb-mobile, 24px) !important;
+  }
+  .responsive-heading-size {
+    font-size: var(--dynamic-font-size, var(--font-size-mobile, inherit)) !important;
+    line-height: var(--line-height-mobile, 1.08) !important;
+    text-align: var(--el-align-mobile, inherit) !important;
+  }
+  .responsive-text-size {
+    font-size: var(--dynamic-font-size, var(--text-font-size-mobile, inherit)) !important;
+    line-height: var(--line-height-mobile, 1.625) !important;
+    text-align: var(--el-align-mobile, inherit) !important;
+  }
+  .responsive-btn-size {
+    font-size: var(--dynamic-button-font-size, var(--btn-font-mobile, inherit)) !important;
+  }
+  .responsive-svg-size {
+    height: var(--dynamic-svg-height, var(--svg-h-mobile, var(--svg-h-desktop, 48px))) !important;
+    width: var(--dynamic-svg-width, var(--svg-w-mobile, var(--svg-w-desktop, auto))) !important;
+    max-width: 100% !important;
+    max-height: none !important;
+  }
+  .responsive-svg-size > svg {
+    height: 100% !important;
+    width: var(--dynamic-svg-width, var(--svg-w-mobile, var(--svg-w-desktop, auto))) !important;
+    max-height: none !important;
+    max-width: 100% !important;
+  }
+  .hero-responsive-min-height {
+    min-height: var(--hero-min-h-mobile, 580px) !important;
+  }
+  .bg-image-responsive {
+    object-position: var(--bg-pos-mobile, 50% 50%) !important;
+  }
+  .has-image-crop {
+    width: var(--crop-w-mobile, 100%) !important;
+    height: var(--crop-h-mobile, 100%) !important;
+    left: var(--crop-left-mobile, 0%) !important;
+    top: var(--crop-top-mobile, 0%) !important;
+  }
+}
+
+/* ==========================================================================
+   RANGO 2: TABLET (768px a 1023px)
+   ========================================================================== */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .ft-decoupled-transform {
+    transform: translate3d(var(--ft-x-tablet, 0px), var(--ft-y-tablet, 0px), 0) !important;
+    z-index: var(--ft-z-tablet, auto) !important;
+  }
+  .ft-responsive-size {
+    width: var(--ft-w-tablet, auto) !important;
+    height: var(--ft-h-tablet, auto) !important;
+    max-width: 100% !important;
+  }
+  .responsive-el-align {
+    justify-content: var(--el-justify-tablet, center) !important;
+    align-items: var(--el-items-tablet, center) !important;
+    text-align: var(--el-align-tablet, center) !important;
+    align-self: var(--el-self-tablet, center) !important;
+  }
+  .section-responsive-padding {
+    padding-top: var(--sec-pt-tablet, var(--sec-pt-desktop, 36px)) !important;
+    padding-bottom: var(--sec-pb-tablet, var(--sec-pb-desktop, 36px)) !important;
+  }
+  .responsive-heading-size {
+    font-size: var(--dynamic-font-size, var(--font-size-tablet, inherit)) !important;
+    line-height: var(--line-height-tablet, 1.15) !important;
+    text-align: var(--el-align-tablet, inherit) !important;
+  }
+  .responsive-text-size {
+    font-size: var(--dynamic-font-size, var(--text-font-size-tablet, inherit)) !important;
+    line-height: var(--line-height-tablet, 1.6) !important;
+    text-align: var(--el-align-tablet, inherit) !important;
+  }
+  .responsive-btn-size {
+    font-size: var(--dynamic-button-font-size, var(--btn-font-tablet, inherit)) !important;
+  }
+  .responsive-svg-size {
+    height: var(--dynamic-svg-height, var(--svg-h-tablet, 72px)) !important;
+    width: var(--dynamic-svg-width, var(--svg-w-tablet, auto)) !important;
+    max-width: 100% !important;
+    max-height: none !important;
+  }
+  .responsive-svg-size > svg {
+    height: 100% !important;
+    width: var(--dynamic-svg-width, var(--svg-w-tablet, auto)) !important;
+    max-height: none !important;
+    max-width: 100% !important;
+  }
+  .hero-responsive-min-height {
+    min-height: var(--hero-min-h-tablet, var(--hero-min-h-desktop, 720px)) !important;
+  }
+  .bg-image-responsive {
+    object-position: var(--bg-pos-tablet, var(--bg-pos-desktop, 50% 50%)) !important;
+  }
+  .has-image-crop {
+    width: var(--crop-w-tablet, var(--crop-w-desktop, 100%)) !important;
+    height: var(--crop-h-tablet, var(--crop-h-desktop, 100%)) !important;
+    left: var(--crop-left-tablet, var(--crop-left-desktop, 0%)) !important;
+    top: var(--crop-top-tablet, var(--crop-top-desktop, 0%)) !important;
+  }
+}
+
+/* ==========================================================================
+   RANGO 3: ORDENADOR / ESCRITORIO (>= 1024px)
+   ========================================================================== */
+@media (min-width: 1024px) {
+  .ft-decoupled-transform {
+    transform: translate3d(var(--ft-x-desktop, 0px), var(--ft-y-desktop, 0px), 0) !important;
+    z-index: var(--ft-z-desktop, auto) !important;
+  }
+  .ft-responsive-size {
+    width: var(--ft-w-desktop, auto) !important;
+    height: var(--ft-h-desktop, auto) !important;
+    max-width: none !important;
+  }
+  .responsive-el-align {
+    justify-content: var(--el-justify-desktop, center) !important;
+    align-items: var(--el-items-desktop, center) !important;
+    text-align: var(--el-align-desktop, center) !important;
+    align-self: var(--el-self-desktop, center) !important;
+  }
+  .section-responsive-padding {
+    padding-top: var(--sec-pt-desktop, 44px) !important;
+    padding-bottom: var(--sec-pb-desktop, 44px) !important;
+  }
+  .responsive-heading-size {
+    font-size: var(--dynamic-font-size, var(--font-size-desktop, inherit)) !important;
+    line-height: var(--line-height-desktop, 1.08) !important;
+    text-align: var(--el-align-desktop, inherit) !important;
+  }
+  .responsive-text-size {
+    font-size: var(--dynamic-font-size, var(--text-font-size-desktop, inherit)) !important;
+    line-height: var(--line-height-desktop, 1.625) !important;
+    text-align: var(--el-align-desktop, inherit) !important;
+  }
+  .responsive-btn-size {
+    font-size: var(--dynamic-button-font-size, var(--btn-font-desktop, inherit)) !important;
+  }
+  .responsive-svg-size {
+    height: var(--dynamic-svg-height, var(--svg-h-desktop, 96px)) !important;
+    width: var(--dynamic-svg-width, var(--svg-w-desktop, auto)) !important;
+    max-width: 100% !important;
+    max-height: none !important;
+  }
+  .responsive-svg-size > svg {
+    height: 100% !important;
+    width: var(--dynamic-svg-width, var(--svg-w-desktop, auto)) !important;
+    max-height: none !important;
+    max-width: 100% !important;
+  }
+  .hero-responsive-min-height {
+    min-height: var(--hero-min-h-desktop, 860px) !important;
+  }
+  .bg-image-responsive {
+    object-position: var(--bg-pos-desktop, 50% 50%) !important;
+  }
+  .has-image-crop {
+    width: var(--crop-w-desktop, 100%) !important;
+    height: var(--crop-h-desktop, 100%) !important;
+    left: var(--crop-left-desktop, 0%) !important;
+    top: var(--crop-top-desktop, 0%) !important;
+  }
+}
+
+/* ==========================================================================
+   SIMULADOR DEL EDITOR VISUAL (Canvas de Móvil, Tablet y Ordenador)
+   Aplica idénticos valores en los mockups de edición (.builder-*-canvas / data-active-viewport)
+   ========================================================================== */
+
+/* --- Mockup Móvil (.builder-mobile-canvas / [data-active-viewport="mobile"]) --- */
+.builder-mobile-canvas .ft-decoupled-transform,
+[data-active-viewport="mobile"] .ft-decoupled-transform {
+  transform: translate3d(var(--ft-x-mobile, 0px), var(--ft-y-mobile, 0px), 0) !important;
+  z-index: var(--ft-z-mobile, auto) !important;
+}
+.builder-mobile-canvas .ft-responsive-size,
+[data-active-viewport="mobile"] .ft-responsive-size {
+  width: var(--ft-w-mobile, auto) !important;
+  height: var(--ft-h-mobile, auto) !important;
+  max-width: 100% !important;
+}
+.builder-mobile-canvas .responsive-el-align,
+[data-active-viewport="mobile"] .responsive-el-align {
+  justify-content: var(--el-justify-mobile, center) !important;
+  align-items: var(--el-items-mobile, center) !important;
+  text-align: var(--el-align-mobile, center) !important;
+  align-self: var(--el-self-mobile, center) !important;
+}
+.builder-mobile-canvas .section-responsive-padding,
+[data-active-viewport="mobile"] .section-responsive-padding {
+  padding-top: var(--sec-pt-mobile, 24px) !important;
+  padding-bottom: var(--sec-pb-mobile, 24px) !important;
+}
+.builder-mobile-canvas .responsive-heading-size,
+[data-active-viewport="mobile"] .responsive-heading-size {
+  font-size: var(--dynamic-font-size, var(--font-size-mobile, inherit)) !important;
+  line-height: var(--line-height-mobile, 1.08) !important;
+  text-align: var(--el-align-mobile, inherit) !important;
+}
+.builder-mobile-canvas .responsive-text-size,
+[data-active-viewport="mobile"] .responsive-text-size {
+  font-size: var(--dynamic-font-size, var(--text-font-size-mobile, inherit)) !important;
+  line-height: var(--line-height-mobile, 1.625) !important;
+  text-align: var(--el-align-mobile, inherit) !important;
+}
+.builder-mobile-canvas .responsive-btn-size,
+[data-active-viewport="mobile"] .responsive-btn-size {
+  font-size: var(--dynamic-button-font-size, var(--btn-font-mobile, inherit)) !important;
+}
+.builder-mobile-canvas .responsive-svg-size,
+[data-active-viewport="mobile"] .responsive-svg-size {
+  height: var(--dynamic-svg-height, var(--svg-h-mobile, var(--svg-h-desktop, 48px))) !important;
+  width: var(--dynamic-svg-width, var(--svg-w-mobile, var(--svg-w-desktop, auto))) !important;
+  max-width: 100% !important;
+  max-height: none !important;
+}
+.builder-mobile-canvas .responsive-svg-size > svg,
+[data-active-viewport="mobile"] .responsive-svg-size > svg {
+  height: 100% !important;
+  width: var(--dynamic-svg-width, var(--svg-w-mobile, var(--svg-w-desktop, auto))) !important;
+  max-height: none !important;
+  max-width: 100% !important;
+}
+.builder-mobile-canvas .hero-responsive-min-height,
+[data-active-viewport="mobile"] .hero-responsive-min-height {
+  min-height: var(--hero-min-h-mobile, 580px) !important;
+}
+.builder-mobile-canvas .bg-image-responsive,
+[data-active-viewport="mobile"] .bg-image-responsive {
+  object-position: var(--bg-pos-mobile, 50% 50%) !important;
+}
+.builder-mobile-canvas .has-image-crop,
+[data-active-viewport="mobile"] .has-image-crop {
+  width: var(--crop-w-mobile, 100%) !important;
+  height: var(--crop-h-mobile, 100%) !important;
+  left: var(--crop-left-mobile, 0%) !important;
+  top: var(--crop-top-mobile, 0%) !important;
+}
+
+/* --- Mockup Tablet (.builder-tablet-canvas / [data-active-viewport="tablet"]) --- */
+.builder-tablet-canvas .ft-decoupled-transform,
+[data-active-viewport="tablet"] .ft-decoupled-transform {
+  transform: translate3d(var(--ft-x-tablet, 0px), var(--ft-y-tablet, 0px), 0) !important;
+  z-index: var(--ft-z-tablet, auto) !important;
+}
+.builder-tablet-canvas .ft-responsive-size,
+[data-active-viewport="tablet"] .ft-responsive-size {
+  width: var(--ft-w-tablet, auto) !important;
+  height: var(--ft-h-tablet, auto) !important;
+  max-width: 100% !important;
+}
+.builder-tablet-canvas .responsive-el-align,
+[data-active-viewport="tablet"] .responsive-el-align {
+  justify-content: var(--el-justify-tablet, center) !important;
+  align-items: var(--el-items-tablet, center) !important;
+  text-align: var(--el-align-tablet, center) !important;
+  align-self: var(--el-self-tablet, center) !important;
+}
+.builder-tablet-canvas .section-responsive-padding,
+[data-active-viewport="tablet"] .section-responsive-padding {
+  padding-top: var(--sec-pt-tablet, var(--sec-pt-desktop, 36px)) !important;
+  padding-bottom: var(--sec-pb-tablet, var(--sec-pb-desktop, 36px)) !important;
+}
+.builder-tablet-canvas .responsive-heading-size,
+[data-active-viewport="tablet"] .responsive-heading-size {
+  font-size: var(--dynamic-font-size, var(--font-size-tablet, inherit)) !important;
+  line-height: var(--line-height-tablet, 1.15) !important;
+  text-align: var(--el-align-tablet, inherit) !important;
+}
+.builder-tablet-canvas .responsive-text-size,
+[data-active-viewport="tablet"] .responsive-text-size {
+  font-size: var(--dynamic-font-size, var(--text-font-size-tablet, inherit)) !important;
+  line-height: var(--line-height-tablet, 1.6) !important;
+  text-align: var(--el-align-tablet, inherit) !important;
+}
+.builder-tablet-canvas .responsive-btn-size,
+[data-active-viewport="tablet"] .responsive-btn-size {
+  font-size: var(--dynamic-button-font-size, var(--btn-font-tablet, inherit)) !important;
+}
+.builder-tablet-canvas .responsive-svg-size,
+[data-active-viewport="tablet"] .responsive-svg-size {
+  height: var(--dynamic-svg-height, var(--svg-h-tablet, 72px)) !important;
+  width: var(--dynamic-svg-width, var(--svg-w-tablet, auto)) !important;
+  max-width: 100% !important;
+  max-height: none !important;
+}
+.builder-tablet-canvas .responsive-svg-size > svg,
+[data-active-viewport="tablet"] .responsive-svg-size > svg {
+  height: 100% !important;
+  width: var(--dynamic-svg-width, var(--svg-w-tablet, auto)) !important;
+  max-height: none !important;
+  max-width: 100% !important;
+}
+.builder-tablet-canvas .hero-responsive-min-height,
+[data-active-viewport="tablet"] .hero-responsive-min-height {
+  min-height: var(--hero-min-h-tablet, var(--hero-min-h-desktop, 720px)) !important;
+}
+.builder-tablet-canvas .bg-image-responsive,
+[data-active-viewport="tablet"] .bg-image-responsive {
+  object-position: var(--bg-pos-tablet, var(--bg-pos-desktop, 50% 50%)) !important;
+}
+.builder-tablet-canvas .has-image-crop,
+[data-active-viewport="tablet"] .has-image-crop {
+  width: var(--crop-w-tablet, var(--crop-w-desktop, 100%)) !important;
+  height: var(--crop-h-tablet, var(--crop-h-desktop, 100%)) !important;
+  left: var(--crop-left-tablet, var(--crop-left-desktop, 0%)) !important;
+  top: var(--crop-top-tablet, var(--crop-top-desktop, 0%)) !important;
+}
+
+/* --- Mockup Ordenador / Escritorio ([data-active-viewport="desktop"]) --- */
+[data-active-viewport="desktop"] .ft-decoupled-transform {
+  transform: translate3d(var(--ft-x-desktop, 0px), var(--ft-y-desktop, 0px), 0) !important;
+  z-index: var(--ft-z-desktop, auto) !important;
+}
+[data-active-viewport="desktop"] .ft-responsive-size {
+  width: var(--ft-w-desktop, auto) !important;
+  height: var(--ft-h-desktop, auto) !important;
+  max-width: none !important;
+}
+[data-active-viewport="desktop"] .responsive-el-align {
+  justify-content: var(--el-justify-desktop, center) !important;
+  align-items: var(--el-items-desktop, center) !important;
+  text-align: var(--el-align-desktop, center) !important;
+  align-self: var(--el-self-desktop, center) !important;
+}
+[data-active-viewport="desktop"] .section-responsive-padding {
+  padding-top: var(--sec-pt-desktop, 44px) !important;
+  padding-bottom: var(--sec-pb-desktop, 44px) !important;
+}
+[data-active-viewport="desktop"] .responsive-heading-size {
+  font-size: var(--dynamic-font-size, var(--font-size-desktop, inherit)) !important;
+  line-height: var(--line-height-desktop, 1.08) !important;
+  text-align: var(--el-align-desktop, inherit) !important;
+}
+[data-active-viewport="desktop"] .responsive-text-size {
+  font-size: var(--dynamic-font-size, var(--text-font-size-desktop, inherit)) !important;
+  line-height: var(--line-height-desktop, 1.625) !important;
+  text-align: var(--el-align-desktop, inherit) !important;
+}
+[data-active-viewport="desktop"] .responsive-btn-size {
+  font-size: var(--dynamic-button-font-size, var(--btn-font-desktop, inherit)) !important;
+}
+[data-active-viewport="desktop"] .responsive-svg-size {
+  height: var(--dynamic-svg-height, var(--svg-h-desktop, 96px)) !important;
+  width: var(--dynamic-svg-width, var(--svg-w-desktop, auto)) !important;
+  max-width: 100% !important;
+  max-height: none !important;
+}
+[data-active-viewport="desktop"] .responsive-svg-size > svg {
+  height: 100% !important;
+  width: var(--dynamic-svg-width, var(--svg-w-desktop, auto)) !important;
+  max-height: none !important;
+  max-width: 100% !important;
+}
+[data-active-viewport="desktop"] .hero-responsive-min-height {
+  min-height: var(--hero-min-h-desktop, 860px) !important;
+}
+[data-active-viewport="desktop"] .bg-image-responsive {
+  object-position: var(--bg-pos-desktop, 50% 50%) !important;
+}
+[data-active-viewport="desktop"] .has-image-crop {
+  width: var(--crop-w-desktop, 100%) !important;
+  height: var(--crop-h-desktop, 100%) !important;
+  left: var(--crop-left-desktop, 0%) !important;
+  top: var(--crop-top-desktop, 0%) !important;
+}
+
+
+/* =========================================================
+   High-End Visual Design & Apple HIG Design System Tokens
+   ========================================================= */
+
+/* Apple-grade Liquid Glass surfaces for control and navigation layer */
+.liquid-glass-regular,
+.surface-liquid-glass {
+  background-color: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.04), 
+              0 1px 3px 0 rgba(0, 0, 0, 0.02), 
+              inset 0 1px 0 0 rgba(255, 255, 255, 0.85);
+}
+
+.surface-translucent {
+  background-color: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  box-shadow: 0 1px 4px 0 rgba(0, 0, 0, 0.03);
+}
+
+.surface-fluid-glass {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.64) 0%, rgba(255, 255, 255, 0.38) 100%);
+  backdrop-filter: blur(26px) saturate(165%);
+  -webkit-backdrop-filter: blur(26px) saturate(165%);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.72);
+}
+
+.dark .surface-fluid-glass {
+  background: linear-gradient(180deg, rgba(7, 10, 18, 0.62) 0%, rgba(7, 10, 18, 0.38) 100%);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+}
+
+.liquid-glass-clear {
+  background-color: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow: 0 4px 18px 0 rgba(0, 0, 0, 0.04), inset 0 1px 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.dark .liquid-glass-regular,
+.dark .surface-liquid-glass {
+  background-color: rgba(12, 12, 14, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.5), 
+              0 1px 3px 0 rgba(0, 0, 0, 0.3), 
+              inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+}
+
+.dark .surface-translucent {
+  background-color: rgba(18, 18, 22, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 1px 4px 0 rgba(0, 0, 0, 0.4);
+}
+
+.dark .surface-fluid-glass {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.64) 0%, rgba(255, 255, 255, 0.38) 100%);
+  backdrop-filter: blur(26px) saturate(165%);
+  -webkit-backdrop-filter: blur(26px) saturate(165%);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.72);
+}
+
+.dark .surface-fluid-glass {
+  background: linear-gradient(180deg, rgba(7, 10, 18, 0.62) 0%, rgba(7, 10, 18, 0.38) 100%);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+}
+
+.liquid-glass-clear {
+  background-color: rgba(12, 12, 14, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: 0 4px 18px 0 rgba(0, 0, 0, 0.5), inset 0 1px 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.liquid-glass-dark {
+  background-color: rgba(18, 20, 26, 0.82);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 6px 24px 0 rgba(0, 0, 0, 0.28), inset 0 1px 0 0 rgba(255, 255, 255, 0.15);
+}
+
+/* =========================================================
+   Unified Tactile Button System (Apple tactile feel)
+   ========================================================= */
+.tactile-btn,
+.btn-tactile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.18s cubic-bezier(0.32, 0.72, 0, 1),
+              box-shadow 0.18s cubic-bezier(0.32, 0.72, 0, 1),
+              background-color 0.15s ease,
+              border-color 0.15s ease,
+              color 0.15s ease,
+              opacity 0.15s ease;
+  will-change: transform;
+  outline: none;
+}
+
+.tactile-btn:hover,
+.btn-tactile:hover {
+  transform: translateY(-0.75px) scale(1.008);
+}
+
+.tactile-btn:active,
+.btn-tactile:active {
+  transform: translateY(0.5px) scale(0.985);
+  transition-duration: 0.06s;
+}
+
+.tactile-btn:focus-visible,
+.btn-tactile:focus-visible {
+  outline: 2px solid rgba(0, 0, 0, 0.7);
+  outline-offset: 2px;
+}
+
+.tactile-btn:disabled,
+.btn-tactile:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+/* Reusable Liquid Glass Button (Apple HIG Stained Glass with dynamic CSS variables) */
+.btn-liquid-glass {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--glass-bg, rgba(255, 255, 255, 0.72));
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.65));
+  color: var(--glass-color, #171717);
+  box-shadow: var(--glass-shadow, 0 2px 8px -1px rgba(0, 0, 0, 0.04), inset 0 1px 0 0 rgba(255, 255, 255, 0.9));
+  transition: transform 0.18s cubic-bezier(0.32, 0.72, 0, 1),
+              box-shadow 0.18s cubic-bezier(0.32, 0.72, 0, 1),
+              background-color 0.18s ease,
+              border-color 0.18s ease,
+              color 0.18s ease;
+  will-change: transform;
+  outline: none;
+}
+
+.btn-liquid-glass:hover {
+  background-color: var(--glass-bg-hover, rgba(255, 255, 255, 0.88));
+  border-color: var(--glass-border-hover, rgba(255, 255, 255, 0.85));
+  color: var(--glass-color-hover, var(--glass-color, #000000));
+  box-shadow: var(--glass-shadow-hover, 0 4px 14px -2px rgba(0, 0, 0, 0.07), inset 0 1px 0 0 rgba(255, 255, 255, 0.95));
+  transform: translateY(-0.75px) scale(1.008);
+}
+
+.btn-liquid-glass:active {
+  background-color: var(--glass-bg-active, rgba(255, 255, 255, 0.75));
+  transform: translateY(0.5px) scale(0.985);
+  box-shadow: var(--glass-shadow-active, 0 1px 3px 0 rgba(0, 0, 0, 0.04), inset 0 1px 0 0 rgba(255, 255, 255, 0.7));
+  transition-duration: 0.06s;
+}
+
+.btn-liquid-glass:focus-visible {
+  outline: 2px solid var(--glass-focus, rgba(0, 0, 0, 0.6));
+  outline-offset: 2px;
+}
+
+/* Reusable Liquid Glass Button in Dark Mode */
+.dark .btn-liquid-glass {
+  background-color: var(--glass-bg, rgba(255, 255, 255, 0.08));
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.14));
+  color: var(--glass-color, #f4f4f5);
+  box-shadow: var(--glass-shadow, 0 2px 8px -1px rgba(0, 0, 0, 0.5), inset 0 1px 0 0 rgba(255, 255, 255, 0.15));
+}
+
+.dark .btn-liquid-glass:hover {
+  background-color: var(--glass-bg-hover, rgba(255, 255, 255, 0.16));
+  border-color: var(--glass-border-hover, rgba(255, 255, 255, 0.25));
+  color: var(--glass-color-hover, var(--glass-color, #ffffff));
+  box-shadow: var(--glass-shadow-hover, 0 4px 14px -2px rgba(0, 0, 0, 0.6), inset 0 1px 0 0 rgba(255, 255, 255, 0.25));
+  transform: translateY(-0.75px) scale(1.008);
+}
+
+.dark .btn-liquid-glass:active {
+  background-color: var(--glass-bg-active, rgba(255, 255, 255, 0.06));
+  transform: translateY(0.5px) scale(0.985);
+  box-shadow: var(--glass-shadow-active, 0 1px 3px 0 rgba(0, 0, 0, 0.4), inset 0 1px 0 0 rgba(255, 255, 255, 0.1));
+}
+
+.dark .btn-liquid-glass:focus-visible {
+  outline: 2px solid var(--glass-focus, rgba(255, 255, 255, 0.8));
+  outline-offset: 2px;
+}
+
+/* Reusable Liquid Glass Badge / Pill (Apple HIG Indicator) */
+.badge-liquid-glass {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--glass-bg, rgba(255, 255, 255, 0.72));
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.65));
+  color: var(--glass-color, #171717);
+  box-shadow: var(--glass-shadow, 0 1px 4px 0 rgba(0, 0, 0, 0.04), inset 0 1px 0 0 rgba(255, 255, 255, 0.9));
+  transition: transform 0.18s cubic-bezier(0.32, 0.72, 0, 1),
+              box-shadow 0.18s cubic-bezier(0.32, 0.72, 0, 1),
+              background-color 0.18s ease,
+              border-color 0.18s ease,
+              color 0.18s ease;
+}
+
+.dark .badge-liquid-glass {
+  background-color: var(--glass-bg, rgba(255, 255, 255, 0.10));
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.16));
+  color: var(--glass-color, #f4f4f5);
+  box-shadow: var(--glass-shadow, 0 1px 4px 0 rgba(0, 0, 0, 0.4), inset 0 1px 0 0 rgba(255, 255, 255, 0.15));
+}
+
+/* Tactile Card Interaction */
+.tactile-card {
+  transition: transform 0.24s cubic-bezier(0.32, 0.72, 0, 1),
+              box-shadow 0.24s cubic-bezier(0.32, 0.72, 0, 1),
+              border-color 0.2s ease;
+  will-change: transform;
+}
+
+.tactile-card:hover {
+  transform: translateY(-1.5px);
+  box-shadow: 0 6px 20px -3px rgba(0, 0, 0, 0.05), 0 2px 5px -1px rgba(0, 0, 0, 0.02);
+}
+
+.tactile-card:active {
+  transform: translateY(0) scale(0.995);
+  transition-duration: 0.08s;
+}
+
+/* =========================================================
+   Cute & Subtle SVG Cart Microinteraction
+   ========================================================= */
+.cart-icon-wrapper {
+  transition: transform 0.2s cubic-bezier(0.32, 0.72, 0, 1),
+              background-color 0.15s ease,
+              border-color 0.15s ease;
+  will-change: transform;
+  outline: none;
+}
+
+.cart-icon-wrapper:hover {
+  transform: translateY(-0.75px) scale(1.015);
+}
+
+.cart-icon-wrapper:active {
+  transform: translateY(0.5px) scale(0.975);
+  transition-duration: 0.06s;
+}
+
+.cart-icon-wrapper:focus-visible {
+  outline: 2px solid rgba(0, 0, 0, 0.5);
+  outline-offset: 2px;
+}
+
+/* SVG Floating glyph keyframes */
+@keyframes float-glyph-1 {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.5);
+  }
+  35% {
+    opacity: 0.85;
+    transform: translate(-7px, -9px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-12px, -19px) scale(0.8);
+  }
+}
+
+@keyframes float-glyph-2 {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.5);
+  }
+  35% {
+    opacity: 0.95;
+    transform: translate(0px, -12px) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(1px, -23px) scale(0.75);
+  }
+}
+
+@keyframes float-glyph-3 {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.5);
+  }
+  35% {
+    opacity: 0.85;
+    transform: translate(7px, -8px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(11px, -18px) scale(0.8);
+  }
+}
+
+.cart-icon-wrapper:hover .cart-glyph-1 {
+  animation: float-glyph-1 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.cart-icon-wrapper:hover .cart-glyph-2 {
+  animation: float-glyph-2 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0.04s forwards;
+}
+
+.cart-icon-wrapper:hover .cart-glyph-3 {
+  animation: float-glyph-3 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.08s forwards;
+}
+
+/* Cart badge pulse on add */
+@keyframes cart-badge-pulse {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.24); }
+  70% { transform: scale(0.95); }
+  100% { transform: scale(1); }
+}
+
+.animate-cart-pulse {
+  animation: cart-badge-pulse 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Accessibility: prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .tactile-btn,
+  .btn-tactile,
+  .btn-liquid-glass,
+  .badge-liquid-glass,
+  .tactile-card,
+  .cart-icon-wrapper,
+  .cart-glyph-1,
+  .cart-glyph-2,
+  .cart-glyph-3,
+  .animate-cart-pulse,
+  .animate-vaxur-halo-spin,
+  .animate-vaxur-halo-reverse-spin,
+  .animate-vaxur-gradient-drift {
+    transition: none !important;
+    transform: none !important;
+    animation: none !important;
+  }
+}
+
+/* =========================================================
+   Ultra-Resilient Luxury Halo & Ambient Gradient Keyframes
+   Guarantees 0ms instant loading on potato / low-end hardware
+   ========================================================= */
+@keyframes vaxur-halo-spin {
+  0% { transform: rotate(0deg) scale(0.97); }
+  50% { transform: rotate(180deg) scale(1.03); }
+  100% { transform: rotate(360deg) scale(0.97); }
+}
+
+@keyframes vaxur-halo-reverse-spin {
+  0% { transform: rotate(360deg) scale(1.02); }
+  50% { transform: rotate(180deg) scale(0.96); }
+  100% { transform: rotate(0deg) scale(1.02); }
+}
+
+@keyframes vaxur-halo-pulse {
+  0%, 100% { transform: scale(0.94); opacity: 0.8; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+
+@keyframes vaxur-halo-breathe {
+  0%, 100% { transform: scale(0.92); opacity: 0.85; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+@keyframes vaxur-gradient-drift {
+  0% { transform: translate3d(-50%, -50%, 0) scale(1); }
+  50% { transform: translate3d(calc(-50% + 25px), calc(-50% - 20px), 0) scale(1.06); }
+  100% { transform: translate3d(calc(-50% - 20px), calc(-50% + 25px), 0) scale(0.97); }
+}
+
+.animate-vaxur-halo-spin {
+  animation: vaxur-halo-spin 18s linear infinite;
+}
+
+.animate-vaxur-halo-reverse-spin {
+  animation: vaxur-halo-reverse-spin 14s linear infinite;
+}
+
+.animate-vaxur-halo-pulse {
+  animation: vaxur-halo-pulse 6s ease-in-out infinite;
+}
+
+.animate-vaxur-halo-breathe {
+  animation: vaxur-halo-breathe 4s ease-in-out infinite;
+}
+
+.animate-vaxur-gradient-drift {
+  animation: vaxur-gradient-drift 10s ease-in-out infinite alternate;
+}
+
+/* =========================================================
+   High-Contrast Auto Text Inversion & Theme Synchronization
+   Garantiza que cualquier cambio de fondo o tema sincronice
+   automáticamente la legibilidad de textos y superficies.
+   ========================================================= */
+.dark .text-gray-900:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"] *):not([class*="dark:bg-neutral-100"] *):not([class*="dark:bg-gray-100"] *) {
+  color: #f4f4f5;
+}
+.dark .text-neutral-900:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"] *):not([class*="dark:bg-neutral-100"] *):not([class*="dark:bg-gray-100"] *) {
+  color: #f4f4f5;
+}
+.dark .text-slate-900:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"] *):not([class*="dark:bg-neutral-100"] *):not([class*="dark:bg-gray-100"] *) {
+  color: #f4f4f5;
+}
+.dark .text-black:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"] *):not([class*="dark:bg-neutral-100"] *):not([class*="dark:bg-gray-100"] *) {
+  color: #f4f4f5;
+}
+.dark .text-neutral-800:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"] *):not([class*="dark:bg-neutral-100"] *) {
+  color: #e4e4e7;
+}
+.dark .text-gray-800:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"] *):not([class*="dark:bg-neutral-100"] *) {
+  color: #e4e4e7;
+}
+.dark .text-neutral-700:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"] *):not([class*="dark:bg-neutral-100"] *) {
+  color: #d4d4d8;
+}
+.dark .text-gray-700:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"] *):not([class*="dark:bg-neutral-100"] *) {
+  color: #d4d4d8;
+}
+.dark .text-neutral-600:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"] *):not([class*="dark:bg-neutral-100"] *) {
+  color: #a1a1aa;
+}
+.dark .text-gray-600:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"] *):not([class*="dark:bg-neutral-100"] *) {
+  color: #a1a1aa;
+}
+
+/* Adaptación automática de superficies y contenedores (cards, modales, drawers) en modo oscuro */
+.dark section.bg-white:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark article.bg-white:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark aside.bg-white:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark div.bg-white:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light):not([data-theme="light"] *):not([class*="rounded-full"]) {
+  background-color: #141416;
+  border-color: #27272a;
+}
+
+.dark div.bg-neutral-50:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark div.bg-gray-50:not([class*="dark:bg-"]):not([data-preserve-color]) {
+  background-color: #101012;
+  border-color: #27272a;
+}
+
+/* ==========================================================================
+   DYNAMIC BUTTON RECOLORING ENGINE (Apple / Luxury E-Commerce Standard)
+   Garantiza contraste 100% perfecto: NINGÚN botón queda blanco-sobre-blanco
+   ni con fondo igual y texto cambiado.
+   ========================================================================== */
+
+/* 1. Botones oscuros en modo claro (bg-neutral-900, bg-black, bg-gray-900, bg-zinc-900, etc.)
+      -> En modo oscuro se convierten automáticamente en superficie clara con tipografía oscura */
+.dark button.bg-neutral-900:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark a.bg-neutral-900:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark button.bg-black:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark a.bg-black:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark button.bg-gray-900:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark a.bg-gray-900:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark button.bg-zinc-900:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark a.bg-zinc-900:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark button.bg-stone-900:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark a.bg-stone-900:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark button[class*="bg-neutral-900/"]:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark a[class*="bg-neutral-900/"]:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark [role="button"].bg-neutral-900:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark [role="button"].bg-black:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark .tactile-btn.bg-neutral-900:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark .tactile-btn.bg-black:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark .btn-tactile.bg-neutral-900:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark .btn-tactile.bg-black:not([class*="dark:bg-"]):not([data-preserve-color]) {
+  background-color: #f4f4f5 !important;
+  color: #09090b !important;
+  border-color: rgba(255, 255, 255, 0.3) !important;
+}
+
+.dark button.bg-neutral-900:not([class*="dark:bg-"]):not([data-preserve-color]) *:not([data-preserve-color]),
+.dark a.bg-neutral-900:not([class*="dark:bg-"]):not([data-preserve-color]) *:not([data-preserve-color]),
+.dark button.bg-black:not([class*="dark:bg-"]):not([data-preserve-color]) *:not([data-preserve-color]),
+.dark a.bg-black:not([class*="dark:bg-"]):not([data-preserve-color]) *:not([data-preserve-color]),
+.dark button.bg-gray-900:not([class*="dark:bg-"]):not([data-preserve-color]) *:not([data-preserve-color]),
+.dark a.bg-gray-900:not([class*="dark:bg-"]):not([data-preserve-color]) *:not([data-preserve-color]),
+.dark [role="button"].bg-neutral-900:not([class*="dark:bg-"]):not([data-preserve-color]) *:not([data-preserve-color]),
+.dark [role="button"].bg-black:not([class*="dark:bg-"]):not([data-preserve-color]) *:not([data-preserve-color]),
+.dark .tactile-btn.bg-neutral-900:not([class*="dark:bg-"]):not([data-preserve-color]) *:not([data-preserve-color]),
+.dark .tactile-btn.bg-black:not([class*="dark:bg-"]):not([data-preserve-color]) *:not([data-preserve-color]) {
+  color: #09090b !important;
+}
+
+.dark button.bg-neutral-900:not([class*="dark:bg-"]):not([data-preserve-color]):hover,
+.dark a.bg-neutral-900:not([class*="dark:bg-"]):not([data-preserve-color]):hover,
+.dark button.bg-black:not([class*="dark:bg-"]):not([data-preserve-color]):hover,
+.dark a.bg-black:not([class*="dark:bg-"]):not([data-preserve-color]):hover,
+.dark button.bg-gray-900:not([class*="dark:bg-"]):not([data-preserve-color]):hover,
+.dark a.bg-gray-900:not([class*="dark:bg-"]):not([data-preserve-color]):hover,
+.dark .tactile-btn.bg-neutral-900:not([class*="dark:bg-"]):not([data-preserve-color]):hover,
+.dark .tactile-btn.bg-black:not([class*="dark:bg-"]):not([data-preserve-color]):hover {
+  background-color: #ffffff !important;
+  color: #000000 !important;
+}
+
+/* 2. Botones secundarios claros (bg-white, bg-white/XX, bg-neutral-100, bg-gray-100, etc.)
+      -> En modo oscuro se convierten automáticamente en superficie oscura con texto claro */
+.dark button.bg-white:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light),
+.dark a.bg-white:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light),
+.dark [role="button"].bg-white:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light),
+.dark .tactile-btn.bg-white:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light),
+.dark button[class*="bg-white/"]:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark a[class*="bg-white/"]:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark [role="button"][class*="bg-white/"]:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark .tactile-btn[class*="bg-white/"]:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark button.bg-neutral-100:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light),
+.dark a.bg-neutral-100:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light),
+.dark [role="button"].bg-neutral-100:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light),
+.dark .tactile-btn.bg-neutral-100:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light),
+.dark button[class*="bg-neutral-100/"]:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark a[class*="bg-neutral-100/"]:not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark button.bg-gray-100:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light),
+.dark a.bg-gray-100:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light),
+.dark button.bg-neutral-50:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light),
+.dark a.bg-neutral-50:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light),
+.dark button.bg-gray-50:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light),
+.dark a.bg-gray-50:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light) {
+  background-color: #27272a !important;
+  color: #f4f4f5 !important;
+  border-color: #3f3f46 !important;
+}
+
+.dark button.bg-white:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light) *:not([data-preserve-color]),
+.dark a.bg-white:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light) *:not([data-preserve-color]),
+.dark [role="button"].bg-white:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light) *:not([data-preserve-color]),
+.dark button[class*="bg-white/"]:not([class*="dark:bg-"]):not([data-preserve-color]) *:not([data-preserve-color]),
+.dark a[class*="bg-white/"]:not([class*="dark:bg-"]):not([data-preserve-color]) *:not([data-preserve-color]),
+.dark button.bg-neutral-100:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light) *:not([data-preserve-color]),
+.dark a.bg-neutral-100:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light) *:not([data-preserve-color]),
+.dark button.bg-gray-100:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light) *:not([data-preserve-color]),
+.dark a.bg-gray-100:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light) *:not([data-preserve-color]) {
+  color: #f4f4f5 !important;
+}
+
+.dark button.bg-white:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light):hover,
+.dark a.bg-white:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light):hover,
+.dark button[class*="bg-white/"]:not([class*="dark:bg-"]):not([data-preserve-color]):hover,
+.dark a[class*="bg-white/"]:not([class*="dark:bg-"]):not([data-preserve-color]):hover,
+.dark button.bg-neutral-100:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light):hover,
+.dark a.bg-neutral-100:not([class*="dark:bg-"]):not([data-preserve-color]):not(.tactile-btn-light):hover {
+  background-color: #3f3f46 !important;
+  color: #ffffff !important;
+  border-color: #52525b !important;
+}
+
+/* 3. Botones con borde y sin fondo explícito (Outline / Ghost buttons)
+      -> En modo oscuro adquieren superficie táctil translúcida y texto claro */
+.dark button.border:not([class*="bg-"]):not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark a.border:not([class*="bg-"]):not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark [role="button"].border:not([class*="bg-"]):not([class*="dark:bg-"]):not([data-preserve-color]),
+.dark .tactile-btn.border:not([class*="bg-"]):not([class*="dark:bg-"]):not([data-preserve-color]) {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #f4f4f5 !important;
+}
+
+.dark button.border:not([class*="bg-"]):not([class*="dark:bg-"]):not([data-preserve-color]) *:not([data-preserve-color]),
+.dark a.border:not([class*="bg-"]):not([class*="dark:bg-"]):not([data-preserve-color]) *:not([data-preserve-color]),
+.dark [role="button"].border:not([class*="bg-"]):not([class*="dark:bg-"]):not([data-preserve-color]) *:not([data-preserve-color]) {
+  color: #f4f4f5 !important;
+}
+
+.dark button.border:not([class*="bg-"]):not([class*="dark:bg-"]):not([data-preserve-color]):hover,
+.dark a.border:not([class*="bg-"]):not([class*="dark:bg-"]):not([data-preserve-color]):hover,
+.dark [role="button"].border:not([class*="bg-"]):not([class*="dark:bg-"]):not([data-preserve-color]):hover {
+  background-color: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 255, 255, 0.25) !important;
+  color: #ffffff !important;
+}
+
+/* 4. Botones con fondo blanco deliberado en modo oscuro (dark:bg-white, dark:bg-neutral-100)
+      -> Garantizar de forma estricta que su texto NUNCA se vuelva blanco */
+.dark button[class*="dark:bg-white"],
+.dark a[class*="dark:bg-white"],
+.dark [role="button"][class*="dark:bg-white"],
+.dark .tactile-btn[class*="dark:bg-white"],
+.dark button[class*="dark:bg-neutral-100"],
+.dark a[class*="dark:bg-neutral-100"],
+.dark [role="button"][class*="dark:bg-neutral-100"],
+.dark .tactile-btn[class*="dark:bg-neutral-100"],
+.dark button[class*="dark:bg-gray-100"],
+.dark a[class*="dark:bg-gray-100"] {
+  color: #09090b !important;
+}
+
+.dark button[class*="dark:bg-white"] *:not([data-preserve-color]),
+.dark a[class*="dark:bg-white"] *:not([data-preserve-color]),
+.dark [role="button"][class*="dark:bg-white"] *:not([data-preserve-color]),
+.dark .tactile-btn[class*="dark:bg-white"] *:not([data-preserve-color]),
+.dark button[class*="dark:bg-neutral-100"] *:not([data-preserve-color]),
+.dark a[class*="dark:bg-neutral-100"] *:not([data-preserve-color]),
+.dark [role="button"][class*="dark:bg-neutral-100"] *:not([data-preserve-color]),
+.dark .tactile-btn[class*="dark:bg-neutral-100"] *:not([data-preserve-color]),
+.dark button[class*="dark:bg-gray-100"] *:not([data-preserve-color]),
+.dark a[class*="dark:bg-gray-100"] *:not([data-preserve-color]) {
+  color: #09090b !important;
+}
+
+/* 5. Protección de botones con clase explícita .tactile-btn-light o tema claro forzado:
+      Los elementos con [data-preserve-color] respetan su color inline dinámico */
+.dark button.tactile-btn-light,
+.dark a.tactile-btn-light,
+.dark [data-theme="light"] button:not([data-preserve-color]),
+.dark [data-theme="light"] a:not([data-preserve-color]) {
+  color: #09090b !important;
+}
+
+.dark .tactile-btn-light *,
+.dark [data-theme="light"] button:not([data-preserve-color]) *,
+.dark [data-theme="light"] a:not([data-preserve-color]) * {
+  color: #09090b !important;
+}
+
+/* 6. Form controls adaptive dark fallback (preserves explicitly transparent inputs and search bars) */
+.dark input:not([class*="dark:bg-"]):not([type="checkbox"]):not([type="radio"]):not(.bg-transparent):not([class*="!bg-transparent"]):not([style*="background-color: transparent"]):not([style*="background: transparent"]),
+.dark select:not([class*="dark:bg-"]):not(.bg-transparent),
+.dark textarea:not([class*="dark:bg-"]):not(.bg-transparent) {
+  background-color: #18181b;
+  color: #f4f4f5;
+  border-color: #3f3f46;
+}
+
+input.bg-transparent,
+input.\!bg-transparent,
+.dark input.bg-transparent,
+.dark input.\!bg-transparent {
+  background-color: transparent !important;
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+/* ==========================================================================
+   Circular Reveal View Transition for Theme Toggle (Ripple Expansion)
+   ========================================================================== */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+.dark::view-transition-old(root) {
+  z-index: 1;
+}
+
+.dark::view-transition-new(root) {
+  z-index: 9999;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
+   AI Chatbot ("Pant") Dynamic Motion & Fluid Expansion Styles
+   ========================================================================== */
+@keyframes pantBounceEvery2s {
+  0%, 20%, 50%, 80%, 100% {
+    transform: translateY(0);
+  }
+  10% {
+    transform: translateY(-9px) scale(1.02);
+  }
+  18% {
+    transform: translateY(0) scale(0.98);
+  }
+  25% {
+    transform: translateY(-4px) scale(1.01);
+  }
+  32% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pantExpandFluid {
+  0% {
+    opacity: 0;
+    clip-path: circle(0% at bottom right);
+    transform: scale(0.85);
+    transform-origin: bottom right;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    clip-path: circle(150% at bottom right);
+    transform: scale(1);
+    transform-origin: bottom right;
+  }
+}
+
+@keyframes pantCollapseFluid {
+  0% {
+    opacity: 1;
+    clip-path: circle(150% at bottom right);
+    transform: scale(1);
+    transform-origin: bottom right;
+  }
+  100% {
+    opacity: 0;
+    clip-path: circle(0% at bottom right);
+    transform: scale(0.85);
+    transform-origin: bottom right;
+  }
+}
+
+.pant-bounce-2s {
+  animation: pantBounceEvery2s 2s infinite cubic-bezier(0.28, 0.84, 0.42, 1);
+}
+
+.pant-expand-fluid {
+  animation: pantExpandFluid 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: bottom right;
+  will-change: transform, clip-path, opacity;
+}
+
+.pant-collapse-fluid {
+  animation: pantCollapseFluid 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: bottom right;
+  will-change: transform, clip-path, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pant-bounce-2s,
+  .pant-expand-fluid,
+  .pant-collapse-fluid {
+    animation: none !important;
+  }
+}
+
+/* =========================================================
+   Architectural Editorial Minimalism Tokens & Utilities
+   ========================================================= */
+.editorial-hairline {
+  border-color: rgba(229, 231, 235, 0.8);
+}
+.dark .editorial-hairline {
+  border-color: rgba(35, 39, 58, 0.6);
+}
+
+.editorial-microtag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  font-weight: 600;
+}
+
+.editorial-double-bezel {
+  padding: 0.375rem;
+  border-radius: 1.5rem;
+  background-color: rgba(0, 0, 0, 0.03);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+}
+.dark .editorial-double-bezel {
+  background-color: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.editorial-pill-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 1.25rem;
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1), background-color 0.2s ease, border-color 0.2s ease;
+}
+.editorial-pill-cta:active {
+  transform: scale(0.98);
+}
+
+/* =========================================================
+   Apple Liquid Glass System — Admin Panel Only (.admin-liquid-shell)
+   ========================================================= */
+@keyframes liquidAuroraFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(2%, -2%, 0) scale(1.04);
+  }
+  66% {
+    transform: translate3d(-1.5%, 1.5%, 0) scale(0.98);
+  }
+}
+
+.admin-liquid-aurora {
+  animation: liquidAuroraFloat 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+.liquid-glass-bezel {
+  padding: 0;
+  border-radius: 0.875rem;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.liquid-glass-panel {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.44) 100%);
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  border: 1px solid rgba(15, 23, 42, 0.065);
+  box-shadow:
+    0 10px 30px -12px rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.88);
+}
+
+.liquid-glass-interactive {
+  transition:
+    transform 0.36s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.36s cubic-bezier(0.16, 1, 0.3, 1),
+    background 0.28s ease,
+    border-color 0.28s ease;
+}
+
+.liquid-glass-interactive:hover {
+  transform: translateY(-1px);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.56) 100%);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow:
+    0 16px 36px -14px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.96);
+}
+
+.liquid-glass-pill-bar {
+  background: rgba(255, 255, 255, 0.46);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.82);
+}
+
+.admin-liquid-shell input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+.admin-liquid-shell select,
+.admin-liquid-shell textarea {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.admin-liquid-shell input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):focus,
+.admin-liquid-shell select:focus,
+.admin-liquid-shell textarea:focus {
+  box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.07);
+}
+
+/* Automatic Liquid Glass refraction for inner cards, accordions, and form blocks inside .admin-liquid-shell */
+.admin-liquid-shell form > div.bg-white,
+.admin-liquid-shell .bg-white.rounded-2xl {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.46) 100%);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border-color: rgba(15, 23, 42, 0.065);
+  box-shadow:
+    0 10px 28px -12px rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
+}
+
+.admin-navy-sidebar {
+  background: rgba(255, 255, 255, 0.56) !important;
+  backdrop-filter: blur(28px) saturate(165%);
+  -webkit-backdrop-filter: blur(28px) saturate(165%);
+}
+
+.dark .admin-navy-sidebar {
+  background: rgba(12, 16, 25, 0.68) !important;
+  backdrop-filter: blur(28px) saturate(165%);
+  -webkit-backdrop-filter: blur(28px) saturate(165%);
+}
+
+/* =========================================================
+   CoruxWeb-Inspired Aesthetic & Microinteraction Primitives
+   ========================================================= */
+.corux-nav-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.corux-nav-link::after {
+  content: "";
+  position: absolute;
+  bottom: -3px;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: bottom right;
+  transition: transform 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.corux-nav-link:hover::after,
+.corux-nav-link[aria-current="page"]::after {
+  transform: scaleX(1);
+  transform-origin: bottom left;
+}
+
+.corux-specular-line {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(0, 0, 0, 0.06) 50%,
+    transparent
+  );
+  height: 1px;
+  width: 100%;
+}
+
+.dark .corux-specular-line {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.14) 50%,
+    transparent
+  );
+}
+
+.corux-tactile {
+  transition:
+    transform 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+    background-color 0.22s ease,
+    border-color 0.22s ease,
+    box-shadow 0.28s ease;
+}
+
+.corux-tactile:active {
+  transform: scale(0.97);
+}
+
+@keyframes coruxPopoverIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.corux-popover-enter {
+  animation: coruxPopoverIn 0.2s cubic-bezier(0.32, 0.72, 0, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .corux-nav-link::after,
+  .corux-tactile,
+  .corux-popover-enter {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ─── Fullpage Section Snap System ─── */
+.scroll-snap-section {
+  width: 100%;
+  height: 100%;
+  flex-shrink: 0;
+}
+
+/* ─── 3D Glass Artwork Shimmer & Sparkle Effects ─── */
+@keyframes float3D {
+  0% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(0.6deg);
+  }
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+}
+
+@keyframes sparkleGleam {
+  0%, 100% {
+    transform: scale(0.65) rotate(0deg);
+    opacity: 0.35;
+    filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.4));
+  }
+  50% {
+    transform: scale(1.25) rotate(90deg);
+    opacity: 1;
+    filter: drop-shadow(0 0 16px rgba(255, 255, 255, 1)) drop-shadow(0 0 28px rgba(192, 132, 252, 0.9));
+  }
+}
+
+@keyframes sparkleGleamAlt {
+  0%, 100% {
+    transform: scale(1.15) rotate(45deg);
+    opacity: 0.9;
+    filter: drop-shadow(0 0 14px rgba(255, 255, 255, 0.9)) drop-shadow(0 0 24px rgba(168, 85, 247, 0.8));
+  }
+  50% {
+    transform: scale(0.5) rotate(135deg);
+    opacity: 0.25;
+    filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.3));
+  }
+}
+
+@keyframes ambientAuraPulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 0.75;
+    transform: scale(1.08);
+  }
+}
+
+.animate-float-3d {
+  animation: float3D 8s ease-in-out infinite;
+}
+
+.animate-sparkle-gleam {
+  animation: sparkleGleam 3.5s ease-in-out infinite;
+}
+
+.animate-sparkle-gleam-alt {
+  animation: sparkleGleamAlt 4.2s ease-in-out infinite;
+}
+
+.animate-aura-pulse {
+  animation: ambientAuraPulse 6s ease-in-out infinite;
+}
+
+/* ─── YOU GOT THIS Motion Tokens & Tactile Primitives ─── */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@keyframes ygtEnterUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ygtModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ygtBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ygtShapePop {
+  from {
+    opacity: 0.4;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ygt-enter {
+  animation: ygtEnterUp 280ms var(--ease-out) both;
+}
+
+.ygt-stagger-1 { animation-delay: 40ms; }
+.ygt-stagger-2 { animation-delay: 80ms; }
+.ygt-stagger-3 { animation-delay: 120ms; }
+.ygt-stagger-4 { animation-delay: 160ms; }
+.ygt-stagger-5 { animation-delay: 200ms; }
+.ygt-stagger-6 { animation-delay: 240ms; }
+
+.ygt-modal-enter {
+  animation: ygtModalIn 220ms var(--ease-out) both;
+  transform-origin: center;
+}
+
+.ygt-backdrop-enter {
+  animation: ygtBackdropIn 200ms var(--ease-out) both;
+}
+
+.ygt-shape-pop {
+  animation: ygtShapePop 260ms var(--ease-out) both;
+}
+
+.ygt-card-interactive {
+  transition:
+    transform 220ms var(--ease-out),
+    border-color 200ms ease,
+    box-shadow 220ms var(--ease-out);
+}
+
+.ygt-card-interactive:active {
+  transform: scale(0.985);
+  transition-duration: 120ms;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ygt-card-interactive:hover {
+    transform: translate3d(0, -2px, 0);
+  }
+}
+
+.ygt-clip-indicator {
+  transition: clip-path 260ms var(--ease-in-out);
+  will-change: clip-path;
+}
+
+.ygt-bezel-shell {
+  padding: 0.375rem;
+  border-radius: 1.75rem;
+}
+
+.ygt-bezel-core {
+  border-radius: calc(1.75rem - 0.375rem);
+}
+
+/* ─── True 3D Sculpted Cylindrical Channel & Convex Cyan Rod ─── */
+.ygt-cylinder-track {
+  background: linear-gradient(
+    180deg,
+    #cfd8e3 0%,
+    #e1e8f0 32%,
+    #eff4f9 72%,
+    #f8fafc 100%
+  );
+  box-shadow:
+    inset 0 2.5px 5px rgba(15, 23, 42, 0.2),
+    inset 0 1px 1.5px rgba(15, 23, 42, 0.12),
+    inset 0 -2px 3px rgba(255, 255, 255, 0.92),
+    0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.dark .ygt-cylinder-track {
+  background: linear-gradient(
+    180deg,
+    #05080d 0%,
+    #0d1420 35%,
+    #152032 72%,
+    #1d2a40 100%
+  );
+  box-shadow:
+    inset 0 3px 7px rgba(0, 0, 0, 0.82),
+    inset 0 1px 2px rgba(0, 0, 0, 0.65),
+    inset 0 -1.5px 2.5px rgba(148, 163, 184, 0.14),
+    0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.ygt-cylinder-rod {
+  background: linear-gradient(
+    180deg,
+    #9ce8ff 0%,
+    #67dcff 14%,
+    #29bef7 34%,
+    #0ea5e9 54%,
+    #0374b5 76%,
+    #05578a 89%,
+    #0e88c8 100%
+  );
+  box-shadow:
+    inset 0 2.5px 3.5px rgba(255, 255, 255, 0.62),
+    inset 0 -3px 5px rgba(3, 55, 92, 0.62),
+    inset -4px 0 6px rgba(3, 74, 118, 0.42),
+    2px 0 8px rgba(2, 132, 199, 0.28);
+  transition:
+    transform 540ms var(--ease-out),
+    opacity 220ms ease,
+    filter 220ms ease;
+  will-change: transform, opacity;
+}
+
+.ygt-cylinder-specular {
+  position: absolute;
+  top: 10%;
+  left: 3px;
+  right: 4px;
+  height: 30%;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.36) 55%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  filter: blur(0.5px);
+}
+
+.ygt-cylinder-bounce {
+  position: absolute;
+  bottom: 6%;
+  left: 6px;
+  right: 6px;
+  height: 16%;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(125, 211, 252, 0) 0%,
+    rgba(125, 211, 252, 0.34) 100%
+  );
+}
+
+.ygt-cylinder-tip-cap {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 38% 30%,
+    rgba(255, 255, 255, 0.65) 0%,
+    rgba(186, 230, 253, 0.25) 28%,
+    rgba(14, 165, 233, 0) 58%,
+    rgba(3, 55, 92, 0.45) 100%
+  );
+}
+
+.ygt-cylinder-left-cap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgba(3, 55, 92, 0.32) 0%,
+    rgba(14, 165, 233, 0) 75%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ygt-enter,
+  .ygt-modal-enter,
+  .ygt-backdrop-enter,
+  .ygt-shape-pop {
+    animation: ygtBackdropIn 180ms ease both !important;
+    transform: none !important;
+  }
+
+  .ygt-card-interactive,
+  .ygt-card-interactive:hover,
+  .ygt-card-interactive:active,
+  .ygt-clip-indicator {
+    transition: opacity 180ms ease, border-color 180ms ease, background-color 180ms ease !important;
+    transform: none !important;
+  }
+
+  .ygt-cylinder-rod {
+    transition: opacity 180ms ease, filter 180ms ease !important;
+  }
+
+  .animate-float-3d {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
+
+

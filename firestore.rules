@@ -1,0 +1,598 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (Zero-Trust E-Commerce & Anti-Scraping Architecture)
+// ===============================================================
+//
+// Collection: users/{userId}
+//   - Document ID: UID de Firebase Authentication (`request.auth.uid`)
+//   - Fields:
+//       * uid / id: string (immutable)
+//       * email: string (<= 254 chars)
+//       * displayName, firstName, lastName, phone, country, currency, language, avatarId, avatarUrl: string
+//       * role: string ('user' | 'admin') - protegido contra auto-escalada
+//       * isAdmin: bool - protegido contra auto-escalada
+//       * stripeCustomerId: string (solo servidor)
+//       * createdAt, updatedAt: timestamp | number | string
+//   - Subcollections:
+//       * cart/{docId}, cart/items/{itemId}, cartItems/{itemId}: Ítems del carrito del propietario
+//       * wishlist/{itemId}: Lista de deseos del propietario
+//       * addresses/{addressId}: Direcciones postales del propietario
+//       * paymentMethods/{methodId}: Métodos de pago del propietario
+//       * cancellationAlerts/{alertId}: Alertas de cancelación del propietario
+//       * facetas/{facetId}: Facetas personalizadas del usuario (filtros y configuraciones)
+//       * tasks/{taskId}: Tareas y compromisos de seguimiento del usuario
+//
+// Collection: orders/{orderId}
+//   - Document ID: ID único del pedido generado en servidor
+//   - Fields: id, status, userId, uid, guestReadToken, customer, shippingAddress, billingAddress,
+//             items, pricing, totalCents, total, currency, stripePaymentIntentId, createdAt, updatedAt
+//   - Lectura: Propietario o Admin (`list` acotado por `hasValidLimit()`)
+//   - Escritura: `false` (Exclusiva de Firebase Admin SDK / Webhooks de Stripe)
+//   - Subcollections: events/{eventId}, state_history/{entryId}, logistics_history/{entryId}
+//
+// Collection: custom_orders/{customOrderId} & returns/{returnId}
+//   - Document ID: ID único generado en servidor
+//   - Fields: id, userId, uid, status, customerEmail, items/productId, createdAt, updatedAt
+//   - Lectura: Propietario o Admin (`list` acotado por `hasValidLimit()`)
+//   - Escritura: Exclusiva de Admin (`isAdmin()`) o Firebase Admin SDK
+//
+// Collections Sensibles de Negocio (Bloqueadas al Público / Solo Admin):
+//   - settings/{settingId}: Configuración global (servida sanitizada vía `/api/settings` y `/api/catalog`)
+//   - promotions/{promoId}: Promociones y campañas (servidas y validadas vía `/api/promotions/*`)
+//   - coupons/{couponId}: Cupones de descuento (validados en servidor vía `/api/promotions/validate`)
+//   - stats/{statId}: Métricas financieras y analíticas de negocio
+//
+// Collections de Catálogo Público con Límite Anti-Scraping (`request.query.limit <= 50`):
+//   - products/{productId} (y subcolecciones variants/{variantId}, reviews/{reviewId})
+//   - reviews/{reviewId} y collectionGroup `{path=**}/reviews/{reviewId}`
+//   - categories/{categoryId}
+//   - brands/{brandId}
+//   - translations/{localeId}
+//   - pages/{pageId} (`get` público, `list` exclusivo de `isAdmin() && hasValidLimit()`)
+//
+// Collections Exclusivas de Servidor / Auditoría:
+//   - processedEvents, processed_stripe_events, stripe_events, stripe_webhook_logs,
+//     orders_economic_backup, rateLimits, auditLogs, adminLogs, securityLogs,
+//     payment_incidents, fulfillment_queue, admin_alerts, claves, clavesadmin
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions (Autenticación, RBAC, Anti-Scraping y Validadores)
+    // ===============================================================
+
+    // Comprueba si el cliente tiene una sesión autenticada activa
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Comprueba si el usuario autenticado es el propietario del recurso
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Comprueba si el usuario autenticado es propietario según el campo uid del documento
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.uid;
+    }
+
+    // Verifica que el campo uid no haya sido manipulado en creación
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Verifica que el campo uid no sea modificado en actualización
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Comprueba permisos de administrador mediante Custom Claims en el token JWT
+    // o mediante el documento de usuario en Firestore (protegido contra auto-escalada)
+    function isAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.admin == true ||
+        request.auth.token.role == 'admin' ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && (
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true
+        ))
+      );
+    }
+
+    // Regla anti-scraping: exige que toda consulta de listado (`list`) incluya `.limit(N)` con N <= 50
+    function hasValidLimit() {
+      return request.query.limit != null && request.query.limit <= 50;
+    }
+
+    // Valida la presencia de campos obligatorios
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Valida que el documento contenga únicamente los campos permitidos
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Valida que los campos inmutables no hayan sido alterados en una actualización
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Valida límites estructurales y de longitud en el documento de perfil de usuario
+    function isValidUserDoc(data) {
+      return data is map &&
+        data.keys().size() >= 1 &&
+        data.keys().size() <= 50 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 254)) &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 150)) &&
+        (!('firstName' in data) || (data.firstName is string && data.firstName.size() <= 100)) &&
+        (!('lastName' in data) || (data.lastName is string && data.lastName.size() <= 100)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 50)) &&
+        (!('avatarUrl' in data) || data.avatarUrl == null || (data.avatarUrl is string && data.avatarUrl.size() <= 2048));
+    }
+
+    // Comprueba si el usuario autenticado es el propietario legítimo de un documento `orders/{orderId}`
+    // o posee un token/claim de lectura seguro para checkout de invitado
+    function isOrderOwnerOrAuthorizedGuest(orderData, orderId) {
+      return isAuthenticated() && (
+        orderData.uid == request.auth.uid ||
+        orderData.get('userId', null) == request.auth.uid ||
+        request.auth.token.get('guestOrderId', '') == orderId ||
+        (orderData.get('guestReadToken', null) is string &&
+         orderData.guestReadToken.size() >= 16 &&
+         orderData.guestReadToken.size() <= 256 &&
+         request.auth.token.get('orderReadToken', '') == orderData.guestReadToken)
+      );
+    }
+
+    // Comprueba si el usuario autenticado es el propietario del pedido padre `orders/{orderId}`
+    function isParentOrderOwner(orderId) {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/orders/$(orderId)) && (
+          get(/databases/$(database)/documents/orders/$(orderId)).data.get('userId', null) == request.auth.uid ||
+          get(/databases/$(database)/documents/orders/$(orderId)).data.get('uid', null) == request.auth.uid ||
+          request.auth.token.get('guestOrderId', '') == orderId
+        );
+    }
+
+    // Valida la estructura y límites de tamaño para documentos de carrito y wishlist del usuario
+    function isValidUserCartOrWishlistDoc(data) {
+      return data is map &&
+        data.keys().size() > 0 &&
+        data.keys().size() <= 50 &&
+        (!('quantity' in data) || (data.quantity is number && data.quantity >= 1 && data.quantity <= 1000)) &&
+        (!('productId' in data) || (data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 150)) &&
+        (!('variantId' in data) || (data.variantId is string && data.variantId.size() >= 1 && data.variantId.size() <= 150));
+    }
+
+    // Valida la estructura y límites de tamaño para documentos de direcciones o métodos de pago
+    function isValidUserSubcollectionDoc(data) {
+      return data is map &&
+        data.keys().size() > 0 &&
+        data.keys().size() <= 50;
+    }
+
+    // Valida la estructura, tipos y límites para documentos de facetas personalizadas del usuario
+    function isValidFacetDoc(data) {
+      return data is map &&
+        data.keys().size() <= 30 &&
+        data.name is string &&
+        data.name.size() > 0 &&
+        data.name.size() <= 150 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 1000)) &&
+        (!('order' in data) || data.order is number) &&
+        (!('userId' in data) || (data.userId == userId || data.userId == request.auth.uid)) &&
+        (!('elements' in data) || (data.elements is list && data.elements.size() <= 300));
+    }
+
+    // Valida la estructura, tipos y límites para documentos de tareas del usuario
+    function isValidTaskDoc(data) {
+      return data is map &&
+        data.keys().size() <= 40 &&
+        data.title is string &&
+        data.title.size() > 0 &&
+        data.title.size() <= 200 &&
+        (!('status' in data) || data.status in ['pending', 'completed', 'half', 'missed']) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
+        (!('facetId' in data) || (data.facetId is string && data.facetId.size() <= 100)) &&
+        (!('facetName' in data) || (data.facetName is string && data.facetName.size() <= 150)) &&
+        (!('elementId' in data) || (data.elementId is string && data.elementId.size() <= 100)) &&
+        (!('elementName' in data) || (data.elementName is string && data.elementName.size() <= 150)) &&
+        (!('source' in data) || data.source in ['calendar', 'manual', 'google_calendar']) &&
+        (!('userId' in data) || (data.userId == userId || data.userId == request.auth.uid));
+    }
+
+    // Valida el acuse de recibo (acknowledge) de una alerta de cancelación por parte del propietario
+    function isValidCancellationAlertAck() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['acknowledged', 'acknowledgedAt']) &&
+        request.resource.data.acknowledged is bool &&
+        request.resource.data.acknowledged == true &&
+        (!('acknowledgedAt' in request.resource.data) ||
+         request.resource.data.acknowledgedAt is timestamp ||
+         (request.resource.data.acknowledgedAt is string && request.resource.data.acknowledgedAt.size() <= 64) ||
+         request.resource.data.acknowledgedAt is number);
+    }
+
+    // Valida estrictamente la creación y actualización de una reseña por un usuario autenticado
+    function isValidReviewPayload(data) {
+      return isAuthenticated() &&
+        data is map &&
+        data.userId == request.auth.uid &&
+        data.rating is number &&
+        data.rating >= 1 &&
+        data.rating <= 5 &&
+        (!('productId' in data) || (data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 150)) &&
+        (!('authorName' in data) || (data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100)) &&
+        (!('comment' in data) || (data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 1000)) &&
+        (!('title' in data) || (data.title is string && data.title.size() <= 150)) &&
+        (!('deliveryExperience' in data) || (data.deliveryExperience is string && data.deliveryExperience.size() <= 200)) &&
+        (!('authorPhoto' in data) || data.authorPhoto == null || (data.authorPhoto is string && data.authorPhoto.size() <= 2048)) &&
+        (!('avatarUrl' in data) || data.avatarUrl == null || (data.avatarUrl is string && data.avatarUrl.size() <= 2048)) &&
+        (!('orderId' in data) || data.orderId == null || (data.orderId is string && data.orderId.size() <= 150)) &&
+        (!('verifiedPurchase' in data) || data.verifiedPurchase is bool);
+    }
+
+    // ===============================================================
+    // 1. USUARIOS Y SUBCOLECCIONES PRIVADAS (ANTI-SCRAPING & RBAC)
+    // ===============================================================
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin() && hasValidLimit();
+      allow create: if isOwner(userId) &&
+        (!('role' in request.resource.data) || request.resource.data.role == 'user') &&
+        (!('isAdmin' in request.resource.data) || request.resource.data.isAdmin == false) &&
+        isValidUserDoc(request.resource.data);
+      allow update: if isAdmin() || (
+        isOwner(userId) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isAdmin', 'permissions', 'customClaims']) &&
+        isValidUserDoc(request.resource.data)
+      );
+      allow delete: if isAdmin();
+
+      // Direcciones postales del usuario
+      match /addresses/{addressId} {
+        allow get, list: if isOwner(userId) || isAdmin();
+        allow create, update: if (isOwner(userId) || isAdmin()) && isValidUserSubcollectionDoc(request.resource.data);
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+
+      // Métodos de pago registrados del usuario
+      match /paymentMethods/{methodId} {
+        allow get, list: if isOwner(userId) || isAdmin();
+        allow create, update: if (isOwner(userId) || isAdmin()) && isValidUserSubcollectionDoc(request.resource.data);
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+
+      // Alertas de cancelación logística
+      match /cancellationAlerts/{alertId} {
+        allow get, list: if isOwner(userId) || isAdmin();
+        allow update: if (isOwner(userId) && isValidCancellationAlertAck()) || isAdmin();
+        allow create, delete: if isAdmin();
+      }
+
+      // Subcolecciones de carrito de compra del usuario
+      match /cart/{docId} {
+        allow get, list, delete: if isOwner(userId) || isAdmin();
+        allow create, update: if (isOwner(userId) || isAdmin()) && isValidUserCartOrWishlistDoc(request.resource.data);
+      }
+
+      match /cart/items/{itemId} {
+        allow get, list, delete: if isOwner(userId) || isAdmin();
+        allow create, update: if (isOwner(userId) || isAdmin()) && isValidUserCartOrWishlistDoc(request.resource.data);
+      }
+
+      match /cartItems/{itemId} {
+        allow get, list, delete: if isOwner(userId) || isAdmin();
+        allow create, update: if (isOwner(userId) || isAdmin()) && isValidUserCartOrWishlistDoc(request.resource.data);
+      }
+
+      // Lista de deseos (Wishlist)
+      match /wishlist/{itemId} {
+        allow get, list, delete: if isOwner(userId) || isAdmin();
+        allow create, update: if (isOwner(userId) || isAdmin()) && isValidUserCartOrWishlistDoc(request.resource.data);
+      }
+
+      // Facetas personalizadas del usuario (filtros, vistas y configuraciones)
+      match /facetas/{facetId} {
+        allow get, list: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin()) && isValidFacetDoc(request.resource.data);
+        allow update: if (isOwner(userId) || isAdmin()) && isValidFacetDoc(request.resource.data);
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+
+      // Tareas y compromisos de seguimiento del usuario
+      match /tasks/{taskId} {
+        allow get, list: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin()) && isValidTaskDoc(request.resource.data);
+        allow update: if (isOwner(userId) || isAdmin()) && isValidTaskDoc(request.resource.data);
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+    }
+
+    // ===============================================================
+    // 2. PEDIDOS, ENCARGOS PERSONALIZADOS Y DEVOLUCIONES (ZERO-TRUST)
+    // ===============================================================
+
+    match /orders/{orderId} {
+      // Lectura individual permitida a administradores o al propietario autenticado del pedido
+      allow get: if isAdmin() ||
+        (isAuthenticated() && (resource.data.uid == request.auth.uid || resource.data.get('userId', null) == request.auth.uid)) ||
+        isOrderOwnerOrAuthorizedGuest(resource.data, orderId);
+
+      // Listado restringido a administradores o al propietario autenticado con límite obligatorio <= 50
+      allow list: if (
+        isAdmin() ||
+        (isAuthenticated() && (resource.data.uid == request.auth.uid || resource.data.get('userId', null) == request.auth.uid))
+      ) && hasValidLimit();
+
+      // Solo Firebase Admin SDK / Webhooks de Stripe pueden crear, modificar o eliminar pedidos
+      allow create, update, delete: if false;
+
+      // Subcolecciones de auditoría y trazabilidad del pedido
+      match /events/{eventId} {
+        allow get, list: if isParentOrderOwner(orderId) || isAdmin();
+        allow write: if false;
+      }
+
+      match /state_history/{entryId} {
+        allow get, list: if isParentOrderOwner(orderId) || isAdmin();
+        allow write: if false;
+      }
+
+      match /logistics_history/{entryId} {
+        allow get, list: if isParentOrderOwner(orderId) || isAdmin();
+        allow write: if false;
+      }
+    }
+
+    match /logistics_history/{entryId} {
+      allow get: if isAuthenticated() && (
+        isAdmin() ||
+        (resource.data.get('orderId', null) is string && isParentOrderOwner(resource.data.orderId))
+      );
+      allow list: if isAuthenticated() && (
+        isAdmin() ||
+        (resource.data.get('orderId', null) is string && isParentOrderOwner(resource.data.orderId))
+      ) && hasValidLimit();
+      allow write: if false;
+    }
+
+    match /order_cancellations/{orderId} {
+      allow get: if isAuthenticated() && (
+        request.auth.uid == resource.data.get('userId', null) ||
+        request.auth.uid == resource.data.get('uid', null) ||
+        isAdmin()
+      );
+      allow list: if isAdmin() && hasValidLimit();
+      allow create, update, delete: if false;
+    }
+
+    match /custom_orders/{customOrderId} {
+      allow get: if isAdmin() || (
+        isAuthenticated() && (
+          resource.data.userId == request.auth.uid ||
+          resource.data.uid == request.auth.uid
+        )
+      );
+      allow list: if (
+        isAdmin() || (
+          isAuthenticated() && (
+            resource.data.userId == request.auth.uid ||
+            resource.data.uid == request.auth.uid
+          )
+        )
+      ) && hasValidLimit();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /returns/{returnId} {
+      allow get: if isAdmin() || (
+        isAuthenticated() && (
+          resource.data.userId == request.auth.uid ||
+          resource.data.uid == request.auth.uid
+        )
+      );
+      allow list: if (
+        isAdmin() || (
+          isAuthenticated() && (
+            resource.data.userId == request.auth.uid ||
+            resource.data.uid == request.auth.uid
+          )
+        )
+      ) && hasValidLimit();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ===============================================================
+    // 3. COLECCIONES SENSIBLES DE NEGOCIO (BLOQUEADAS AL PÚBLICO)
+    // ===============================================================
+
+    // Configuración global: servida sanitizada únicamente vía `/api/settings` y `/api/catalog`
+    match /settings/{settingId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Promociones y campañas: servidas y validadas vía `/api/promotions/*`
+    match /promotions/{promoId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Cupones de descuento: validados exclusivamente en servidor vía `/api/promotions/validate`
+    match /coupons/{couponId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Estadísticas y métricas financieras del negocio
+    match /stats/{statId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Páginas del editor visual: lectura puntual pública por slug/ID, listado restringido a Admin
+    match /pages/{pageId} {
+      allow get: if true;
+      allow list: if isAdmin() && hasValidLimit();
+      allow write: if isAdmin();
+    }
+
+    // ===============================================================
+    // 4. CATÁLOGO PÚBLICO CON PROTECCIÓN ANTI-SCRAPING (LIMIT <= 50)
+    // ===============================================================
+
+    // Soporte para consultas collectionGroup('reviews') y colección raíz `reviews`
+    match /{path=**}/reviews/{reviewId} {
+      allow get: if true;
+      allow list: if hasValidLimit();
+      allow create: if isValidReviewPayload(request.resource.data);
+      allow update: if isAdmin() || (
+        isAuthenticated() &&
+        resource.data.userId == request.auth.uid &&
+        isValidReviewPayload(request.resource.data) &&
+        areImmutableFieldsUnchanged(['userId', 'productId', 'verifiedPurchase', 'adminReply', 'repliedAt', 'adminAuthor'])
+      );
+      allow delete: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+    }
+
+    match /reviews/{reviewId} {
+      allow get: if true;
+      allow list: if hasValidLimit();
+      allow create: if isValidReviewPayload(request.resource.data);
+      allow update: if isAdmin() || (
+        isAuthenticated() &&
+        resource.data.userId == request.auth.uid &&
+        isValidReviewPayload(request.resource.data) &&
+        areImmutableFieldsUnchanged(['userId', 'productId', 'verifiedPurchase', 'adminReply', 'repliedAt', 'adminAuthor'])
+      );
+      allow delete: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+    }
+
+    match /products/{productId} {
+      allow get: if true;
+      allow list: if hasValidLimit();
+      allow write: if isAdmin();
+
+      match /variants/{variantId} {
+        allow get: if true;
+        allow list: if hasValidLimit();
+        allow write: if isAdmin();
+      }
+
+      match /reviews/{reviewId} {
+        allow get: if true;
+        allow list: if hasValidLimit();
+        allow create: if isValidReviewPayload(request.resource.data);
+        allow update: if isAdmin() || (
+          isAuthenticated() &&
+          resource.data.userId == request.auth.uid &&
+          isValidReviewPayload(request.resource.data) &&
+          areImmutableFieldsUnchanged(['userId', 'productId', 'verifiedPurchase', 'adminReply', 'repliedAt', 'adminAuthor'])
+        );
+        allow delete: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      }
+    }
+
+    match /categories/{categoryId} {
+      allow get: if true;
+      allow list: if hasValidLimit();
+      allow write: if isAdmin();
+    }
+
+    match /brands/{brandId} {
+      allow get: if true;
+      allow list: if hasValidLimit();
+      allow write: if isAdmin();
+    }
+
+    match /translations/{localeId} {
+      allow get: if true;
+      allow list: if hasValidLimit();
+      allow write: if isAdmin();
+    }
+
+    // ===============================================================
+    // 5. COLECCIONES EXCLUSIVAS DE SERVIDOR Y AUDITORÍA
+    // ===============================================================
+
+    match /processedEvents/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /processed_stripe_events/{eventId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /stripe_events/{eventId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /stripe_webhook_logs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /orders_economic_backup/{backupId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /rateLimits/{limitId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /auditLogs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /adminLogs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /securityLogs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /payment_incidents/{incidentId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /fulfillment_queue/{orderId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /admin_alerts/{alertId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /claves/{docId} {
+      allow read, write: if false;
+    }
+
+    match /clavesadmin/{docId} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // 6. REGLA RESIDUAL POR DEFECTO (DEFAULT DENY)
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

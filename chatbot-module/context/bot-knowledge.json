@@ -1,0 +1,158 @@
+{
+  "metadata": {
+    "generatedAt": "2026-10-18T21:43:08.667Z",
+    "version": "2.0.0",
+    "totalFaqs": 9,
+    "brandsCount": 7
+  },
+  "company": {
+    "name": "PURO RESET",
+    "tagline": "Streetwear, Archivo Deadstock & Moda Urbana Madrid",
+    "city": "Madrid, España",
+    "currency": "EUR",
+    "locale": "es-ES",
+    "botName": ""
+  },
+  "emergencyContact": {
+    "phone": "+34 910 000 000",
+    "whatsapp": "+34 910 000 000",
+    "email": "info@puroreset.com",
+    "hours": "Lunes a Viernes de 10:00 a 19:00 (Madrid)",
+    "fallbackMessage": "¿Prefieres hablar con el equipo de la tienda en persona? Dales un toque aquí:"
+  },
+  "shipping": {
+    "carriers": [
+      "InPost (Punto Pack / Taquillas Lockers 24/7)",
+      "Correos Express (Entrega a Domicilio)"
+    ],
+    "deliveryTime": "24-48 horas laborables (hasta 72h peninsular)",
+    "freeShippingThreshold": "Gratuito para pedidos a partir de 95 € (o según promoción activa)",
+    "tracking": "Seguimiento automatizado por email con número de tracking",
+    "packaging": "Caja reforzada con precinto de seguridad"
+  },
+  "payments": {
+    "gateway": "Stripe con cifrado bancario SSL 256-bit",
+    "methods": [
+      "Tarjetas de Crédito y Débito (Visa, Mastercard, AMEX)",
+      "Apple Pay",
+      "Google Pay",
+      "PayPal"
+    ],
+    "currency": "EUR",
+    "taxes": "Todos los precios mostrados incluyen el 21% de IVA"
+  },
+  "privacy": {
+    "gdprCompliant": true,
+    "dataUsage": "Estrictamente para procesamiento, facturación y despacho de compras.",
+    "thirdPartySharing": "Nunca vendemos ni cedemos datos a terceros con fines publicitarios.",
+    "userRights": "Acceso, rectificación y supresión de datos garantizados vía soporte."
+  },
+  "returns": {
+    "period": "14 días naturales garantizados (conforme a la política oficial de devoluciones de la tienda)",
+    "conditions": "Embalaje original sin signos de uso exterior y precinto intacto",
+    "sizeExchange": "Cambio de talla gratuito gestionado por el soporte de la tienda"
+  },
+  "reviews": {
+    "system": "Valoraciones y reseñas verificadas de compradores reales sobre 5 estrellas",
+    "path": "/reviews"
+  },
+  "brands": [
+    "Nike",
+    "Adidas",
+    "Puma",
+    "Converse",
+    "Lacoste",
+    "Under Armour",
+    "NOXA"
+  ],
+  "faqs": [
+    {
+      "category": "Envíos y Empresas de Transporte",
+      "question": "¿Con qué empresas de transporte enviáis los pedidos?",
+      "answer": "Trabajamos principalmente con InPost (para recogida flexible en Taquillas inteligentes / Lockers 24/7 y Puntos Pack) y con Correos Express (para entrega estándar a domicilio). Al realizar la compra puedes elegir la opción que más te convenga."
+    },
+    {
+      "category": "Tiempos de Envío y Seguimiento",
+      "question": "¿Cuáles son los plazos de entrega y cómo puedo seguir mi paquete?",
+      "answer": "Los envíos estándar a territorio peninsular tardan entre 24 y 48 horas laborables (máximo 72h). En cuanto tu pedido sale de la tienda en Madrid, recibes automáticamente un email con el número de tracking para rastrearlo en tiempo real."
+    },
+    {
+      "category": "Pasarela de Pago y Seguridad",
+      "question": "¿Qué pasarela de pago se utiliza y qué tarjetas aceptáis?",
+      "answer": "Utilizamos Stripe como pasarela oficial de pago, con cifrado bancario SSL de grado militar. Aceptamos tarjetas de crédito y débito (Visa, Mastercard, American Express), así como pagos directos mediante Apple Pay, Google Pay y PayPal."
+    },
+    {
+      "category": "Precios e Impuestos (IVA)",
+      "question": "¿Los precios de la tienda incluyen IVA?",
+      "answer": "Sí, todos los precios mostrados en el catálogo incluyen el 21% de IVA legal vigente en España. El importe que ves en la ficha de producto y en la cesta es el precio final garantizado."
+    },
+    {
+      "category": "Política de Privacidad y RGPD",
+      "question": "¿Cómo funciona la política de privacidad y protección de mis datos?",
+      "answer": "Cumplimos estrictamente el RGPD (Reglamento General de Protección de Datos de la UE). Tus datos personales (nombre, dirección, email y teléfono) se recopilan exclusivamente para gestionar, facturar y entregar tus pedidos. Jamás vendemos ni cedemos datos a terceros para publicidad, y puedes solicitar el acceso o borrado de tus datos cuando desees."
+    },
+    {
+      "category": "Garantía, Devoluciones y Cambio de Talla",
+      "question": "¿Cómo funciona la política de devoluciones y cambios de talla?",
+      "answer": "Dispones del plazo legal garantizado de al menos 14 días naturales (o el plazo superior configurado por la tienda) para desistir de la compra con reembolso por el mismo medio de pago (Stripe). Consulta la política oficial en /returns."
+    },
+    {
+      "category": "Opiniones y Reseñas de Clientes",
+      "question": "¿Dónde puedo ver las opiniones y reseñas de otros clientes?",
+      "answer": "Puedes consultar todas las opiniones y valoraciones verificadas de compradores reales en la sección /reviews de la web y en cada ficha de producto, donde se evalúa la calidad de la prenda, el ajuste de la talla y la rapidez del envío sobre 5 estrellas."
+    },
+    {
+      "category": "Curaduría de Marcas y NOXA",
+      "question": "¿Qué marcas tenéis y qué pasa con NOXA?",
+      "answer": "En PURO RESET curamos piezas de archivo y colecciones de marcas como Nike, Adidas, Puma, Converse, Lacoste y Under Armour. Y respecto a NOXA... es un proyecto inminente envuelto en puro misterio. Todavía no se puede desvelar casi nada, pero el drop que viene va a ser histórico. Mantén el radar puesto."
+    },
+    {
+      "category": "Atención al Cliente Humana",
+      "question": "¿Cómo puedo contactar con una persona de la tienda?",
+      "answer": "Puedes hablar directamente con el equipo de la tienda por email a info@puroreset.com, por teléfono al +34 910 000 000 o vía WhatsApp de lunes a viernes de 10:00 a 19:00."
+    }
+  ],
+  "sections": [
+    {
+      "name": "Catálogo General",
+      "path": "/tienda",
+      "description": "Selección de calzado, textil y accesorios con stock en tiempo real."
+    },
+    {
+      "name": "Firmas Oficiales",
+      "path": "/marcas",
+      "description": "Colecciones de Nike, Adidas, Puma, Converse, Lacoste, Under Armour y NOXA."
+    },
+    {
+      "name": "NOXA (Próximamente)",
+      "path": "/marcas/noxa",
+      "description": "Proyecto inminente envuelto en secretismo. Máxima expectación."
+    },
+    {
+      "name": "Opiniones y Reseñas",
+      "path": "/reviews",
+      "description": "Experiencias de compra y valoraciones verificadas."
+    },
+    {
+      "name": "Seguimiento de Pedidos",
+      "path": "/orders",
+      "description": "Rastreo en tiempo real con InPost o Correos Express."
+    },
+    {
+      "name": "Contacto & Soporte",
+      "path": "/contacto",
+      "description": "Asistencia directa con el equipo de la tienda."
+    }
+  ],
+  "customOrders": {
+    "service": "Prendas por Encargo y Solicitud de Tallas No Disponibles",
+    "description": "Servicio de atelier para solicitar prendas a medida o pedir tallas agotadas del catálogo.",
+    "steps": [
+      "Envío de solicitud sin coste ni compromiso con modelo, talla y especificaciones.",
+      "Valoración técnica por el equipo en 24-48h laborables.",
+      "Presupuesto oficial con enlace de pago seguro de Stripe (el dinero lo controla Stripe).",
+      "Confección o adquisición exclusiva y envío con número de seguimiento."
+    ],
+    "withdrawalPolicy": "Prendas confeccionadas a medida excluidas del derecho de desistimiento de 14 días conforme al art. 103.c TRLGDCU con aceptación expresa previa. Tallas estándar de catálogo mantienen su derecho ordinario."
+  }
+}

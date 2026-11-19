@@ -1,0 +1,130 @@
+# ==============================================================================
+# GITIGNORE - NEXT.JS / REACT / TYPESCRIPT
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 1. Dependencias y Paquetes
+# ------------------------------------------------------------------------------
+/node_modules
+/.pnp
+.pnp.js
+.yarn/install-state.gz
+
+# ------------------------------------------------------------------------------
+# 2. Compilaciones y Cachés de Frameworks
+# ------------------------------------------------------------------------------
+/.next/
+/out/
+/build/
+/dist/
+.turbo/
+*.tsbuildinfo
+next-env.d.ts
+
+# ------------------------------------------------------------------------------
+# 3. Archivos Temporales, Scratch y Perfiles de Automatización
+# ------------------------------------------------------------------------------
+/scratch/
+*.zip
+*.tar
+*.tar.gz
+*.rar
+*.7z
+*.bak
+*.tmp
+*.temp
+*.swp
+*.swo
+
+# Scripts temporales de migración / parches de raíz
+fix_*.js
+patch-*.js
+translate_*.js
+update_*.js
+
+# ------------------------------------------------------------------------------
+# 4. Variables de Entorno y Secretos (Seguridad Crítica)
+# ------------------------------------------------------------------------------
+.env
+.env*.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env*.staging
+.env*.prod
+env.local
+*.local
+
+# Certificados y claves criptográficas
+*.pem
+*.key
+*.cert
+*.crt
+*.pfx
+*.p12
+id_rsa
+id_ecdsa
+id_ed25519
+*service-account*.json
+*serviceAccount*.json
+*firebase-adminsdk*.json
+
+# ------------------------------------------------------------------------------
+# 5. Testing, Cobertura y Reportes
+# ------------------------------------------------------------------------------
+/coverage/
+/test-results/
+/playwright-report/
+/screenshots/
+/backups/
+
+# ------------------------------------------------------------------------------
+# 6. Logs de Depuración
+# ------------------------------------------------------------------------------
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ------------------------------------------------------------------------------
+# 7. Despliegues y Cloud Providers
+# ------------------------------------------------------------------------------
+.vercel
+
+# ------------------------------------------------------------------------------
+# 8. Sistema Operativo y Editores IDE
+# ------------------------------------------------------------------------------
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+Desktop.ini
+
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sublime-workspace
+*.sublime-project
+
+zmejorasvisuales/
+
+# ------------------------------------------------------------------------------
+# 9. Automatización local, legado no-código y documentos legales locales
+# ------------------------------------------------------------------------------
+.playwright-mcp/
+protecciondatosPuroReset/
+capturaslegales/
+correos/
+Guia_Operativa_Economica.pdf
+Informe_Legal.pdf
+

@@ -1,0 +1,292 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+
+  <!-- Página Principal / Home -->
+  <url>
+    <loc>https://puroreset.com/</loc>
+    <lastmod>2026-10-23</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-pantera-y-amigos.webp</image:loc>
+      <image:title>La pantera de PURO RESET y sus amigos</image:title>
+      <image:caption>La pantera de PURO RESET y sus amigos de los anuncios con prendas de ropa y calzado de marca streetwear.</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-pantera-camiseta.jpg</image:loc>
+      <image:title>Pantera negra de PURO RESET y prenda de ropa</image:title>
+      <image:caption>Pantera de PURO RESET con camiseta naranja oficial.</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-pantera-logo.jpg</image:loc>
+      <image:title>Logotipo oficial PURO RESET by Noxa con la Pantera</image:title>
+      <image:caption>Logotipo de PURO RESET by Noxa con la pantera sujetando una prenda de ropa.</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-pantera.png</image:loc>
+      <image:title>Pantera Mascota Oficial PURO RESET</image:title>
+      <image:caption>Ilustración oficial de la pantera de PURO RESET con camiseta.</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-pantera.svg</image:loc>
+      <image:title>Pantera Mascota Vectorial PURO RESET</image:title>
+      <image:caption>Gráfico vectorial SVG de la pantera mascota de PURO RESET.</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-logo.png</image:loc>
+      <image:title>Logotipo Oficial PURO RESET</image:title>
+      <image:caption>Logotipo tipográfico oficial de PURO RESET en alta resolución.</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-logo.svg</image:loc>
+      <image:title>Logotipo Vectorial PURO RESET</image:title>
+      <image:caption>Logotipo SVG oficial de PURO RESET.</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://puroreset.com/noxa-logo.png</image:loc>
+      <image:title>Logotipo NOXA</image:title>
+      <image:caption>Logotipo de NOXA, marca creadora de PURO RESET.</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://puroreset.com/noxa-logo.svg</image:loc>
+      <image:title>Logotipo Vectorial NOXA</image:title>
+      <image:caption>Logotipo vectorial oficial de NOXA.</image:caption>
+    </image:image>
+  </url>
+
+  <!-- Sobre Nosotros / Quiénes Somos -->
+  <url>
+    <loc>https://puroreset.com/about</loc>
+    <lastmod>2026-10-23</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-pantera-y-amigos.webp</image:loc>
+      <image:title>Así nació Noxa, y con ella la pantera y sus amigos</image:title>
+      <image:caption>Identidad de marca y carácter: la pantera y sus amigos de los anuncios de PURO RESET.</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-pantera-camiseta.jpg</image:loc>
+      <image:title>El Origen de PURO RESET - Ropa y calzado de calidad</image:title>
+      <image:caption>Emprender con alma: de la compra-venta tradicional a PURO RESET con prendas de ropa y calzado de calidad.</image:caption>
+    </image:image>
+  </url>
+
+  <!-- Catálogo General de Categorías -->
+  <url>
+    <loc>https://puroreset.com/categories</loc>
+    <lastmod>2026-10-23</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.9</priority>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-pantera-y-amigos.webp</image:loc>
+      <image:title>Catálogo Oficial PURO RESET - Streetwear y Marcas</image:title>
+      <image:caption>Prendas de ropa y calzado urbano en PURO RESET.</image:caption>
+    </image:image>
+  </url>
+
+  <!-- Directorio de Marcas Urbanas & Streetwear -->
+  <url>
+    <loc>https://puroreset.com/marcas</loc>
+    <lastmod>2026-10-23</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-pantera-logo.jpg</image:loc>
+      <image:title>Marcas y Colecciones Oficiales PURO RESET</image:title>
+      <image:caption>Marcas urbanas, calzado y ropa en PURO RESET by Noxa.</image:caption>
+    </image:image>
+  </url>
+
+  <!-- Marcas Individuales -->
+  <url>
+    <loc>https://puroreset.com/marcas/nike</loc>
+    <lastmod>2026-10-23</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://puroreset.com/marcas/adidas</loc>
+    <lastmod>2026-10-23</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://puroreset.com/marcas/puma</loc>
+    <lastmod>2026-10-23</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <!-- Reseñas Verificadas -->
+  <url>
+    <loc>https://puroreset.com/reviews</loc>
+    <lastmod>2026-10-23</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+
+  <!-- Páginas Legales -->
+  <url>
+    <loc>https://puroreset.com/terms</loc>
+    <lastmod>2026-10-23</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://puroreset.com/privacy</loc>
+    <lastmod>2026-10-23</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://puroreset.com/cookies</loc>
+    <lastmod>2026-10-23</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://puroreset.com/aviso-legal</loc>
+    <lastmod>2026-10-23</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
+  </url>
+
+
+  <!-- Catálogo de Productos y Prendas para Google Images -->
+  <url>
+    <loc>https://puroreset.com/es-ES/products/abrigo-lana-premium</loc>
+    <lastmod>2026-11-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-pantera-camiseta.jpg</image:loc>
+      <image:title>Abrigo de Lana Premium - PURO RESET</image:title>
+      <image:caption>Abrigo de Lana Premium de moda urbana y streetwear en PURO RESET.</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://puroreset.com/en-US/products/abrigo-lana-premium</loc>
+    <lastmod>2026-11-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-pantera-camiseta.jpg</image:loc>
+      <image:title>Abrigo de Lana Premium - PURO RESET</image:title>
+      <image:caption>Abrigo de Lana Premium de moda urbana y streetwear en PURO RESET.</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://puroreset.com/fr-FR/products/abrigo-lana-premium</loc>
+    <lastmod>2026-11-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-pantera-camiseta.jpg</image:loc>
+      <image:title>Abrigo de Lana Premium - PURO RESET</image:title>
+      <image:caption>Abrigo de Lana Premium de moda urbana y streetwear en PURO RESET.</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://puroreset.com/es-ES/products/sudadera-hoodie-oversize</loc>
+    <lastmod>2026-11-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-pantera-camiseta.jpg</image:loc>
+      <image:title>Sudadera Hoodie Oversize - PURO RESET</image:title>
+      <image:caption>Sudadera Hoodie Oversize de moda urbana y streetwear en PURO RESET.</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://puroreset.com/en-US/products/sudadera-hoodie-oversize</loc>
+    <lastmod>2026-11-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-pantera-camiseta.jpg</image:loc>
+      <image:title>Sudadera Hoodie Oversize - PURO RESET</image:title>
+      <image:caption>Sudadera Hoodie Oversize de moda urbana y streetwear en PURO RESET.</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://puroreset.com/fr-FR/products/sudadera-hoodie-oversize</loc>
+    <lastmod>2026-11-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-pantera-camiseta.jpg</image:loc>
+      <image:title>Sudadera Hoodie Oversize - PURO RESET</image:title>
+      <image:caption>Sudadera Hoodie Oversize de moda urbana y streetwear en PURO RESET.</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://puroreset.com/es-ES/products/pantalon-cargo-tactico</loc>
+    <lastmod>2026-11-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-pantera-camiseta.jpg</image:loc>
+      <image:title>Pantalón Cargo Táctico - PURO RESET</image:title>
+      <image:caption>Pantalón Cargo Táctico de moda urbana y streetwear en PURO RESET.</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://puroreset.com/en-US/products/pantalon-cargo-tactico</loc>
+    <lastmod>2026-11-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-pantera-camiseta.jpg</image:loc>
+      <image:title>Pantalón Cargo Táctico - PURO RESET</image:title>
+      <image:caption>Pantalón Cargo Táctico de moda urbana y streetwear en PURO RESET.</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://puroreset.com/fr-FR/products/pantalon-cargo-tactico</loc>
+    <lastmod>2026-11-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-pantera-camiseta.jpg</image:loc>
+      <image:title>Pantalón Cargo Táctico - PURO RESET</image:title>
+      <image:caption>Pantalón Cargo Táctico de moda urbana y streetwear en PURO RESET.</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://puroreset.com/es-ES/products/camiseta-heavyweight-box</loc>
+    <lastmod>2026-11-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-pantera-camiseta.jpg</image:loc>
+      <image:title>Camiseta Heavyweight Box - PURO RESET</image:title>
+      <image:caption>Camiseta Heavyweight Box de moda urbana y streetwear en PURO RESET.</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://puroreset.com/en-US/products/camiseta-heavyweight-box</loc>
+    <lastmod>2026-11-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-pantera-camiseta.jpg</image:loc>
+      <image:title>Camiseta Heavyweight Box - PURO RESET</image:title>
+      <image:caption>Camiseta Heavyweight Box de moda urbana y streetwear en PURO RESET.</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://puroreset.com/fr-FR/products/camiseta-heavyweight-box</loc>
+    <lastmod>2026-11-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <image:image>
+      <image:loc>https://puroreset.com/puro-reset-pantera-camiseta.jpg</image:loc>
+      <image:title>Camiseta Heavyweight Box - PURO RESET</image:title>
+      <image:caption>Camiseta Heavyweight Box de moda urbana y streetwear en PURO RESET.</image:caption>
+    </image:image>
+  </url>
+</urlset>

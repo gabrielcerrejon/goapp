@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Informe Técnico de Funcionalidades Implementadas y Aspectos Pendientes de Validación Legal · Puro Reset</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+    @page {
+      size: A4;
+      margin: 14mm 14mm 16mm 14mm;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: #0A1128;
+      background-color: #ffffff;
+      line-height: 1.5;
+      font-size: 8.5pt;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .page-break {
+      page-break-before: always;
+      break-before: page;
+    }
+
+    .no-break {
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+
+    h1, h2, h3, h4 {
+      font-family: 'Space Grotesk', sans-serif;
+      color: #0A1128;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+
+    p {
+      margin-bottom: 6px;
+      color: #374151;
+    }
+
+    strong {
+      color: #0A1128;
+      font-weight: 600;
+    }
+
+    .header-runner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 5px;
+      margin-bottom: 14px;
+      border-bottom: 1.5px solid #0A1128;
+      font-size: 7pt;
+      font-family: 'Space Grotesk', sans-serif;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #4b5563;
+    }
+
+    .header-runner .brand-badge {
+      color: #de5c23;
+    }
+
+    .footer-runner {
+      margin-top: 18px;
+      padding-top: 8px;
+      border-top: 1px solid #e5e7eb;
+      display: flex;
+      justify-content: space-between;
+      font-size: 6.8pt;
+      color: #9ca3af;
+      font-family: 'Inter', sans-serif;
+    }
+
+    /* PORTADA */
+    .cover-page {
+      background: #0A1128;
+      color: #ffffff;
+      height: 265mm;
+      padding: 32px 30px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border-radius: 6px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .cover-accent-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 6px;
+      background: linear-gradient(135deg, #FF5E00 0%, #FFC000 100%);
+    }
+
+    .cover-tagline {
+      display: inline-block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 7pt;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      padding: 4px 9px;
+      background: rgba(255, 94, 0, 0.15);
+      border: 1px solid rgba(255, 94, 0, 0.4);
+      color: #FFC000;
+      border-radius: 4px;
+      margin-bottom: 18px;
+    }
+
+    .cover-title {
+      font-size: 21pt;
+      line-height: 1.2;
+      color: #ffffff;
+      margin-bottom: 12px;
+      text-transform: uppercase;
+    }
+
+    .cover-title span {
+      background: linear-gradient(135deg, #FF5E00 0%, #FFC000 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .cover-subtitle {
+      font-size: 9.5pt;
+      color: #cbd5e1;
+      line-height: 1.5;
+      max-width: 95%;
+      font-weight: 400;
+    }
+
+    .cover-meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 20px 0;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 6px;
+    }
+
+    .meta-item {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .meta-label {
+      font-size: 6.8pt;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #94a3b8;
+      margin-bottom: 2px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .meta-val {
+      font-size: 8.5pt;
+      color: #f8fafc;
+      font-weight: 600;
+    }
+
+    .cover-footer {
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      padding-top: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      font-size: 7pt;
+      color: #94a3b8;
+    }
+
+    .cover-status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: #2563eb;
+      color: #ffffff;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-weight: 700;
+      font-size: 7pt;
+      letter-spacing: 0.04em;
+    }
+
+    .disclaimer-box {
+      background: #fffbeb;
+      border: 1px solid #f59e0b;
+      border-left: 5px solid #d97706;
+      padding: 11px 13px;
+      border-radius: 5px;
+      margin: 10px 0 14px 0;
+    }
+
+    .disclaimer-title {
+      font-size: 8.5pt;
+      font-weight: 700;
+      color: #92400e;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+    }
+
+    .disclaimer-body {
+      font-size: 7.8pt;
+      color: #78350f;
+      line-height: 1.45;
+    }
+
+    .section-title {
+      font-size: 12.5pt;
+      color: #0A1128;
+      margin-top: 14px;
+      margin-bottom: 8px;
+      padding-bottom: 4px;
+      border-bottom: 1.5px solid #0A1128;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    .section-num {
+      color: #de5c23;
+      font-family: 'JetBrains Mono', monospace;
+      margin-right: 5px;
+    }
+
+    .sub-title {
+      font-size: 9.5pt;
+      color: #0A1128;
+      margin: 10px 0 4px 0;
+      font-weight: 700;
+    }
+
+    .badge-primary {
+      display: inline-block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 6.8pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: 3px;
+      background: #f1f5f9;
+      color: #0A1128;
+      border: 1px solid #cbd5e1;
+    }
+
+    .badge-alert {
+      background: #fef2f2;
+      color: #991b1b;
+      border: 1px solid #fecaca;
+    }
+
+    .badge-success {
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1px solid #a7f3d0;
+    }
+
+    .badge-amber {
+      background: #fffbeb;
+      color: #92400e;
+      border: 1px solid #fde68a;
+    }
+
+    .card-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 8px 0 12px 0;
+    }
+
+    .card {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 5px;
+      padding: 9px 11px;
+    }
+
+    .card-title {
+      font-size: 8.2pt;
+      font-weight: 700;
+      color: #0A1128;
+      margin-bottom: 3px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .card-desc {
+      font-size: 7.5pt;
+      color: #475569;
+      line-height: 1.4;
+    }
+
+    table.legal-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8px 0 12px 0;
+      font-size: 7.6pt;
+    }
+
+    table.legal-table th {
+      background: #0A1128;
+      color: #ffffff;
+      text-align: left;
+      padding: 6px 8px;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 7.2pt;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    table.legal-table td {
+      padding: 6px 8px;
+      border-bottom: 1px solid #e5e7eb;
+      color: #374151;
+      vertical-align: top;
+      line-height: 1.35;
+    }
+
+    table.legal-table tr:nth-child(even) td {
+      background-color: #f9fafb;
+    }
+
+    .action-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 8px 10px;
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-radius: 5px;
+      margin-bottom: 6px;
+    }
+
+    .action-checkbox {
+      width: 13px;
+      height: 13px;
+      border: 1.5px solid #0A1128;
+      border-radius: 3px;
+      margin-top: 2px;
+      flex-shrink: 0;
+    }
+
+    .action-content {
+      flex: 1;
+    }
+
+    .action-title {
+      font-size: 8pt;
+      font-weight: 700;
+      color: #0A1128;
+      margin-bottom: 2px;
+    }
+
+    .action-desc {
+      font-size: 7.4pt;
+      color: #4b5563;
+      line-height: 1.35;
+    }
+
+    .action-ref {
+      display: inline-block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 6.5pt;
+      color: #d97706;
+      background: #fef3c7;
+      padding: 1px 4px;
+      border-radius: 3px;
+      margin-top: 2px;
+    }
+
+    .toc-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 12px 14px;
+      margin: 12px 0 16px 0;
+    }
+
+    .toc-title {
+      font-size: 8.5pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #0A1128;
+      margin-bottom: 6px;
+    }
+
+    .toc-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px 15px;
+      font-size: 7.6pt;
+      list-style: none;
+    }
+
+    .toc-list li {
+      display: flex;
+      justify-content: space-between;
+      border-bottom: 1px dotted #cbd5e1;
+      padding-bottom: 2px;
+    }
+
+    .sign-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-top: 14px;
+      padding-top: 10px;
+      border-top: 1px solid #e2e8f0;
+    }
+
+    .sign-box {
+      border: 1px dashed #cbd5e1;
+      padding: 10px 12px;
+      border-radius: 5px;
+      background: #fafafa;
+      min-height: 80px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .sign-title {
+      font-size: 7pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #64748b;
+      letter-spacing: 0.04em;
+    }
+
+    .sign-line {
+      margin-top: 28px;
+      border-bottom: 1px solid #94a3b8;
+    }
+
+    .sign-name {
+      font-size: 7pt;
+      color: #475569;
+      margin-top: 3px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== PÁGINA 1: PORTADA ==================== -->
+  <div class="cover-page">
+    <div class="cover-accent-bar"></div>
+
+    <div class="cover-header">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <div style="width: 220px; height: 72px;">
+          <svg version="1.2" xmlns="http://www.w3.org/2000/svg" viewBox="55 190 392 128" style="width: 220px; height: 72px; display: block;" role="img" aria-label="Logo Puro Reset">
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m253.1 272.09c-0.05 0.16-0.11 0.32-0.68 0.7-3.08 1.88-5.04 3.64-1.39 6.22 0 0-0.04 0.01 0.07 0.32 2.39 0.85 4.66 1.74 6.97 1.84 9.89 0.45 19.84 0.19 29.68 1.14 5.72 0.56 7.37 4.8 5.46 10.35-1.51 4.36-2.9 8.75-4.65 13.27-7.11 8.15-16.18 8.53-25.75 8.22-11.79-0.39-23.6 0-35.41-0.18-2.39-0.04-4.77-1.12-7.16-1.73 1.43-2.71 2.48-5.76 4.45-8 1.01-1.16 3.66-1.18 5.58-1.19 12.2-0.1 24.41-0.07 36.61-0.04 4.01 0.02 6.39-1.54 6.19-5.88 0.59-3.89-2.06-3.8-4.64-3.76-8.94 0.15-17.87 0.34-26.81 0.45-1.64 0.02-3.34-0.04-4.94-0.4-7.63-1.69-10.29-6.04-8.02-13.48 1.2-3.95 2.69-7.85 4.39-11.61 4-8.82 12.28-10.33 20.46-10.52 17.27-0.41 34.56-0.07 51.84 0 0.77 0 1.53 0.34 2.95 0.68-1.13 2.2-2.07 4.04-3.56 6.24-4.23 6-9.93 5.39-15.53 5.34-10.26-0.08-20.53-0.13-30.79 0.06-1.78 0.03-3.55 1.28-5.32 1.96z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m209.08 301.52c0.71-0.06 1.41-0.12 2.57 0.26 2.45 7.55-0.94 12.2-8.21 12.21q-24.48 0.04-48.96-0.01c-1.58 0-3.15-0.22-5.57-0.4 2.65-7.26 5.2-13.7 7.34-20.28 2.93-9.03 8.69-16.92 10.16-26.58 0.68-4.46 3.58-6.95 8.83-6.86 16.48 0.28 32.98 0.09 49.47 0.12 1.54 0.01 3.09 0.31 4.68 0.48-1.38 7.65-3.5 9.53-10.2 9.55-9.99 0.02-19.99-0.06-29.98 0.11-1.77 0.03-3.52 1.09-5.28 1.68 0 0-0.01 0.16-0.29 0.23-0.52 0.25-0.67 0.49-0.72 0.79 0 0 0.04 0.08-0.22 0.08-0.26-0.01-0.69 0.02-1.02 0.17-0.82 1.7-1.3 3.27-1.97 5.13-0.8 4.17 2.1 3.68 4.28 3.7 8.09 0.1 16.19 0.04 24.29 0.05 9.01 0.01 9.01 0.01 9.32 8.38 0.04 0.14 0.21 0.37 0.21 0.37-0.03 0.19-0.06 0.38-0.31 0.73-0.22 0.17-0.37 0.14-0.72 0.05-12.81 0.08-25.27 0.41-37.73 0.37-5.14-0.02-6.88 1.62-6.22 7.26 0 0 0.01 0.41-0.25 0.64-0.15 0.59-0.03 0.96 0.09 1.33 0 0 0.25 0.14 0.21 0.45-0.03 0.32 0.07 0.64 0.43 0.85 11.34 0.33 22.32 0.48 33.3 0.51 0.83 0 1.65-0.89 2.47-1.37z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m354.96 293.59c-0.41 0.05-0.83 0.1-1.77-0.24-1.11-0.67-1.69-1.19-2.27-1.19-9.27-0.08-18.54-0.16-27.81-0.05-1.05 0.02-2.09 1.2-3.13 1.85 0 0 0.03 0.03-0.33 0.14-2.92 2.5-3.92 5-0.96 7.81 0 0 0.17-0.13 0.58 0.2 2.2 0.53 4 0.88 5.8 0.89 10.32 0.05 20.64 0 30.96 0.02 1.74 0.01 3.48 0.2 5.33 0.32-1.92 7.41-5.07 10.64-10.45 10.65-17.32 0.06-34.63-0.04-51.94 0.02-4.38 0.02-5.01-1.48-3.45-5.48 5.5-14.04 10.69-28.21 15.92-42.35 1.55-4.18 3.9-6.38 8.83-6.29 15.48 0.28 30.96 0.08 46.44 0.1 1.55 0.01 3.1 0.31 4.69 0.47-1.53 7.9-3.33 9.54-10.22 9.58-8.82 0.05-17.65 0-26.47 0.03-1.66 0.01-3.37-0.04-4.95 0.36-4.2 1.08-5.03 4.83-5.08 8.22-0.06 3.82 3.37 3.32 6.01 3.32 7.99 0.01 15.98-0.08 23.97 0.08 1.99 0.04 3.98 0.87 5.97 1.34-0.74 2.46-1.22 5.04-2.31 7.33-0.58 1.21-2.2 1.93-3.36 2.87z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m387.69 286.48c1.79-4.83 3.44-9.29 5.35-14.44-7.18 0-13.52 0-19.92 0 1.05-7.27 7.84-14.26 14.02-14.29 17.98-0.1 35.97 0 53.96 0.06 0.78 0 1.57 0.28 2.38 0.43-2.8 8.92-9.49 14.06-16 13.76-12.92-0.57-12.88-0.14-17.43 12.14-3.52 9.51-7.12 19-10.92 28.41-0.53 1.31-2.34 2.91-3.63 2.98-5.79 0.33-11.6 0.14-18.63 0.14 3.72-10.05 7.2-19.43 10.82-29.19z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m145.03 224.75c-6.39 0.05-12.77 0.09-19.88-0.03-1.94 0.66-3.16 1.49-4.38 2.33-0.35-4.32 0.25-4.41 4.65-5.18 4.92-0.86 11.59-1.27 14.01-4.49 2.84-3.78 5.38-3.06 8.47-3.37 3.28-0.33 6.62-0.37 9.84-1.01 1.24-0.25 2.21-1.84 3.3-2.82 0 0-0.04-0.12 0.27-0.27 3.17-1.67 1.29-2.79-0.03-3.96 0 0-0.18 0.05-0.38-0.38-2.08-0.81-3.96-1.5-5.85-1.51-14.29-0.11-28.58-0.09-42.87-0.11 1.98-9.85 4.33-11.57 15.74-11.44 14.25 0.17 28.5 0.33 42.74 0.59 1.95 0.04 3.93 0.45 5.82 0.97 4.4 1.22 6.81 4.66 5.27 8.63-2.43 6.31-6.11 12.15-9.94 18.33-4.04 1.32-7.4 2.5-10.77 3.68-4.71 0.06-9.43 0.12-14.72 0.03-0.84-0.27-1.08-0.21-1.29 0.01z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m387.94 208.78c-3.07 7.83-5.54 15.99-9.48 23.37-1.97 3.7-6.62 5.98-10.86 8.87-3.41-0.06-6.02-0.09-8.48-0.44 1.96-1.04 3.7-2.02 5.57-2.41 5.33-1.13 5.58-1.49 3.63-5.07 0.67-2.29 1.11-3.78 1.54-5.27-1.9 0.33-4.03 0.22-5.62 1.1-1.48 0.83-2.25 2.84-3.56 4.08-1.52 1.45-3.15 3.17-5.03 3.65-0.73 0.19-2.25-2.65-3.84-4.66-3.95 0-8.59 0.16-13.21-0.09-1.57-0.09-3.08-1.23-4.15-1.91 7.75-0.09 15.04 0.02 22.31-0.34 1.81-0.08 4.45-1.21 5.15-2.63 2.62-5.33 4.57-10.99 6.84-16.5 1.26-3.05 0.14-4.4-2.96-4.44-3.81-0.06-7.67 0.3-11.43-0.17-8.8-1.1-15.17 1.21-17.38 10.72-1.04 4.45-2.45 8.82-4.04 13.14-0.62-1.83-1.55-3.81-1.03-5.26 2.19-6.06 4.92-11.91 7.22-17.93 1.06-2.78 2.76-3.7 5.64-3.69 1.7 0.01 3.4-0.96 5.1-1.5q-0.19-0.95-0.39-1.9c-1.71-0.18-3.55-0.02-5.11-0.61-1.62-0.62-2.96-1.96-4.06-3.19 8.99-0.37 17.63-0.67 26.27-0.64 5.13 0.01 10.29 0.33 15.39 0.92 4.06 0.46 5.96 3.27 6.01 7.3 0.03 1.83-0.02 3.66-0.04 5.5z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m333.98 230.02c1.54 0.66 3.05 1.8 4.62 1.89 4.62 0.25 9.26 0.09 13.21 0.09 1.59 2.01 3.11 4.85 3.84 4.66 1.88-0.48 3.51-2.2 5.03-3.65 1.31-1.24 2.08-3.25 3.56-4.08 1.59-0.88 3.72-0.77 5.62-1.1-0.43 1.49-0.87 2.98-1.54 5.27 1.95 3.58 1.7 3.94-3.63 5.07-1.87 0.39-3.61 1.37-6.03 2.43-13.53 0.36-26.45 0.38-39.36 0.4-5.46-2.41-7.38-5.43-5.7-10.65 2.04-6.36 4.71-12.52 7.66-19.15 1.33-1.43 2.5-2.37 2.82-3.53 2.19-8.19 8.21-11.05 15.87-11.76 1.46 1.02 2.8 2.36 4.42 2.98 1.56 0.59 3.4 0.43 5.11 0.61q0.2 0.95 0.39 1.9c-1.7 0.54-3.4 1.51-5.1 1.5-2.88-0.01-4.58 0.91-5.64 3.69-2.3 6.02-5.03 11.87-7.22 17.93-0.52 1.45 0.41 3.43 1.22 5.22 0.54 0.05 0.85 0.28 0.85 0.28z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m105.91 278.44c8.4 0.01 16.33 0.18 24.23-0.14 1.7-0.07 3.89-1.53 4.86-3 1.6-2.43 0.36-4.12-2.62-4.1q-21.72 0.18-43.43 0.38c-2.25 0.02-4.5 0-6.83 0 1.24-9.56 6.49-14.43 14.96-14.44q22.48-0.02 44.97-0.02c1 0 2-0.02 3 0.04 12.93 0.74 15.9 6.22 11.57 18.47-4.2 11.85-11.85 18.01-25.47 17.94 4.51 7.59 8.48 14.26 13.02 21.91-8.66 0-16.07 0.19-23.46-0.17-1.5-0.07-3.28-1.99-4.27-3.49-3.36-5.13-6.36-10.49-9.61-15.69-2.81-4.51-10.55-4.31-13 0.36-2.7 5.14-5.12 10.43-7.87 15.55-0.7 1.31-2.14 3.12-3.3 3.16-7.82 0.28-15.66 0.15-24.99 0.15 3.78-6.07 6.63-11 9.83-15.69 3.91-5.76 8.29-11.2 12.11-17.02 1.98-3.03 4.45-4.16 7.83-4.15 6 0.01 11.99-0.05 18.47-0.05zm31.7-4.25c-1.11 4.36-3.75 5.98-8.37 5.91q-20.42-0.32-40.83 0.2c-2.41 0.06-5.68 1.22-7 3.01-7.01 9.53-13.53 19.42-21.23 30.67 6.99 0 12.8 0.48 18.48-0.22 2.44-0.3 5.31-2.57 6.7-4.76 2.64-4.16 4.15-9.03 6.53-13.38 3.37-6.15 12.25-6.55 16.19-0.76 3.24 4.76 5.85 9.96 9.31 14.52 1.58 2.09 4.39 3.94 6.93 4.43 3.85 0.74 7.95 0.24 11.95 0.19 3.56-0.04 4.61-1.53 2.54-4.68-2.36-3.61-4.8-7.18-7.06-10.85-2.96-4.8-2.59-5.28 3.14-6.54 5.81-1.27 12.07-2.09 15.48-7.83 2.09-3.52 4.1-7.33 5.01-11.27 2.35-10.25-0.05-12.26-8.14-12.98-1.98-0.17-3.94-0.84-5.91-0.85-15.48-0.06-30.97-0.09-46.45 0.01-5.53 0.04-8.45 3.62-8.03 9.6 0.73 0.15 1.52 0.42 2.32 0.43q9.41 0.11 18.82 0.15c7.45 0.03 14.9 0.02 22.34 0.08 3.21 0.03 6.44 0.12 7.28 4.92z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m355.34 293.7c0.78-1.05 2.4-1.77 2.98-2.98 1.09-2.29 1.57-4.87 2.31-7.33-1.99-0.47-3.98-1.3-5.97-1.34-7.99-0.16-15.98-0.07-23.97-0.08-2.64 0-6.07 0.5-6.01-3.32 0.05-3.39 0.88-7.14 5.08-8.22 1.58-0.4 3.29-0.35 4.95-0.36 8.82-0.03 17.65 0.02 26.47-0.03 6.89-0.04 8.69-1.68 10.22-9.58-1.59-0.16-3.14-0.46-4.69-0.47-15.48-0.02-30.96 0.18-46.44-0.1-4.93-0.09-7.28 2.11-8.83 6.29-5.23 14.14-10.42 28.31-15.92 42.35-1.56 4-0.93 5.5 3.45 5.48 17.31-0.06 34.62 0.04 51.94-0.02 5.38-0.01 8.53-3.24 10.45-10.65-1.85-0.12-3.59-0.31-5.33-0.32-10.32-0.02-20.64 0.03-30.96-0.02-1.8-0.01-3.6-0.36-5.72-0.81 14.89-0.26 30.11-0.26 46.54-0.26-3.17 4.72-5.67 8.91-8.72 12.66-0.87 1.07-3.35 1.16-5.09 1.15-12.8-0.05-25.61-0.27-38.41-0.38-7.11-0.06-14.22-0.01-22.21-0.01 0.55-1.89 0.93-3.71 1.58-5.43 5.75-15.22 11.66-30.38 17.25-45.65 1.72-4.69 4.16-6.78 9.47-6.68 16.96 0.33 33.93 0.09 50.9 0.11 1.58 0.01 3.16 0.28 5.26 0.48-2.49 4.25-4.39 8.14-6.95 11.54-1.06 1.4-3.51 2.45-5.34 2.47-9.61 0.11-19.23-0.22-28.85-0.3-7.15-0.07-7.15-0.01-8.81 8.41 12.61 0 25.1 0 38.65 0-1.81 4.59-3.01 8.33-4.79 11.77-0.53 1.02-2.7 1.18-4.49 1.63z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m160.72 210.4c-0.77 0.76-1.74 2.35-2.98 2.6-3.22 0.64-6.56 0.68-9.84 1.01-3.09 0.31-5.63-0.41-8.47 3.37-2.42 3.22-9.09 3.63-14.01 4.49-4.4 0.77-5 0.86-4.65 5.18 1.22-0.84 2.44-1.67 3.91-2.37-2.04 4.54-4.62 8.82-6.52 13.38-1.27 3.03-3.05 3.89-6.08 3.79-5.56-0.17-11.13-0.05-18.22-0.05 3.55-5.68 6.19-9.97 8.9-14.21 1.88-2.94 4.33-5.62 5.68-8.78 2.37-5.57 6.04-7.26 12.02-6.89 10.62 0.67 21.3 0.59 31.95 0.53 2.67-0.02 5.33-1.19 8.31-2.05z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m246.89 224.7c3.65-9.13 7.17-17.89 10.66-26.67 1.36-3.43 3.41-5.1 7.51-5.01 12.99 0.29 25.99 0.03 38.99 0.15 3.12 0.03 6.3 0.48 9.36 1.16 5.27 1.18 7.65 4.98 5.96 10.02-1.63 4.85-3.47 9.74-6.05 14.12-3.19 5.41-8.96 6.91-15.37 7.66 3.73 5.14 7.29 10.04 11.68 16.1-8.21 0-15.35 0.08-22.48-0.1-0.85-0.02-1.78-1.37-2.45-2.27-2.56-3.45-5.34-6.8-7.46-10.52-1.99-3.49-4.65-4.01-8.25-3.81-3.89 0.21-4.82 2.93-5.95 5.71-5.48 13.49-1.86 10.68-16.52 11.18-1.78 0.06-3.58-0.25-6.57-0.49 2.43-6.05 4.61-11.46 6.94-17.23zm19.3-28.73c-3.2-0.27-5.25 0.9-6.49 4.1-2.51 6.51-5.49 12.84-8.06 19.33-1.6 4.06-2.86 8.25-4.15 12.42-0.6 1.94-1.68 4.18-1.2 5.9 1.02 3.64 4.58 3.77 7.44 3.03 1.9-0.5 3.69-2.31 4.96-3.96 1.06-1.37 1.3-3.37 1.9-5.09 2.53-7.25 4.55-8.66 12.77-8.08 2.29 2.27 4.6 4.53 6.87 6.82 4.92 4.97 8.19 12.8 17.41 10.39 1.78-0.46 3.62-1.63 4.77-3.01 0.38-0.47-1.19-2.71-2.07-4.01-0.74-1.09-1.88-1.9-2.64-2.98-2.73-3.87-1.64-6.6 2.91-7.65 1.76-0.41 3.59-0.68 5.2-1.42 7.71-3.51 9.29-10.72 10.6-18.03 0.81-4.48-1.15-7.1-5.54-7.17-14.63-0.23-29.25-0.39-44.68-0.59z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m184.34 271.82c1.35-0.61 3.1-1.67 4.87-1.7 9.99-0.17 19.99-0.09 29.98-0.11 6.7-0.02 8.82-1.9 10.2-9.55-1.59-0.17-3.14-0.47-4.68-0.48-16.49-0.03-32.99 0.16-49.47-0.12-5.25-0.09-8.15 2.4-8.83 6.86-1.47 9.66-7.23 17.55-10.16 26.58-2.14 6.58-4.69 13.02-7.34 20.28 2.42 0.18 3.99 0.4 5.57 0.4q24.48 0.05 48.96 0.01c7.27-0.01 10.66-4.66 8.55-12.1 1.09-0.37 2.29-0.41 3.89-0.21 0.4 0.23 0.44 0.23 0.44 0.23-1.24 3.27-2.7 6.47-3.67 9.82-1.54 5.29-5.75 3.51-9.08 3.54-17.61 0.13-35.23 0.09-52.84 0.08-1.42 0-2.85-0.23-4.7-0.39 4.84-12.86 9.49-25.23 14.15-37.59 1.81-4.8 3.69-9.58 5.43-14.41 1.1-3.06 2.72-5.34 6.33-5.34q29.22 0.01 58.43 0.06c0.77 0 1.55 0.36 3.41 0.84-2.55 4.55-4.72 8.74-7.26 12.69-0.46 0.71-2.42 0.63-3.68 0.63-9.99 0.04-19.98 0-30.69-0.24-1.85-0.13-2.98-0.03-4.1 0.08-1.1 0.05-2.2 0.11-3.71 0.14z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m272.84 297.41c0.43 4.06-1.95 5.62-5.96 5.6-12.2-0.03-24.41-0.06-36.61 0.04-1.92 0.01-4.57 0.03-5.58 1.19-1.97 2.24-3.02 5.29-4.45 8 2.39 0.61 4.77 1.69 7.16 1.73 11.81 0.18 23.62-0.21 35.41 0.18 9.57 0.31 18.64-0.07 25.78-7.97 0.35 0.28 0.36 0.45 0.37 0.62-2.84 4.96-7.41 8.2-12.77 8.31-19.88 0.42-39.77 0.17-59.65 0.17 0.48-8.88 6.91-14.42 15.43-14.04 11.27 0.5 22.56 0.63 33.83 0.37 2.29-0.06 4.53-2.55 7.04-4.2z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m241.02 227.34c-2.67 9.49-7.94 14.31-19.09 14.84-12.35 0.58-24.77-0.02-37.14-0.51-2.55-0.11-5.03-2.04-7.6-3.79-0.07-1.11-0.06-1.54 0.29-1.92 3.65 1.25 6.88 3.09 10.27 3.47 4.64 0.52 9.4-0.21 14.11-0.15 3.71 0.05 7.41 0.49 11.32 0.9 0.75-0.3 1.29-0.74 1.84-1.42 0-0.24 0-0.71 0.36-0.71 2.27 0.77 4.16 1.55 4.87 1.84 3.21-1.19 5.47-2.7 7.74-2.73 5.38-0.07 8.11-2.55 9.47-7.56 0.47-1.73 2.24-3.1 3.43-4.34 0.05 0.9 0.09 1.49 0.13 2.08z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m177.12 226.08c3.87-9.99 7.68-20.02 11.72-29.95 0.52-1.27 2.24-2.82 3.49-2.91 5.07-0.33 10.17-0.13 16.53-0.13-3.02 7.58-5.76 14.06-8.16 20.67-1.82 4.96-3.2 10.08-4.68 15.6 0.1 0.46-0.03 0.79-0.39 0.72-1.02-1.04-2.35-2.12-2.21-2.95 0.47-2.73 1.3-5.44 2.29-8.04 2.41-6.29 5.08-12.48 7.42-18.79 0.43-1.16 0.34-3.19-0.4-3.96-2.52-2.64-11.27-0.73-12.78 2.72-2.46 5.61-4.69 11.31-7.02 17.18 0 0.22 0 0.65-0.02 0.67-0.02 0.02-0.01 0.08-0.19 0.22-0.41 0.34-0.6 0.57-0.95 1.1-0.42 1.08-0.65 1.92-1.07 3.01-1.26 1.82-2.32 3.39-3.43 4.93-0.05-0.03-0.15-0.09-0.15-0.09z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m241.24 227.14c-0.26-0.39-0.3-0.98-0.3-2.28 0.59-2.73 0.94-4.84 1.75-6.76 2.99-7.06 6.13-14.06 9.25-21.16-9.82-2.66-14.37-1.26-16.63 4.65-1.48 3.85-2.86 7.77-4.64 11.49-1.52 3.19-3.53 6.15-5.39 9.16-0.07-0.06-0.2-0.18-0.2-0.18 3.31-8.45 6.7-16.87 9.91-25.36 1.03-2.73 2.63-3.88 5.58-3.66 3.3 0.24 6.63 0.29 9.93 0.12 3.81-0.19 4.84 1.09 3.26 4.66-3.87 8.74-7.61 17.54-11.38 26.32-0.38 0.89-0.61 1.86-1.14 3z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m340.31 195.7c-8.02 0.92-14.04 3.78-16.23 11.97-0.32 1.16-1.49 2.1-2.58 3.27 2.95-12.61 8.76-17.2 21.86-17.25 11.47-0.05 22.94-0.14 34.4 0.02 10.57 0.14 13.97 4.91 10.44 14.81-0.24-1.58-0.19-3.41-0.22-5.24-0.05-4.03-1.95-6.84-6.01-7.3-5.1-0.59-10.26-0.91-15.39-0.92-8.64-0.03-17.28 0.27-26.27 0.64z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m289.24 306.62c-0.29 0.01-0.3-0.16-0.34-0.58 1.41-4.63 2.8-9.02 4.31-13.38 1.91-5.55 0.26-9.79-5.46-10.35-9.84-0.95-19.79-0.69-29.68-1.14-2.31-0.1-4.58-0.99-6.97-1.86 8.79-0.29 17.69-0.3 26.59-0.17 3.46 0.05 6.95 0.19 10.37 0.72 6.29 0.98 9.23 5.3 7.4 11.45-1.55 5.17-3.92 10.09-6.22 15.31z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m253.56 272.04c1.31-0.63 3.08-1.88 4.86-1.91 10.26-0.19 20.53-0.14 30.79-0.06 5.6 0.05 11.3 0.66 15.32-5.06-0.97 5.14-3.96 7.19-9.66 7.01-13.6-0.41-27.23-0.07-41.31 0.02z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m112.17 204.37c14.3-0.4 28.59-0.42 42.88-0.31 1.89 0.01 3.77 0.7 5.83 1.42-13.47 0.32-27.1 0.35-40.74 0.23-2.66-0.02-5.32-0.6-7.97-1.34z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m217.56 290.19c-0.27-8.23-0.27-8.23-9.28-8.24-8.1-0.01-16.2 0.05-24.29-0.05-2.18-0.02-5.08 0.47-4.25-3.68 0.21-0.27 0.26-0.22 0.31 0.12 1.68 0.88 3.3 1.44 4.92 1.99 2.41 0.01 4.82 0.02 7.78 0.2 0.82 0.22 1.04 0.14 1.21-0.08 0.77-0.09 1.54-0.18 2.87-0.09 1.09 0.1 1.62 0 2.15-0.1 6.75 0.03 13.5 0.07 20.79 0.31 0.55 0.21 1 0.35 1 0.35-0.02 1.19-0.04 2.37-0.53 3.95-0.72 1.28-0.99 2.16-1.25 3.04-0.02 0.2-0.04 0.4-0.38 1.04-0.57 0.71-0.81 0.98-1.05 1.24z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m319.58 241.22c12.63-0.24 25.55-0.26 38.93-0.29 3.07 0 5.68 0.03 8.71 0.08-1.31 0.48-3.02 1.34-4.75 1.35-12.59 0.1-25.18 0.07-37.77-0.02-1.62-0.01-3.23-0.59-5.12-1.12z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m173.08 298.87c-0.91-5.4 0.83-7.04 5.97-7.02 12.46 0.04 24.92-0.29 37.67-0.11 0.27 0.54 0.24 0.72 0.22 0.9 0 0-0.01 0.24-0.49 0.26-2.12 0.25-3.76 0.48-5.39 0.7-0.47 0.06-0.94 0.11-1.86 0.02-0.73-0.25-0.97-0.18-1.16 0.04-3.06 0.06-6.13 0.11-9.74 0-0.82-0.28-1.06-0.22-1.26 0.01-1.43 0.05-2.85 0.1-5.07-0.09-6.17-0.09-11.56 0.07-16.95 0.24-0.15 0.6-0.3 1.2-0.76 2.22-0.31 0.42-0.32 0.65-0.32 0.65-0.2 0.64-0.41 1.28-0.86 2.18z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m320.43 293.78c0.59-0.47 1.63-1.65 2.68-1.67 9.27-0.11 18.54-0.03 27.81 0.05 0.58 0 1.16 0.52 1.96 1.11-8.71 0.22-17.64 0.11-26.57 0.05-1.81-0.01-3.63 0.18-5.88 0.46z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m208.73 301.41c-0.47 0.59-1.29 1.48-2.12 1.48-10.98-0.03-21.96-0.18-32.82-0.53 9.69-0.3 19.28-0.37 28.86-0.45 0.53-0.18 1.06-0.36 2.18-0.4 1.09 0.07 1.6-0.01 2.1-0.09 0.49-0.05 0.97-0.09 1.8-0.01z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m202.21 301.84c-9.14 0.15-18.73 0.22-28.79 0.31-0.47 0.02-0.57-0.3-0.57-0.47 9.65-0.08 19.29 0 29.36 0.16z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m214.53 229.89c0.16-0.22 0.38-0.3 1.27-0.07 2.14 0.16 3.66 0.16 5.19 0.17 0 0 0.01 0.01-0.31 0.23-2.45 0.43-4.59 0.63-7.15 0.83-2.46 0-4.49 0-6.93-0.01-1.82 0-3.22 0.01-4.95 0.02-0.76 0-1.19 0-2.02-0.02-1.47-0.03-2.54-0.05-3.61-0.27-0.01-0.2-0.03-0.62-0.03-0.62 0 0 0.13-0.33 0.17-0.5 0.37-0.21 0.7-0.16 1.73 0.16 6.02 0.15 11.33 0.12 16.64 0.08z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m177.13 235.9c0 0.44-0.01 0.87-0.03 1.63-0.16-3.4-0.29-7.13-0.2-11.16 0.22-0.29 0.32-0.23 0.33 0.12 0.01 0.78 0.01 1.22-0.03 2.08-0.05 2.73-0.06 5.03-0.07 7.33z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m175.47 293.68c4.94-0.03 10.33-0.19 16.08-0.18-4.97 0.13-10.3 0.09-16.08 0.18z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m214.11 229.73c-4.89 0.2-10.2 0.23-16.01 0.21 4.86-0.16 10.22-0.26 16.01-0.21z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m221.01 229.03c1.21-2.15 2.43-4.3 3.86-6.71 0.21-0.26 0.34-0.14 0.35 0.29-0.79 2.73-1.59 5.02-2.69 7.33-0.71 0.03-1.12 0.05-1.53 0.06 0 0-0.01-0.01 0-0.25 0.01-0.25 0.01-0.72 0.01-0.72z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m318.5 301.57c-2.77-2.47-1.77-4.97 1.13-7.47-0.21 2.3-0.76 4.71-1.13 7.47z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m161.43 224.79c2.98-1.26 6.34-2.44 10.05-3.66-2.99 1.22-6.32 2.48-10.05 3.66z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m250.97 278.64c-3.59-2.21-1.63-3.97 1.28-5.67-0.22 1.75-0.78 3.52-1.28 5.67z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m179.92 277.92c0.46-1.58 0.94-3.15 1.75-4.53 0.32 0.62 0.33 1.05 0.33 1.48-0.26 0.93-0.52 1.86-1.18 2.95-0.4 0.16-0.82 0.18-0.82 0.18 0 0-0.05-0.05-0.08-0.08z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m161.34 206.35c1.26 0.77 3.14 1.89 0.03 3.54-0.15-0.96-0.06-2.04-0.03-3.54z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m180.05 278.34c-0.05-0.34 0.37-0.36 0.58-0.35 1.34 0.7 2.47 1.4 3.97 2.22-1.25-0.43-2.87-0.99-4.55-1.87z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m211.43 293.7c1.26-0.32 2.9-0.55 4.9-0.76-1.27 0.29-2.9 0.57-4.9 0.76z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m220.62 229.08c0.39-0.05 0.39 0.42 0.38 0.66-1.54 0.24-3.06 0.24-5.05 0.19 1.11-0.3 2.69-0.55 4.67-0.85z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m219.22 287.76q0.05-1.09 0.8-2.64-0.04 1.09-0.8 2.64z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m188.43 271.77c0.74-0.2 1.87-0.3 3.25-0.25-0.79 0.22-1.83 0.28-3.25 0.25z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m217.6 290.33c0.2-0.4 0.44-0.67 0.89-1.1q0.11 0.46-0.45 1.36c-0.23 0.11-0.4-0.12-0.44-0.26z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m206.63 301.31c-0.2 0.19-0.71 0.27-1.38 0.23 0.25-0.19 0.66-0.26 1.38-0.23z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m182.23 274.71c-0.23-0.27-0.24-0.7-0.23-1.46 0.01-0.33 0.44-0.36 0.66-0.35 0.07 0.56-0.06 1.1-0.43 1.81z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m172.73 300.78c-0.18-0.07-0.3-0.44-0.24-0.85 0.22 0.15 0.26 0.35 0.24 0.85z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m198.66 280.17c-0.21 0.19-0.74 0.29-1.44 0.25 0.25-0.19 0.68-0.26 1.44-0.25z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m208.27 293.74c-0.04-0.3 0.2-0.37 0.58-0.19 0.1 0.09-0.35 0.26-0.58 0.19z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m174.03 296.67c-0.09 0.02-0.08-0.21-0.04-0.25 0.03-0.05 0.12 0.23 0.04 0.25z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m197.27 293.74c-0.03-0.3 0.21-0.36 0.58-0.16 0.1 0.09-0.35 0.24-0.58 0.16z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m193.73 280.41c0.06 0.26-0.16 0.34-0.54 0.22-0.1-0.07 0.32-0.26 0.54-0.22z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m183.13 272.75q-0.23-0.33 0.44-0.73 0.27 0.35-0.44 0.73z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m217.12 292.56c-0.16-0.1-0.13-0.28-0.05-0.72 0.06-0.27 0.21-0.24 0.27-0.18 0.2 0.33 0.17 0.59-0.22 0.9z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m220.74 280.76c0.03 0.16-0.42 0.02-0.5-0.08-0.08-0.09 0.2-0.26 0.2-0.26 0 0 0.27 0.18 0.3 0.34z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m216.37 301.85q-0.08 0.08-0.09 0.05c0-0.01 0.15-0.12 0.09-0.05z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m145.26 224.81c-0.02-0.28 0.22-0.34 0.6-0.14 0.11 0.08-0.36 0.2-0.6 0.14z" />
+  <path fill="#ffcb42" stroke="#ffcb42" stroke-width="0.5" stroke-linejoin="round" d="m137.67 273.82c-0.9-4.43-4.13-4.52-7.34-4.55-7.44-0.06-14.89-0.05-22.34-0.08q-9.41-0.04-18.82-0.15c-0.8-0.01-1.59-0.28-2.32-0.43-0.42-5.98 2.5-9.56 8.03-9.6 15.48-0.1 30.97-0.07 46.45-0.01 1.97 0.01 3.93 0.68 5.91 0.85 8.09 0.72 10.49 2.73 8.14 12.98-0.91 3.94-2.92 7.75-5.01 11.27-3.41 5.74-9.67 6.56-15.48 7.83-5.73 1.26-6.1 1.74-3.14 6.54 2.26 3.67 4.7 7.24 7.06 10.85 2.07 3.15 1.02 4.64-2.54 4.68-4 0.05-8.1 0.55-11.95-0.19-2.54-0.49-5.35-2.34-6.93-4.43-3.46-4.56-6.07-9.76-9.31-14.52-3.94-5.79-12.82-5.39-16.19 0.76-2.38 4.35-3.89 9.22-6.53 13.38-1.39 2.19-4.26 4.46-6.7 4.76-5.68 0.7-11.49 0.22-18.48 0.22 7.7-11.25 14.22-21.14 21.23-30.67 1.32-1.79 4.59-2.95 7-3.01q20.41-0.52 40.83-0.2c4.62 0.07 7.26-1.55 8.43-6.28z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m266.99 195.99c14.63 0.18 29.25 0.34 43.88 0.57 4.39 0.07 6.35 2.69 5.54 7.17-1.31 7.31-2.89 14.52-10.6 18.03-1.61 0.74-3.44 1.01-5.2 1.42-4.55 1.05-5.64 3.78-2.91 7.65 0.76 1.08 1.9 1.89 2.64 2.98 0.88 1.3 2.45 3.54 2.07 4.01-1.15 1.38-2.99 2.55-4.77 3.01-9.22 2.41-12.49-5.42-17.41-10.39-2.27-2.29-4.58-4.55-6.93-7.44 1.07-1.09 2.16-1.85 3.32-1.99 3.68-0.41 5.78-1.79 4.77-5.85 5.19-0.01 9.98 0.13 14.74-0.17 4.28-0.28 5.65-3.91 5.3-7.11-0.17-1.47-3.76-3.53-5.89-3.64-8.14-0.41-16.31-0.13-24.51-0.47-1.38-2.83-2.71-5.31-4.04-7.78z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m280.97 215.12c1.43 4.1-0.67 5.48-4.35 5.89-1.16 0.14-2.25 0.9-3.52 1.72-7.96 0.31-9.98 1.72-12.51 8.97-0.6 1.72-0.84 3.72-1.9 5.09-1.27 1.65-3.06 3.46-4.96 3.96-2.86 0.74-6.42 0.61-7.44-3.03-0.48-1.72 0.6-3.96 1.2-5.9 1.29-4.17 2.55-8.36 4.15-12.42 2.57-6.49 5.55-12.82 8.06-19.33 1.24-3.2 3.29-4.37 6.89-4.09 1.73 2.48 3.06 4.96 4.41 8.17-0.52 2.31-1.12 3.86-1.57 5.45-1.26 4.54 0.37 6.23 5.07 5.61 2.12-0.28 4.31-0.07 6.47-0.09z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m177.48 235.96c-0.34-2.36-0.33-4.66 0.06-7.46 3.86-1.78 4.87-4.12 3.36-7.52 0.22-0.83 0.45-1.67 1.05-2.89 0.62-0.59 0.81-0.83 0.95-1.1 0 0-0.01-0.06 0.12-0.16 0.27-0.39 0.2-0.62-0.08-0.81 2.32-5.65 4.55-11.35 7.01-16.96 1.51-3.45 10.26-5.36 12.78-2.72 0.74 0.77 0.83 2.8 0.4 3.96-2.34 6.31-5.01 12.5-7.42 18.79-0.99 2.6-1.82 5.31-2.29 8.04-0.14 0.83 1.19 1.91 2.21 2.95 0.36 0.07 0.38 0.49 0.49 1 1.37 0.34 2.64 0.16 3.91-0.02 0.43 0 0.86 0 1.76 0.31 2.33 2.26 3.93 2.13 5.23-0.32 2.02 0 4.05 0 6.52 0.35 0.79 1.42 1.12 2.49 1.46 3.95 0.01 1.15 0.01 1.93 0.02 2.7 0 0 0 0.47-0.29 0.76-0.78 0.61-1.27 0.92-1.76 1.23-3.7-0.27-7.4-0.71-11.11-0.76-4.71-0.06-9.47 0.67-14.11 0.15-3.39-0.38-6.62-2.22-10.27-3.47z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m215.38 238.05c-0.37-0.77-0.37-1.55-0.07-2.88 2.71-2.13 5.12-3.69 7.52-5.25 0.8-2.29 1.6-4.58 2.46-7.25 1.85-3.44 3.86-6.4 5.38-9.59 1.78-3.72 3.16-7.64 4.64-11.49 2.26-5.91 6.81-7.31 16.63-4.65-3.12 7.1-6.26 14.1-9.25 21.16-0.81 1.92-1.16 4.03-1.76 6.46-1.23 1.94-3 3.31-3.47 5.04-1.36 5.01-4.09 7.49-9.47 7.56-2.27 0.03-4.53 1.54-7.74 2.73-0.71-0.29-2.6-1.07-4.87-1.84z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m213.18 240.18c0.28-0.45 0.77-0.76 1.55-1.13-0.26 0.39-0.8 0.83-1.55 1.13z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m180.7 221.24c1.71 3.14 0.7 5.48-3.12 6.83-0.34-0.36-0.34-0.8-0.3-1.55 1.1-1.89 2.16-3.46 3.42-5.28z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m182.72 217.13q0.06 0.2-0.56 0.71-0.06-0.2 0.56-0.71z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m182.93 216.24c0.29-0.03 0.36 0.2 0.11 0.56-0.11 0.09-0.11-0.34-0.11-0.56z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m222.53 229.94c-2.1 1.54-4.51 3.1-7.22 4.84-0.65-0.89-0.98-1.96-1.33-3.37 2.11-0.56 4.25-0.76 6.7-1.19 0.73-0.23 1.14-0.25 1.85-0.28z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m206.6 231.04c-0.88 2.46-2.48 2.59-4.49 0.33 1.27-0.32 2.67-0.33 4.49-0.33z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m199.63 231.04c-0.87 0.2-2.14 0.38-3.5 0.25 0.96-0.3 2.03-0.28 3.5-0.25z" />
+  <path fill="#de5c23" stroke="#de5c23" stroke-width="1.5" stroke-linejoin="round" d="m281.39 215.16c-2.58-0.02-4.77-0.23-6.89 0.05-4.7 0.62-6.33-1.07-5.07-5.61 0.45-1.59 1.05-3.14 1.6-5.09 8.2-0.4 16.37-0.68 24.51-0.27 2.13 0.11 5.72 2.17 5.89 3.64 0.35 3.2-1.02 6.83-5.3 7.11-4.76 0.3-9.55 0.16-14.74 0.17zm-8.8-7.13c-0.61 1.48-1.21 2.97-2.12 5.21 8.71 0 16.77 0.23 24.78-0.22 1.38-0.08 2.59-3.08 3.88-4.72-1.38-0.77-2.73-2.11-4.16-2.21-4.47-0.29-8.98-0.27-13.46-0.06-2.85 0.13-5.68 0.8-8.92 2z" />
+</svg>
+        </div>
+        <span class="cover-status-badge">ENTREGA TÉCNICA · REVISIÓN PENDIENTE</span>
+      </div>
+
+      <div class="cover-tagline">INFORME TÉCNICO DE ARQUITECTURA Y CUMPLIMIENTO DIGITAL</div>
+      <h1 class="cover-title">INFORME TÉCNICO DE <span>FUNCIONALIDADES IMPLEMENTADAS</span> Y ASPECTOS PENDIENTES DE VALIDACIÓN</h1>
+      <p class="cover-subtitle">
+        Memoria técnica de las adaptaciones de software, flujos de contratación, avisos informativos y plantillas preparadas para la tienda en línea <strong>Puro Reset</strong>, con desglose de comprobaciones pendientes ante asesoría jurídica y gestoría fiscal.
+      </p>
+    </div>
+
+    <div>
+      <div class="cover-meta-grid">
+        <div class="meta-item">
+          <span class="meta-label">Plataforma Digital</span>
+          <span class="meta-val">Puro Reset · Tienda en línea Next.js</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Marco Normativo de Trabajo</span>
+          <span class="meta-val">España y Derecho de la UE</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Lugar de Operaciones Indicado</span>
+          <span class="meta-val">Loeches, Madrid (28890)</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Domicilio Social / Fiscal</span>
+          <span class="meta-val">[Pendiente de carga en panel de admin]</span>
+        </div>
+      </div>
+
+      <div class="cover-footer">
+        <div>
+          <p style="color: #cbd5e1; font-weight: 600; font-size: 7.5pt; margin-bottom: 1px;">Desarrollo e Ingeniería de Software</p>
+          <p style="color: #64748b; font-size: 6.8pt; margin-bottom: 0;">Destinatario: Titular de la plataforma Puro Reset</p>
+        </div>
+        <div style="text-align: right;">
+          <p style="color: #cbd5e1; font-weight: 600; font-size: 7.5pt; margin-bottom: 1px;">Fechas del Documento</p>
+          <p style="color: #64748b; font-size: 6.8pt; margin-bottom: 0;">Elaboración: 20/10/2026 · Entrega: 20/10/2026</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== PÁGINA 2: ÍNDICE, ALCANCE Y LIMITACIONES ==================== -->
+  <div class="page-break"></div>
+
+  <div class="header-runner">
+    <span>PURO RESET · INFORME TÉCNICO Y ASPECTOS PENDIENTES</span>
+    <span class="brand-badge">SECCIÓN 01 / ALCANCE Y LIMITACIONES</span>
+  </div>
+
+  <div class="disclaimer-box no-break">
+    <div class="disclaimer-title">
+      ⚠️ ADVERTENCIA SOBRE LA NATURALEZA DE ESTE INFORME
+    </div>
+    <div class="disclaimer-body">
+      <p style="margin-bottom: 4px; font-weight: 600; color: #92400e;">
+        ESTE DOCUMENTO ES UN INFORME DE DESARROLLO DE SOFTWARE Y NO CONSTITUYE DICTAMEN, CERTIFICACIÓN JURÍDICA NI ASESORAMIENTO LEGAL VINCULANTE.
+      </p>
+      <p style="margin-bottom: 4px;">
+        1. <strong>Naturaleza de los trabajos:</strong> La labor técnica ejecutada se limita a implementar funcionalidades interactivas (selectores de cookies, desmarcado de casillas, endpoints de borrado de cuenta, botones en pedidos y plantillas de texto parametrizadas). La existencia de estas herramientas técnicas en el código <em>no equivale a una certificación de conformidad jurídica</em> de la empresa.
+      </p>
+      <p style="margin-bottom: 4px;">
+        2. <strong>Exclusión de responsabilidad:</strong> Los redactores de este informe y desarrolladores de la web no asumen responsabilidad civil, mercantil, laboral, fiscal ni administrativa si los borradores suministrados, las bases jurídicas propuestas o los términos comerciales no concuerdan exactamente con la operativa material, la forma societaria o las obligaciones fiscales concretas del titular.
+      </p>
+      <p style="margin-bottom: 0;">
+        3. <strong>Deber de validación profesional preceptivo:</strong> Para publicar cláusulas legales definitivas y operar en el mercado, el titular debe someter la totalidad de los textos y flujos a la <strong>revisión y visto bueno vinculante de un abogado colegiado en España y de su gestoría contable-fiscal</strong>.
+      </p>
+    </div>
+  </div>
+
+  <div class="toc-box no-break">
+    <div class="toc-title">Índice de Contenidos del Informe</div>
+    <ul class="toc-list">
+      <li><span>01. Alcance técnico y advertencias generales</span> <span>Pág. 2</span></li>
+      <li><span>02. Funcionalidades de tienda y gestión dinámica</span> <span>Pág. 2</span></li>
+      <li><span>03. Documentos e información legal preparada</span> <span>Pág. 3</span></li>
+      <li><span>04. Flujo de compraventa y checkout</span> <span>Pág. 3</span></li>
+      <li><span>05. Función de desistimiento y devoluciones</span> <span>Pág. 4</span></li>
+      <li><span>06. Transparencia de IA y reducción de precios</span> <span>Pág. 4</span></li>
+      <li><span>07. Aspectos a verificar obligatoriamente con gestoría/abogado</span> <span>Pág. 5</span></li>
+      <li><span>08. Anexo técnico de pruebas y acta de entrega</span> <span>Pág. 6</span></li>
+    </ul>
+  </div>
+
+  <h2 class="section-title">
+    <span><span class="section-num">01.</span> Funcionalidades Técnicas Implementadas y Gestión de Datos</span>
+    <span class="badge-primary">Alcance y Límites</span>
+  </h2>
+
+  <h3 class="sub-title">1.1. Modificaciones en el Pie de Página (Footer) y Requisitos del Art. 10 LSSI-CE</h3>
+  <p>
+    <strong>Qué se ha implementado en código:</strong> Se han suprimido del pie de página público todas las cadenas correspondientes a DNI/NIF (incluyendo versiones previas que mostraban caracteres ofuscados como <code>xxx</code>). En su lugar, el footer muestra la población y código postal indicada por el cliente (<strong>"Loeches, Madrid, 28890"</strong>), junto a un enlace de correo y un campo dinámico de teléfono (<code>+34 910 000 000</code> como marcador de posición provisional).
+  </p>
+  <p>
+    <strong>Alcance y limitaciones legales:</strong> El artículo 10 de la Ley 34/2002 (LSSI-CE) exige que los prestadores de servicios ofrezcan a los destinatarios y a los órganos competentes un acceso permanente, fácil, directo y gratuito a su nombre o denominación social, domicilio de establecimiento, dirección de correo electrónico y NIF. La mención exclusiva de "Loeches, Madrid, 28890" en el footer <em>no satisface por sí sola este deber legal</em>; por ello, la identificación fiscal íntegra debe figurar en el Aviso Legal enlazado permanentemente desde dicho pie de página.
+  </p>
+
+  <h3 class="sub-title">1.2. Panel de Administración de Parámetros de Tienda (<code>/admin/settings</code>)</h3>
+  <p>
+    <strong>Funcionamiento real del sistema:</strong> Los campos de Razón Social (<code>legalName</code>), NIF (<code>legalNif</code>), Domicilio (<code>fullAddress</code>), Teléfono (<code>contactPhone</code>), Email (<code>legalEmail</code>), Dirección de devoluciones (<code>returnAddress</code>), Umbral de envío gratuito (<code>freeShippingThreshold</code>) y Política de costes (<code>returnCostPolicy</code>) se gestionan en base de datos Firestore (<code>settings/store_config</code>).
+  </p>
+  <p>
+    <strong>Límites y tiempos de propagación:</strong> Al guardar cambios en el panel, el servidor invoca <code>revalidateTag('store_config')</code> y <code>revalidatePath('/', 'layout')</code>. En páginas estáticas renderizadas por servidor (ISR), la actualización se sirve en la siguiente petición tras la revalidación. Los correos salientes leen directamente la base de datos en tiempo de envío. Si un campo no ha sido rellenado en el panel, el sistema recurre a los marcadores de posición neutros ("Por establecer") definidos en <code>config/store.config.js</code>.
+  </p>
+
+  <!-- ==================== PÁGINA 3: TEXTOS PREPARADOS Y CHECKOUT ==================== -->
+  <div class="page-break"></div>
+
+  <div class="header-runner">
+    <span>PURO RESET · INFORME TÉCNICO Y ASPECTOS PENDIENTES</span>
+    <span class="brand-badge">SECCIÓN 02 / DOCUMENTOS Y CHECKOUT</span>
+  </div>
+
+  <h2 class="section-title">
+    <span><span class="section-num">02.</span> Documentos e Información Legal Preparada</span>
+    <span class="badge-primary">Borradores en Tienda</span>
+  </h2>
+
+  <p>
+    No todos los textos desplegados son exigidos por la legislación como documentos aislados o independientes. Determinadas informaciones son mandatorias por ley, otras dependen del modelo operativo y otras responden a pautas técnicas de buena práctica:
+  </p>
+
+  <table class="legal-table no-break">
+    <thead>
+      <tr>
+        <th style="width: 28%;">Documento / URL</th>
+        <th style="width: 22%;">Naturaleza</th>
+        <th style="width: 25%;">Base Normativa</th>
+        <th style="width: 25%;">Estado y Dependencia</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Aviso Legal</strong><br><span style="font-size: 6.8pt; color: #6b7280;"><code>/aviso-legal</code> (v1.0 - 20/10/2026)</span></td>
+        <td><span class="badge-primary badge-alert">Obligación Legal</span></td>
+        <td>Art. 10 LSSI-CE (Ley 34/2002)</td>
+        <td>Requiere introducir NIF y domicilio completo en el panel para ser plenamente operativo.</td>
+      </tr>
+      <tr>
+        <td><strong>Política de Privacidad</strong><br><span style="font-size: 6.8pt; color: #6b7280;"><code>/privacy</code> (v1.0 - 20/10/2026)</span></td>
+        <td><span class="badge-primary badge-alert">Obligación Legal</span></td>
+        <td>Arts. 12, 13 y 14 RGPD (UE 2016/679); LOPDGDD 3/2018</td>
+        <td>Informativa por capas. Debe validarse si existen tratamientos no declarados.</td>
+      </tr>
+      <tr>
+        <td><strong>Política de Cookies</strong><br><span style="font-size: 6.8pt; color: #6b7280;"><code>/cookies</code> (v1.0 - 20/10/2026)</span></td>
+        <td><span class="badge-primary badge-alert">Obligación Legal</span></td>
+        <td>Art. 22.2 LSSI-CE; Guía Cookies AEPD</td>
+        <td>Auditada: solo cookies técnicas de sesión y cesta. Sin rastreadores analíticos activos.</td>
+      </tr>
+      <tr>
+        <td><strong>Condiciones Generales de Venta</strong><br><span style="font-size: 6.8pt; color: #6b7280;"><code>/terms</code> (v1.0 - 20/10/2026)</span></td>
+        <td><span class="badge-primary badge-alert">Obligación Legal</span></td>
+        <td>TRLGDCU (RDL 1/2007, Arts. 80 y 97)</td>
+        <td>Regula contrato a distancia, precios, plazos y garantía legal de conformidad.</td>
+      </tr>
+      <tr>
+        <td><strong>Desistimiento y Devoluciones</strong><br><span style="font-size: 6.8pt; color: #6b7280;"><code>/returns</code> (v1.0 - 20/10/2026)</span></td>
+        <td><span class="badge-primary badge-alert">Obligación Legal</span></td>
+        <td>Arts. 102 a 108 TRLGDCU</td>
+        <td>Informa plazo de 14 días y costes directos. Incluye formulario modelo copiable.</td>
+      </tr>
+      <tr>
+        <td><strong>Cancelación de Pedidos</strong><br><span style="font-size: 6.8pt; color: #6b7280;"><code>/cancellations</code> (v1.0 - 20/10/2026)</span></td>
+        <td><span class="badge-primary badge-amber">Operativa / Comercial</span></td>
+        <td>Regulación contractual privada</td>
+        <td>Regula la anulación voluntaria antes de que el paquete salga de almacén.</td>
+      </tr>
+      <tr>
+        <td><strong>Política de Envíos y Logística</strong><br><span style="font-size: 6.8pt; color: #6b7280;"><code>/shipping</code> (v1.0 - 20/10/2026)</span></td>
+        <td><span class="badge-primary badge-amber">Operativa / Comercial</span></td>
+        <td>Art. 66 ter TRLGDCU (Riesgo transporte)</td>
+        <td>Informa transportistas (InPost/Correos), plazos estimados y umbral de 95 €.</td>
+      </tr>
+      <tr>
+        <td><strong>Atención y Reclamaciones</strong><br><span style="font-size: 6.8pt; color: #6b7280;"><code>/claims</code> (v1.0 - 20/10/2026)</span></td>
+        <td><span class="badge-primary badge-success">Buena Práctica</span></td>
+        <td>Art. 21 TRLGDCU; normativa autonómica</td>
+        <td>Canal de incidencias y hojas oficiales. Suprimido enlace a la ODR europea clausurada.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2 class="section-title">
+    <span><span class="section-num">03.</span> Mecánica del Checkout y Separación de Bases Jurídicas</span>
+    <span class="badge-primary">Contratación</span>
+  </h2>
+
+  <h3 class="sub-title">3.1. Separación de la Aceptación Contractual y la Información de Privacidad</h3>
+  <p>
+    <strong>Ajuste realizado:</strong> La aceptación de la política de privacidad no debe exigirse como condición de compra sin base legítima. En el checkout de Puro Reset se ha separado la mecánica:
+  </p>
+  <ul style="padding-left: 15px; margin-bottom: 8px; font-size: 7.8pt; color: #374151;">
+    <li style="margin-bottom: 3px;"><strong>Casilla de aceptación contractual (no premarcada):</strong> El usuario debe marcar expresamente: <em>"He leído y acepto expresamente las Condiciones Generales de Venta y la Información sobre el Derecho de Desistimiento y Devoluciones"</em>. Su base jurídica es el consentimiento contractual conforme a los artículos 97 y 98 del TRLGDCU.</li>
+    <li style="margin-bottom: 3px;"><strong>Información sobre protección de datos (sin casilla forzada):</strong> Justo bajo la casilla, se facilita un bloque informativo claro (Art. 13 RGPD) explicando que sus datos identificativos y postales serán tratados sobre la base legal de la <strong>ejecución del contrato de compraventa (Art. 6.1.b RGPD)</strong> para gestionar el pedido y envío, con enlace a la Política de Privacidad para el ejercicio de derechos.</li>
+    <li style="margin-bottom: 3px;"><strong>Leyenda del botón de pago:</strong> El botón contiene la leyenda <em>"Pagar ahora · [importe total]"</em> para cumplir la exigencia de advertencia explícita sobre la obligación de pago (Art. 98.2 TRLGDCU). No obstante, esta leyenda no convalida por sí sola omisiones en la información precontractual obligatoria.</li>
+  </ul>
+
+  <h3 class="sub-title">3.2. Configuración Fiscal y Cálculo del IVA</h3>
+  <p>
+    El resumen económico desglosa a título informativo el <strong>IVA (21%)</strong> calculado como parte integrante del precio total de venta (<code>Total - (Total / 1.21)</code>). Esta regla responde a la configuración actual para entregas a consumidores en la península ibérica bajo el régimen general. Si el titular estuviera sometido al <em>régimen especial del recargo de equivalencia</em> o realizara ventas a otros países que deban acogerse a la ventanilla única (OSS) con tipos impositivos de destino, la gestoría fiscal deberá definir las adaptaciones de facturación pertinentes.
+  </p>
+
+  <!-- ==================== PÁGINA 4: DESISTIMIENTO, IA Y PRECIOS ==================== -->
+  <div class="page-break"></div>
+
+  <div class="header-runner">
+    <span>PURO RESET · INFORME TÉCNICO Y ASPECTOS PENDIENTES</span>
+    <span class="brand-badge">SECCIÓN 03 / OPERATIVA Y CONSUMO</span>
+  </div>
+
+  <h2 class="section-title">
+    <span><span class="section-num">04.</span> Derecho de Desistimiento y Devoluciones Comerciales</span>
+    <span class="badge-primary">TRLGDCU</span>
+  </h2>
+
+  <h3 class="sub-title">4.1. Distinción entre Desistimiento Legal y Devolución Comercial</h3>
+  <p>
+    Es fundamental no equiparar el ejercicio del derecho legal de desistimiento con las devoluciones comerciales ordinarias:
+  </p>
+  <ul style="padding-left: 15px; margin-bottom: 8px; font-size: 7.8pt; color: #374151;">
+    <li style="margin-bottom: 3px;"><strong>Desistimiento Legal (Arts. 102 a 108 TRLGDCU):</strong> Plazo de <strong>14 días naturales</strong> desde la recepción física del bien. No requiere alegar motivo ni soportar penalizaciones. El consumidor asume únicamente los costes directos de devolución si el comerciante le informó formalmente de ello antes de la compra (Art. 108.1 TRLGDCU).</li>
+    <li style="margin-bottom: 3px;"><strong>Garantía Legal de Conformidad (Arts. 114 a 124 TRLGDCU):</strong> Aplica a faltas de conformidad del producto (defectos de fábrica, taras, no adecuación a la descripción) durante un plazo legal de <strong>3 años</strong> desde la entrega. No es una cobertura incondicional frente a desgaste ordinario, mal uso o daños sobrevenidos.</li>
+  </ul>
+
+  <h3 class="sub-title">4.2. Función de Desistimiento en Línea (Ámbito y Estado Normativo)</h3>
+  <p>
+    La <strong>Directiva (UE) 2023/2673</strong> del Parlamento Europeo y del Consejo, de 22 de noviembre de 2023, introdujo el artículo 11 bis en la Directiva 2011/83/UE, estableciendo que los comerciantes deberán garantizar una función de desistimiento en línea de fácil acceso cuando los contratos se celebren a través de una interfaz digital. Su fecha de aplicación comunitaria fijada es el <strong>19 de junio de 2026</strong>. Como directiva europea, requiere su incorporación al ordenamiento jurídico español para ser exigible internamente. En Puro Reset se ha anticipado técnicamente esta funcionalidad:
+  </p>
+  <div class="card-grid no-break">
+    <div class="card">
+      <div class="card-title">1. Botón en Historial de Pedidos</div>
+      <div class="card-desc">El usuario dispone en su cuenta del botón <em>«Ejercer Desistimiento Legal (14 días)»</em> en pedidos entregados, abriendo el formulario guiado (<code>WithdrawalModal.jsx</code>).</div>
+    </div>
+    <div class="card">
+      <div class="card-title">2. Acuse de Recibo en Soporte Duradero</div>
+      <div class="card-desc">Tras confirmar la solicitud, el endpoint (<code>/api/user/orders/[orderId]/withdrawal</code>) registra la petición y envía un correo con fecha, hora e instrucciones de remisión.</div>
+    </div>
+  </div>
+
+  <h3 class="sub-title">4.3. Excepción al Desistimiento: Alcance Preciso del Art. 103.c TRLGDCU</h3>
+  <p>
+    El hecho de que una prenda se fabrique o confeccione "por encargo" tras recibir el pedido <em>no suspende automáticamente el derecho de desistimiento</em> si el artículo responde a un patrón o tallaje estándar del catálogo. El artículo 103.c del TRLGDCU excluye únicamente los <strong>«bienes confeccionados conforme a las especificaciones del consumidor y usuario o claramente personalizados»</strong> (por ejemplo: bordados con nombres propios, modificaciones a medidas corporales exactas facilitadas por el cliente o diseños exclusivos no estandarizados). Los textos de la web han sido restringidos a esta definición exacta.
+  </p>
+
+  <h3 class="sub-title">4.4. Procedimiento de Cancelación de Pedidos y Reembolsos</h3>
+  <p>
+    El cliente puede solicitar la cancelación de un pedido que aún no haya sido expedido. El reembolso a través de Stripe se inicia inmediatamente por vía telemática desde el servidor (<code>/api/user/orders/[orderId]/cancel</code>); no obstante, la acreditación efectiva en la cuenta bancaria o tarjeta del comprador depende de los circuitos de compensación bancaria de la entidad emisora (habitualmente entre 3 y 5 días hábiles).
+  </p>
+
+  <h2 class="section-title">
+    <span><span class="section-num">05.</span> Asistente Virtual IA y Regla de Reducción de Precios</span>
+    <span class="badge-primary">Transparencia</span>
+  </h2>
+
+  <h3 class="sub-title">5.1. Asistente con Inteligencia Artificial ("Pant") y Reglamento UE 2024/1689</h3>
+  <p>
+    <strong>Aviso desplegado:</strong> El chatbot muestra un banner visible conforme al deber de transparencia del artículo 50 del Reglamento Europeo de IA (AI Act UE 2024/1689), informando de su condición de sistema automatizado.
+  </p>
+  <p>
+    <strong>Alcance y verificación técnica:</strong> Se ha revisado el manejador backend (<code>chatbot-module/api/chat-handler.js</code>). El código incluye una función de filtrado previo (<code>sanitizePublicDomText</code>) y recurre a proveedores externos (Google Generative AI / Groq SDK). La aplicación de la tienda no almacena las conversaciones en base de datos local (memoria volátil a nivel de aplicación); no obstante, el titular debe revisar la política de retención de registros de la API de Groq o Google en sus paneles de desarrollador.
+  </p>
+
+  <h3 class="sub-title">5.2. Información sobre Precios de Referencia (Art. 20 LOCM / Ley 7/1996)</h3>
+  <p>
+    En el editor de productos (<code>ProductForm.jsx</code> y <code>VariantForm.jsx</code>), se ha sustituido la etiqueta genérica por un aviso legal: <em>«Aviso informativo sobre reducción de precios (Art. 20 LOCM reformado): si se indica un precio anterior tachado, la normativa exige que corresponda al precio más bajo aplicado durante los últimos 30 días»</em>.
+  </p>
+  <p>
+    <strong>Límites:</strong> Este aviso en el panel es una guía para el operador humano; la aplicación no comprueba de forma automatizada el histórico de precios de cada variante en los 30 días previos. La responsabilidad de fijar un precio de referencia fidedigno recae en la gestión de precios del titular.
+  </p>
+
+  <!-- ==================== PÁGINA 5: VERIFICACIONES OBLIGATORIAS ==================== -->
+  <div class="page-break"></div>
+
+  <div class="header-runner">
+    <span>PURO RESET · INFORME TÉCNICO Y ASPECTOS PENDIENTES</span>
+    <span class="brand-badge">SECCIÓN 04 / COMPROBACIONES PENDIENTES</span>
+  </div>
+
+  <h2 class="section-title">
+    <span><span class="section-num">06.</span> Aspectos a Verificar Obligatoriamente con tu Gestoría y Asesoría Jurídica</span>
+    <span class="badge-primary badge-alert">Acción Previa Requerida</span>
+  </h2>
+
+  <p>
+    Para transformar los borradores técnicos en condiciones jurídicamente vinculantes y seguras, el titular debe encomendar a sus profesionales colegiados las siguientes revisiones:
+  </p>
+
+  <div class="action-item no-break">
+    <div class="action-checkbox"></div>
+    <div class="action-content">
+      <div class="action-title">1. Identificación del Titular y Datos Registrales (Art. 10 LSSI-CE)</div>
+      <div class="action-desc">
+        <strong>A verificar con tu gestor o abogado:</strong> Si operas como autónomo (persona física), basta tu nombre completo, NIF y domicilio fiscal. Si operas mediante sociedad de capital (S.L.), es obligatorio incluir los datos de inscripción registral (Tomo, Libro, Folio, Sección y Hoja del Registro Mercantil). Debes introducirlos en <code>/admin/settings</code>.
+      </div>
+      <span class="action-ref">Art. 10.1 Ley 34/2002 (LSSI-CE)</span>
+    </div>
+  </div>
+
+  <div class="action-item no-break">
+    <div class="action-checkbox"></div>
+    <div class="action-content">
+      <div class="action-title">2. Régimen de Tributación del IVA y Ventas a Otros Países de la UE</div>
+      <div class="action-desc">
+        <strong>A verificar con tu asesor fiscal / gestoría:</strong> La web aplica el 21% general. Si eres persona física que revende prendas sin transformar, confirma si estás sujeto obligatoriamente al <em>Régimen Especial del Recargo de Equivalencia</em>. Si vendes a particulares en otros Estados miembros de la UE, revisa si superas el umbral de 10.000 € anuales para acojerte al régimen de ventanilla única (OSS).
+      </div>
+      <span class="action-ref">Ley 37/1992 del IVA / Directiva (UE) 2017/2455</span>
+    </div>
+  </div>
+
+  <div class="action-item no-break">
+    <div class="action-checkbox"></div>
+    <div class="action-content">
+      <div class="action-title">3. Contratos de Encargo de Tratamiento de Datos (Art. 28 RGPD)</div>
+      <div class="action-desc">
+        <strong>A verificar con tu asesor de protección de datos / proveedor:</strong> Debes constatar la existencia de los Acuerdos de Tratamiento de Datos (DPA) con Stripe (pagos), Google Firebase (servidores y base de datos), Resend (correo transaccional) y Sendcloud (etiquetado de envíos), disponibles para su aceptación en los paneles de dichos proveedores.
+      </div>
+      <span class="action-ref">Art. 28 Reglamento (UE) 2016/679 (RGPD)</span>
+    </div>
+  </div>
+
+  <div class="action-item no-break">
+    <div class="action-checkbox"></div>
+    <div class="action-content">
+      <div class="action-title">4. Ratificación de la Asunción de Gastos de Devolución</div>
+      <div class="action-desc">
+        <strong>A decidir por la dirección comercial:</strong> La tienda está configurada bajo la opción de que los costes directos de envío en caso de desistimiento corresponden al comprador (Art. 108.1 TRLGDCU). Si deseas ofrecer devoluciones sin coste para el cliente, debe modificarse en <code>/admin/settings</code>.
+      </div>
+      <span class="action-ref">Art. 108.1 RDL 1/2007 (TRLGDCU)</span>
+    </div>
+  </div>
+
+  <div class="action-item no-break">
+    <div class="action-checkbox"></div>
+    <div class="action-content">
+      <div class="action-title">5. Etiquetado Físico Textil y Normativa de Seguridad de Productos (GPSR)</div>
+      <div class="action-desc">
+        <strong>A verificar con tus fabricantes o importadores textiles:</strong> El Reglamento (UE) 1007/2011 regula las denominaciones y etiquetado de la composición de fibras textiles (debe constar en castellano). Las instrucciones de conservación no emanan de este reglamento general sino de normas UNE o exigencias de etiquetado de seguridad. El Reglamento GPSR (UE) 2023/988 exige además la indicación del responsable establecido en la Unión Europea.
+      </div>
+      <span class="action-ref">Reglamento (UE) 1007/2011 / Reglamento GPSR (UE) 2023/988</span>
+    </div>
+  </div>
+
+  <div class="action-item no-break">
+    <div class="action-checkbox"></div>
+    <div class="action-content">
+      <div class="action-title">6. Gestión de Riesgos: Seguro de Responsabilidad Civil de Producto</div>
+      <div class="action-desc">
+        <strong>Recomendación de gestión comercial (con tu corredor de seguros):</strong> Se aconseja contratar una póliza de responsabilidad civil de producto y de ciberriesgo adaptada al volumen de facturación previsto para la venta electrónica.
+      </div>
+      <span class="action-ref">Gestión de Riesgo Operativo</span>
+    </div>
+  </div>
+
+  <!-- ==================== PÁGINA 6: PRUEBAS TÉCNICAS Y ACTA ==================== -->
+  <div class="page-break"></div>
+
+  <div class="header-runner">
+    <span>PURO RESET · INFORME TÉCNICO Y ASPECTOS PENDIENTES</span>
+    <span class="brand-badge">SECCIÓN 05 / EVIDENCIAS TÉCNICAS Y ACTA</span>
+  </div>
+
+  <h2 class="section-title">
+    <span><span class="section-num">07.</span> Evidencia Técnica de las Pruebas de Software Realizadas</span>
+    <span class="badge-primary badge-success">Banco de Pruebas</span>
+  </h2>
+
+  <p>
+    A continuación se detallan las comprobaciones técnicas automatizadas ejecutadas en el entorno de desarrollo para validar la estabilidad funcional del software. <em>Estas pruebas acreditan el funcionamiento del código, pero no constituyen por sí solas prueba de cumplimiento legal corporativo:</em>
+  </p>
+
+  <table class="legal-table no-break">
+    <thead>
+      <tr>
+        <th style="width: 25%;">Prueba / Comando</th>
+        <th style="width: 25%;">Entorno y Fecha</th>
+        <th style="width: 20%;">Resultado</th>
+        <th style="width: 30%;">Alcance Verificado</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>next build</strong><br><span style="font-size: 6.8pt; color: #6b7280;">Compilación de producción</span></td>
+        <td>Next.js 14.2.9 / Node v24<br>20/10/2026 18:14 UTC+2</td>
+        <td><span class="badge-primary badge-success">Código 0 · Éxito</span></td>
+        <td>147 rutas compiladas. Verificada generación de páginas estáticas e ISR sin errores sintácticos.</td>
+      </tr>
+      <tr>
+        <td><strong>vitest run</strong><br><span style="font-size: 6.8pt; color: #6b7280;">Batería de pruebas unitarias</span></td>
+        <td>Vitest v5.0.5<br>20/10/2026 18:38 UTC+2</td>
+        <td><span class="badge-primary badge-success">18 archivos / 121 tests pasados</span></td>
+        <td>Integridad de órdenes, deduplicación de pedidos, rate limits, webhooks Sendcloud y fondo dinámico.</td>
+      </tr>
+      <tr>
+        <td><strong>Exportación JSON RGPD</strong><br><span style="font-size: 6.8pt; color: #6b7280;">GET /api/user/profile</span></td>
+        <td>Entorno local simulado</td>
+        <td><span class="badge-primary badge-success">Funcional</span></td>
+        <td>Genera archivo JSON con datos de cuenta, pedidos y direcciones del usuario autenticado.</td>
+      </tr>
+      <tr>
+        <td><strong>Desistimiento en línea</strong><br><span style="font-size: 6.8pt; color: #6b7280;">POST /api/user/orders/[id]/withdrawal</span></td>
+        <td>Entorno local simulado</td>
+        <td><span class="badge-primary badge-success">Funcional</span></td>
+        <td>Registra solicitud y dispara plantilla de confirmación de acuse con fecha y dirección.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3 class="sub-title">Inventario de Estado de Parámetros de Tienda</h3>
+  <table class="legal-table no-break">
+    <thead>
+      <tr>
+        <th style="width: 35%;">Parámetro Legal</th>
+        <th style="width: 35%;">Estado Actual en Base de Datos</th>
+        <th style="width: 30%;">Acción Requerida</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Nombre / Razón Social (<code>legalName</code>)</td>
+        <td>"Por establecer"</td>
+        <td>Cargar nombre real o sociedad en <code>/admin/settings</code></td>
+      </tr>
+      <tr>
+        <td>NIF / CIF (<code>legalNif</code>)</td>
+        <td>"Por establecer"</td>
+        <td>Cargar NIF/CIF fiscal en <code>/admin/settings</code></td>
+      </tr>
+      <tr>
+        <td>Domicilio Social Completo (<code>fullAddress</code>)</td>
+        <td>"Por establecer"</td>
+        <td>Cargar dirección física completa en <code>/admin/settings</code></td>
+      </tr>
+      <tr>
+        <td>Teléfono de Contacto (<code>contactPhone</code>)</td>
+        <td>"+34 910 000 000" (Provisional)</td>
+        <td>Sustituir por el número corporativo definitivo</td>
+      </tr>
+      <tr>
+        <td>Dirección de Devoluciones (<code>returnAddress</code>)</td>
+        <td>"Por establecer (Loeches, Madrid, 28890)"</td>
+        <td>Indicar dirección exacta de recepción de paquetes</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="no-break" style="margin-top: 15px;">
+    <h3 class="sub-title" style="border-bottom: 1.5px solid #0A1128; padding-bottom: 3px;">Acta de Entrega de Funcionalidades Técnicas</h3>
+    <p style="font-size: 7.2pt; color: #64748b; margin-top: 4px;">
+      El presente acto acredita la recepción técnica de las funcionalidades descritas en este informe. La firma no certifica la conformidad jurídica global de la actividad comercial, quedando condicionada la puesta en explotación a la convalidación de los textos y regímenes fiscales por los asesores del titular.
+    </p>
+
+    <div class="sign-grid">
+      <div class="sign-box">
+        <span class="sign-title">Por el Equipo Técnico / Desarrollo:</span>
+        <div class="sign-line"></div>
+        <div>
+          <span class="sign-name"><strong>Fecha:</strong> 20 de Octubre de 2026</span><br>
+          <span class="sign-name">Consultoría de Desarrollo & Arquitectura E-Commerce</span>
+        </div>
+      </div>
+
+      <div class="sign-box">
+        <span class="sign-title">Por la Dirección / Titular de Puro Reset:</span>
+        <div class="sign-line"></div>
+        <div>
+          <span class="sign-name"><strong>Fecha:</strong> ____ / ____ / 2026</span><br>
+          <span class="sign-name">Representante Legal / Titular del Negocio</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer-runner no-break">
+    <span>PURO RESET · Tienda en línea · Loeches, Madrid (28890)</span>
+    <span>Informe Técnico y Memoria de Entregables · Versión 2.0 (Revisada)</span>
+  </div>
+
+</body>
+</html>

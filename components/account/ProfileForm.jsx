@@ -1,0 +1,753 @@
+"use client";
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
+import { useCurrency } from "@/contexts/CurrencyContext";
+import useI18n from "@/hooks/useI18n";
+import useTheme from "@/hooks/useTheme";
+import { useAuth } from "@/contexts/AuthContext";
+import { PRESET_AVATARS, DEFAULT_AVATAR, DEFAULT_AVATAR_ID, DEFAULT_AVATAR_URL, resolveAvatarUrl, resolveAvatarId } from "@/lib/constants/avatars";
+import { Camera, Sparkles, Trash2, RotateCcw, Download, ShieldCheck, AlertTriangle, Sun, Moon, Monitor, Globe } from "lucide-react";
+import toast from "react-hot-toast";
+
+const AvatarSelectorModal = dynamic(() => import("./AvatarSelectorModal"), { ssr: false });
+
+export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
+  const { user: authUser, claimAdminRole } = useAuth();
+  const user = propUser || authUser;
+  const profile = initialData || user || {};
+  const { currency, changeCurrency } = useCurrency();
+  const { t, locale, changeLocale } = useI18n();
+  const { theme, setTheme } = useTheme();
+  const router = useRouter();
+
+  const [formData, setFormData] = useState({
+    firstName: profile.firstName || "",
+    lastName: profile.lastName || "",
+    phone: profile.phone || "",
+    country: profile.country || "",
+    currency: profile.currency || currency || "EUR",
+    language: profile.language || locale || "es-ES",
+    avatarUrl: resolveAvatarUrl(profile.avatarUrl),
+    avatarId: resolveAvatarId(profile.avatarId, profile.avatarUrl),
+    notificaciones_email: profile.notificaciones_email ?? profile.preferences?.notificaciones_email ?? profile.preferences?.notifications ?? true,
+    preferences: {
+      newsletter: profile.preferences?.newsletter ?? false,
+      notifications: profile.notificaciones_email ?? profile.preferences?.notificaciones_email ?? profile.preferences?.notifications ?? true,
+    }
+  });
+
+  const [isSaving, setIsSaving] = useState(false);
+  const [isInitialized, setIsInitialized] = useState(false);
+  const [showAvatarModal, setShowAvatarModal] = useState(false);
+  const [showAdminModal, setShowAdminModal] = useState(false);
+  const [adminCodes, setAdminCodes] = useState(["", "", "", ""]);
+  const [showSecretWords, setShowSecretWords] = useState(false);
+  const [isClaiming, setIsClaiming] = useState(false);
+  const [adminMsg, setAdminMsg] = useState({ error: "", success: "" });
+  const [isExporting, setIsExporting] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleExportData = async () => {
+    setIsExporting(true);
+    try {
+      if (!user || typeof user.getIdToken !== 'function') return;
+      const token = await user.getIdToken();
+      const res = await fetch('/api/user/profile?export=true', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) throw new Error('Error al generar la exportación');
+      const data = await res.json();
+      const blob = new Blob([JSON.stringify(data.exportData || data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `mis-datos-puro-reset-${Date.now()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success('Datos personales exportados en formato JSON (Art. 20 RGPD)');
+    } catch (err) {
+      toast.error('No se pudo exportar la información');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    setIsDeleting(true);
+    try {
+      if (!user || typeof user.getIdToken !== 'function') return;
+      const token = await user.getIdToken();
+      const res = await fetch('/api/user/profile', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) throw new Error('Error al tramitar la eliminación');
+      toast.success('Cuenta eliminada conforme al Art. 17 RGPD');
+      setTimeout(() => {
+        window.location.href = `/${locale || 'es-ES'}`;
+      }, 1500);
+    } catch (err) {
+      toast.error(err.message || 'Error al eliminar la cuenta');
+      setIsDeleting(false);
+    }
+  };
+
+  const handleAdminCodeChange = (index, value) => {
+    const newCodes = [...adminCodes];
+    newCodes[index] = value;
+    setAdminCodes(newCodes);
+  };
+
+  const handleClaimAdmin = async () => {
+    setAdminMsg({ error: "", success: "" });
+    if (adminCodes.some(c => !c.trim())) {
+      setAdminMsg({ error: t("Admin.words_required", "Debes completar las 4 palabras secretas.") });
+      return;
+    }
+    setIsClaiming(true);
+    try {
+      await claimAdminRole(adminCodes.map(c => c.trim()));
+      setAdminMsg({ success: t("Admin.claim_success", "¡Permisos de Administrador activados con éxito! Redirigiendo al panel...") });
+      setTimeout(() => {
+        setShowAdminModal(false);
+        router.push(`/${locale}/admin`);
+      }, 1500);
+    } catch (err) {
+      setAdminMsg({ error: err.message || t("Admin.claim_error", "Error al verificar las claves secretas") });
+    } finally {
+      setIsClaiming(false);
+    }
+  };
+
+  const handleOpenAdminModal = async () => {
+    setShowAdminModal(true);
+    setAdminMsg({ error: "", success: "" });
+    try {
+      if (user && typeof user.getIdToken === 'function') {
+        const token = await user.getIdToken();
+        fetch('/api/auth/init-admin-keys', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          }
+        }).catch((err) => console.warn("Init keys notice:", err));
+      }
+    } catch (e) {
+      console.warn("Error executing init-admin-keys:", e);
+    }
+  };
+
+  useEffect(() => {
+    if (initialData && !isInitialized) {
+      setFormData({
+        firstName: initialData.firstName ?? "",
+        lastName: initialData.lastName ?? "",
+        phone: initialData.phone ?? "",
+        country: initialData.country ?? "",
+        currency: initialData.currency || currency || "EUR",
+        language: initialData.language || locale || "es-ES",
+        avatarUrl: resolveAvatarUrl(initialData.avatarUrl),
+        avatarId: resolveAvatarId(initialData.avatarId, initialData.avatarUrl),
+        preferences: {
+          newsletter: initialData.preferences?.newsletter ?? false,
+          notifications: initialData.preferences?.notifications ?? false,
+        }
+      });
+      setIsInitialized(true);
+    } else if (user && !isInitialized && !initialData) {
+      setFormData((prev) => ({
+        ...prev,
+        firstName: user.displayName?.split(" ")[0] || "",
+        lastName: user.displayName?.split(" ").slice(1).join(" ") || "",
+        currency: currency || "EUR",
+        language: locale || "es-ES",
+        avatarUrl: DEFAULT_AVATAR_URL,
+        avatarId: DEFAULT_AVATAR_ID,
+      }));
+      setIsInitialized(true);
+    }
+  }, [initialData, user, isInitialized, currency, locale]);
+
+  const handleSaveAvatar = async (url, id) => {
+    const updated = {
+      ...formData,
+      avatarUrl: url,
+      avatarId: id,
+    };
+    setFormData(updated);
+    if (onSubmit) {
+      await onSubmit(updated);
+    }
+  };
+
+  const handleResetAvatar = async () => {
+    const defaultAvatar = DEFAULT_AVATAR;
+    await handleSaveAvatar(defaultAvatar.url, defaultAvatar.id);
+  };
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setFormData((prev) => ({ ...prev, [name]: value }));
+
+    // Si cambia la moneda en el desplegable, aplicar de inmediato a la web
+    if (name === "currency") {
+      changeCurrency(value);
+    }
+  };
+
+  const handleTogglePreference = (key) => {
+    setFormData((prev) => {
+      const newVal = !prev.preferences?.[key];
+      const updated = {
+        ...prev,
+        preferences: {
+          ...prev.preferences,
+          [key]: newVal,
+        },
+      };
+      if (key === 'notifications') {
+        updated.notificaciones_email = newVal;
+        updated.preferences.notificaciones_email = newVal;
+      }
+      return updated;
+    });
+  };
+
+  const handleSubmitInternal = async (e) => {
+    e.preventDefault();
+    setIsSaving(true);
+    try {
+      await onSubmit(formData);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <form onSubmit={handleSubmitInternal} className="max-w-xl space-y-6">
+        {/* Sección: Avatar de Perfil */}
+        <div className="p-4 sm:p-5 rounded-none bg-black/[0.02] dark:bg-white/[0.03] backdrop-blur-xl border border-black/[0.06] dark:border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setShowAvatarModal(true)}
+              className="relative group shrink-0 focus:outline-hidden cursor-pointer"
+              title="Haz clic para cambiar tu avatar de perfil"
+            >
+              <img
+                src={formData.avatarUrl || DEFAULT_AVATAR_URL}
+                alt="Avatar del usuario"
+                className="w-16 h-16 rounded-none object-cover border border-black/15 dark:border-white/20 transition-transform group-hover:scale-105 bg-white"
+              />
+              <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                <Camera className="w-5 h-5 drop-shadow-sm" />
+              </div>
+              <span className="absolute -bottom-1 -right-1 bg-neutral-950 text-white p-1 shadow-xs">
+                <Camera className="w-3 h-3" />
+              </span>
+            </button>
+
+            <div>
+              <div className="flex items-center gap-2.5">
+                <span className="text-xs font-bold text-neutral-900 dark:text-white">
+                  {formData.firstName || user?.displayName || "Tu Cuenta"}
+                </span>
+                <span className="border-l border-black/25 dark:border-white/25 pl-2 text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                  Avatar Activo
+                </span>
+              </div>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                {user?.email || "avatar@tienda.com"}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4 w-full sm:w-auto justify-end">
+            {formData.avatarUrl && formData.avatarUrl !== DEFAULT_AVATAR_URL && (
+              <button
+                type="button"
+                onClick={handleResetAvatar}
+                className="py-1 border-b border-transparent hover:border-neutral-950 dark:hover:border-white text-neutral-600 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                title="Eliminar foto o avatar personalizado y volver al avatar inicial"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Quitar avatar</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowAvatarModal(true)}
+              className="py-1 border-b border-black/25 dark:border-white/25 hover:border-neutral-950 dark:hover:border-white text-neutral-900 dark:text-white text-xs font-heading uppercase tracking-wider font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 opacity-70" />
+              <span>Cambiar Avatar</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Información Básica */}
+        <div className="space-y-4">
+          <div>
+          <label className="block text-sm font-medium text-gray-700">
+            {t("Account.email", "Correo Electrónico")}
+          </label>
+          <input 
+            type="email" 
+            value={profile.email || user?.email || ""} 
+            readOnly 
+            className="mt-1 block w-full rounded-md border-gray-300 bg-gray-50 border px-3 py-2 text-sm text-gray-500 cursor-not-allowed" 
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700">
+              {t("Account.first_name", "Nombre")}
+            </label>
+            <input 
+              type="text" 
+              name="firstName" 
+              value={formData.firstName} 
+              onChange={handleChange} 
+              className="mt-1 block w-full rounded-md border-gray-300 border px-3 py-2 text-sm focus:border-gray-900 focus:outline-none" 
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700">
+              {t("Account.last_name", "Apellidos")}
+            </label>
+            <input 
+              type="text" 
+              name="lastName" 
+              value={formData.lastName} 
+              onChange={handleChange} 
+              className="mt-1 block w-full rounded-md border-gray-300 border px-3 py-2 text-sm focus:border-gray-900 focus:outline-none" 
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700">
+            {t("Account.phone", "Teléfono")}
+          </label>
+          <input 
+            type="tel" 
+            name="phone" 
+            value={formData.phone} 
+            onChange={handleChange} 
+            className="mt-1 block w-full rounded-md border-gray-300 border px-3 py-2 text-sm focus:border-gray-900 focus:outline-none" 
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-neutral-300">
+              {t("Account.country", "País")}
+            </label>
+            <input 
+              type="text" 
+              name="country" 
+              value={formData.country} 
+              onChange={handleChange} 
+              className="mt-1 block w-full rounded-xl border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white border px-3.5 py-2.5 text-sm focus:border-neutral-900 dark:focus:border-white focus:outline-none transition-colors" 
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-neutral-300">
+              {t("Account.language", "Idioma")}
+            </label>
+            <select 
+              name="language" 
+              value={formData.language} 
+              onChange={(e) => {
+                handleChange(e);
+                if (e.target.value && e.target.value !== locale) {
+                  changeLocale(e.target.value);
+                }
+              }} 
+              className="mt-1 block w-full rounded-xl border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white border px-3.5 py-2.5 text-sm font-medium focus:border-neutral-900 dark:focus:border-white focus:outline-none cursor-pointer shadow-2xs transition-colors"
+            >
+              <option value="es-ES">🇪🇸 Castellano (Español)</option>
+              <option value="en-US">🇬🇧 English (Inglés)</option>
+              <option value="fr-FR">🇫🇷 Français (Francés)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Preferencias de Apariencia (Tema Claro / Oscuro) */}
+      <div className="pt-6 border-t border-neutral-200/80 dark:border-white/10">
+        <div className="flex items-center gap-2 mb-2">
+          <Sun className="w-5 h-5 text-neutral-700 dark:text-neutral-300" />
+          <h3 className="text-base font-semibold text-neutral-900 dark:text-white">
+            Apariencia y Tema de la App
+          </h3>
+        </div>
+        <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-4">
+          Elige el aspecto visual de tu aplicación (el tema solo se modifica desde aquí).
+        </p>
+
+        <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+          {[
+            { id: "light", label: "Claro", icon: Sun },
+            { id: "dark", label: "Oscuro", icon: Moon },
+            { id: "system", label: "Sistema", icon: Monitor },
+          ].map((opt) => {
+            const Icon = opt.icon;
+            const isSelected = theme === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setTheme(opt.id)}
+                className={`flex items-center justify-center gap-2 py-3 px-4 rounded-xl border text-xs font-heading font-bold uppercase tracking-wider transition-all cursor-pointer ${
+                  isSelected
+                    ? "bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 border-neutral-950 dark:border-white shadow-sm"
+                    : "bg-neutral-50 dark:bg-neutral-900/60 text-neutral-600 dark:text-neutral-400 border-neutral-200/80 dark:border-white/10 hover:border-neutral-400 dark:hover:border-white/25 hover:text-neutral-950 dark:hover:text-white"
+                }`}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                <span>{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Suscripciones y Comunicaciones */}
+      <div className="pt-6 border-t border-neutral-200/80 dark:border-white/10">
+        <div className="flex items-center gap-2 mb-2">
+          <svg className="w-5 h-5 text-neutral-700 dark:text-neutral-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+          </svg>
+          <h3 className="text-base font-semibold text-neutral-900 dark:text-white">
+            {t("Account.subscriptions_title", "Notificaciones de Progreso y Hábitos")}
+          </h3>
+        </div>
+        <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-4">
+          {t("Account.subscriptions_subtitle", "Gestiona cómo y cuándo quieres recibir recordatorios de tus facetas y sincronizaciones.")}
+        </p>
+
+        <div className="space-y-3">
+          {/* Toggle Newsletter / Alertas */}
+          <div className="flex items-center justify-between p-4 bg-neutral-50/80 dark:bg-neutral-900/50 border border-neutral-200/80 dark:border-white/10 rounded-2xl transition-colors">
+            <div className="pr-4">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold text-neutral-900 dark:text-white">
+                  {t("Account.newsletter_title", "Recordatorios de Objetivos & Hábitos")}
+                </span>
+                {formData.preferences?.newsletter && (
+                  <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 rounded-full">
+                    {t("Common.active", "Activo")}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
+                {t("Account.newsletter_desc", "Recibe alertas y recordatorios diarios sobre tus tareas pendientes y compromisos.")}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={formData.preferences?.newsletter}
+              onClick={() => handleTogglePreference('newsletter')}
+              className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                formData.preferences?.newsletter ? 'bg-neutral-950 dark:bg-white' : 'bg-neutral-300 dark:bg-neutral-700'
+              }`}
+            >
+              <span
+                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white dark:bg-neutral-950 shadow-sm ring-0 transition duration-200 ease-in-out ${
+                  formData.preferences?.newsletter ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Toggle Notificaciones de Progreso */}
+          <div className="flex items-center justify-between p-4 bg-neutral-50/80 dark:bg-neutral-900/50 border border-neutral-200/80 dark:border-white/10 rounded-2xl transition-colors">
+            <div className="pr-4">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold text-neutral-900 dark:text-white">
+                  {t("Account.order_notifications_title", "Auditoría Semanal de Progreso")}
+                </span>
+                {formData.preferences?.notifications && (
+                  <span className="px-2 py-0.5 text-[10px] font-bold bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 rounded-full">
+                    {t("Common.active", "Activo")}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
+                {t("Account.order_notifications_desc", "Informe sintético semanal sobre niveles subidos, constancia y balance de vida.")}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={formData.preferences?.notifications}
+              onClick={() => handleTogglePreference('notifications')}
+              className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                formData.preferences?.notifications ? 'bg-neutral-950 dark:bg-white' : 'bg-neutral-300 dark:bg-neutral-700'
+              }`}
+            >
+              <span
+                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white dark:bg-neutral-950 shadow-sm ring-0 transition duration-200 ease-in-out ${
+                  formData.preferences?.notifications ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* ─── DERECHOS RGPD Y GESTIÓN DE PRIVACIDAD (ART. 17 Y 20 RGPD) ─── */}
+      <div className="pt-6 border-t border-gray-200/90 space-y-4">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="w-4 h-4 text-emerald-600" />
+          <h3 className="text-sm font-bold text-gray-900">
+            Privacidad y Derechos RGPD
+          </h3>
+        </div>
+        <p className="text-xs text-gray-500 leading-relaxed">
+          Conforme al Reglamento General de Protección de Datos (RGPD) y la LOPDGDD, puedes descargar una copia estructurada de tus datos personales o solicitar la supresión de tu cuenta en cualquier momento.
+        </p>
+
+        <div className="p-3 bg-neutral-50 rounded-xl border border-neutral-200/80 text-[11px] text-neutral-600 space-y-1">
+          <p className="font-semibold text-neutral-800">
+            ⚖️ Edad mínima de consentimiento digital:
+          </p>
+          <p>
+            En España, la edad mínima legal para consentir el tratamiento de datos personales es de 14 años (Art. 7 LOPDGDD). Las transacciones de compraventa exigen contar con mayoría de edad (18 años) o supervisión y consentimiento parental.
+          </p>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
+          <button
+            type="button"
+            onClick={handleExportData}
+            disabled={isExporting}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-gray-300 hover:border-gray-900 text-gray-800 rounded-xl text-xs font-semibold transition-all shadow-2xs cursor-pointer disabled:opacity-50"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>{isExporting ? "Exportando datos..." : "Descargar mis datos en JSON (Art. 20 RGPD)"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowDeleteModal(true)}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-rose-50 border border-rose-200 hover:border-rose-300 text-rose-700 hover:text-rose-800 rounded-xl text-xs font-semibold transition-all shadow-2xs cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Eliminar mi cuenta (Art. 17 RGPD)</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="pt-2 flex flex-col sm:flex-row sm:items-center gap-3">
+        <button 
+          type="submit" 
+          disabled={isSaving}
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-gray-900 text-white rounded-lg text-sm font-semibold hover:bg-black transition-all shadow-xs disabled:opacity-50 active:scale-[0.98] cursor-pointer"
+        >
+          {isSaving ? (
+            <>
+              <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+              {t("Common.saving", "Guardando...")}
+            </>
+          ) : (
+            t("Account.save_changes", "Guardar Cambios")
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={handleOpenAdminModal}
+          className="text-xs text-gray-400 hover:text-gray-700 transition-colors underline py-1 text-center sm:text-left cursor-pointer"
+        >
+          {t("Admin.open_claim", "¿Eres administrador?")}
+        </button>
+      </div>
+    </form>
+      {/* Admin claim modal */}
+      {showAdminModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 sm:p-6 relative max-h-[90vh] overflow-y-auto">
+            <button 
+              type="button"
+              onClick={() => {
+                setShowAdminModal(false);
+                setAdminCodes(["", "", "", ""]);
+                setAdminMsg({ error: "", success: "" });
+              }}
+              className="absolute top-4 right-4 text-gray-400 hover:text-gray-900 transition-colors p-1"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+            
+            <div className="flex items-center gap-2 mb-2">
+              <span className="p-2 bg-neutral-100 rounded-lg text-neutral-800">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                </svg>
+              </span>
+              <h3 className="text-xl font-bold text-gray-900">
+                {t("Admin.claim_title", "¿Eres administrador?")}
+              </h3>
+            </div>
+
+            <p className="text-sm text-gray-500 mb-5 leading-relaxed">
+              {t("Admin.claim_desc", "Introduce las 4 palabras secretas (clave1, clave2, clave3, clave4) para autenticarte y acceder al panel de control.")}
+            </p>
+
+            {adminMsg.error && (
+              <div className="p-3 mb-4 rounded-lg bg-red-50 border border-red-200 text-red-600 text-sm font-medium flex items-center gap-2">
+                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span>{adminMsg.error}</span>
+              </div>
+            )}
+
+            {adminMsg.success && (
+              <div className="p-3 mb-4 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm font-medium flex items-center gap-2">
+                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
+                </svg>
+                <span>{adminMsg.success}</span>
+              </div>
+            )}
+            
+            <div className="space-y-3 mb-4">
+              {[
+                { label: "Palabra secreta 1 (clave1)", placeholder: "Primera palabra clave" },
+                { label: "Palabra secreta 2 (clave2)", placeholder: "Segunda palabra clave" },
+                { label: "Palabra secreta 3 (clave3)", placeholder: "Tercera palabra clave" },
+                { label: "Palabra secreta 4 (clave4)", placeholder: "Cuarta palabra clave" },
+              ].map((item, idx) => (
+                <div key={idx}>
+                  <label htmlFor={`admin-word-${idx + 1}`} className="block text-xs font-semibold text-gray-700 mb-1">
+                    {item.label}
+                  </label>
+                  <input
+                    id={`admin-word-${idx + 1}`}
+                    type={showSecretWords ? "text" : "password"}
+                    value={adminCodes[idx]}
+                    onChange={(e) => handleAdminCodeChange(idx, e.target.value)}
+                    placeholder={item.placeholder}
+                    autoComplete="off"
+                    spellCheck="false"
+                    className="w-full px-3.5 py-2.5 text-sm bg-gray-50 border border-gray-300 rounded-lg focus:outline-none focus:bg-white focus:border-black focus:ring-1 focus:ring-black transition-colors"
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between mb-5">
+              <button
+                type="button"
+                onClick={() => setShowSecretWords(!showSecretWords)}
+                className="text-xs text-gray-500 hover:text-gray-900 transition-colors flex items-center gap-1.5"
+              >
+                {showSecretWords ? (
+                  <>
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18" />
+                    </svg>
+                    <span>Ocultar palabras</span>
+                  </>
+                ) : (
+                  <>
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                    </svg>
+                    <span>Mostrar palabras</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleClaimAdmin}
+              disabled={isClaiming || adminCodes.some(c => !c.trim())}
+              className="w-full py-3 bg-black text-white font-medium text-sm rounded-lg hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm flex items-center justify-center gap-2"
+            >
+              {isClaiming ? (
+                <>
+                  <svg className="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                  <span>{t("Common.loading", "Verificando...")}</span>
+                </>
+              ) : (
+                <span>{t("Admin.claim_btn", "Verificar palabras secretas")}</span>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Modal para selección de avatares */}
+      <AvatarSelectorModal
+        isOpen={showAvatarModal}
+        onClose={() => setShowAvatarModal(false)}
+        currentAvatarUrl={formData.avatarUrl || DEFAULT_AVATAR_URL}
+        currentAvatarId={formData.avatarId || DEFAULT_AVATAR_ID}
+        onSaveAvatar={handleSaveAvatar}
+        userName={formData.firstName || user?.displayName || "Usuario"}
+      />
+
+      {/* Modal de confirmación de borrado de cuenta (Art. 17 RGPD) */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4 border border-rose-100">
+            <div className="flex items-center gap-3 text-rose-600">
+              <div className="p-2 bg-rose-50 rounded-xl">
+                <AlertTriangle className="w-6 h-6" />
+              </div>
+              <h3 className="text-base font-bold text-gray-900">
+                ¿Eliminar tu cuenta definitivamente?
+              </h3>
+            </div>
+            <p className="text-xs text-gray-600 leading-relaxed">
+              Esta acción eliminará tus credenciales de acceso, perfil y direcciones guardadas de forma irreversible conforme al <strong>artículo 17 del RGPD (Derecho al Olvido)</strong>.
+            </p>
+            <p className="text-[11px] text-gray-500 leading-relaxed bg-gray-50 p-3 rounded-xl border border-gray-200">
+              <em>Nota fiscal legal:</em> Las facturas y comprobantes de compras ya formalizadas se conservan bloqueados durante 5 años conforme a las obligaciones de la Ley General Tributaria y el Código de Comercio.
+            </p>
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                disabled={isDeleting}
+                className="px-4 py-2 text-xs font-semibold text-gray-600 hover:text-gray-900 rounded-xl"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteAccount}
+                disabled={isDeleting}
+                className="px-5 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-xs transition-all flex items-center gap-2"
+              >
+                {isDeleting ? "Eliminando..." : "Sí, eliminar cuenta"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
