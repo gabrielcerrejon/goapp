@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Nunito:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
 @font-face {
   font-family: 'Compressa VF';
@@ -38,6 +38,28 @@
     --radius: 0.5rem;
     --main-bg: #ffffff;
     --main-fg: #09090b;
+    --ygt-asset-filter: none;
+    --ygt-accent-50: 240 249 255;
+    --ygt-accent-100: 224 242 254;
+    --ygt-accent-200: 186 230 253;
+    --ygt-accent-300: 125 211 252;
+    --ygt-accent-400: 56 189 248;
+    --ygt-accent-500: 14 165 233;
+    --ygt-accent-600: 2 132 199;
+    --ygt-accent-700: 3 105 161;
+    --ygt-accent-800: 7 89 133;
+    --ygt-accent-900: 12 74 110;
+    --ygt-accent-950: 8 47 73;
+    --ygt-cyl-highlight: #9ce8ff;
+    --ygt-cyl-mid-light: #52d6ff;
+    --ygt-cyl-main: #0ea5e9;
+    --ygt-cyl-dark: #045e93;
+    --ygt-cyl-deeper: #05578a;
+    --ygt-cyl-edge: #0b7eb8;
+    --ygt-cyl-deep: #082f49;
+    --ygt-cyl-bounce: rgba(125, 211, 252, 0.34);
+    --ygt-cyl-shadow: rgba(3, 55, 92, 0.56);
+    --ygt-cyl-glow: rgba(14, 165, 233, 0.34);
   }
 
   .dark {
@@ -106,6 +128,35 @@
   button.no-tactile-transform:active,
   button.no-tactile-transform:focus {
     transform: none !important;
+  }
+
+  /* Tipografía redonda para porcentajes, métricas y textos pequeños */
+  .font-rounded {
+    font-family: 'Nunito', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Profundidad 3D y microinteracciones premium para tarjetas */
+  .ygt-card-3d {
+    transform: perspective(1000px) translateZ(0);
+    transition: transform 0.35s cubic-bezier(0.32, 0.72, 0, 1),
+                box-shadow 0.35s cubic-bezier(0.32, 0.72, 0, 1),
+                border-color 0.25s ease;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .ygt-card-3d:hover {
+      transform: perspective(1000px) translateY(-3px) scale(1.008);
+      box-shadow: 0 20px 40px -15px rgba(14, 165, 233, 0.14),
+                  0 8px 20px -8px rgba(15, 23, 42, 0.08);
+    }
+    .dark .ygt-card-3d:hover {
+      box-shadow: 0 24px 48px -14px rgba(14, 165, 233, 0.22),
+                  0 10px 24px -10px rgba(0, 0, 0, 0.65);
+    }
+  }
+  .ygt-card-3d:active {
+    transform: perspective(1000px) scale(0.985);
+    transition-duration: 0.12s;
   }
 }
 
@@ -1176,35 +1227,35 @@ html, body, * {
    Garantiza que cualquier cambio de fondo o tema sincronice
    automáticamente la legibilidad de textos y superficies.
    ========================================================= */
-.dark .text-gray-900:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"] *):not([class*="dark:bg-neutral-100"] *):not([class*="dark:bg-gray-100"] *) {
+.dark .text-gray-900:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"]:not([class*="dark:bg-white/"]) *):not([class*="dark:bg-neutral-100"]:not([class*="dark:bg-neutral-100/"]) *):not([class*="dark:bg-gray-100"]:not([class*="dark:bg-gray-100/"]) *) {
   color: #f4f4f5;
 }
-.dark .text-neutral-900:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"] *):not([class*="dark:bg-neutral-100"] *):not([class*="dark:bg-gray-100"] *) {
+.dark .text-neutral-900:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"]:not([class*="dark:bg-white/"]) *):not([class*="dark:bg-neutral-100"]:not([class*="dark:bg-neutral-100/"]) *):not([class*="dark:bg-gray-100"]:not([class*="dark:bg-gray-100/"]) *) {
   color: #f4f4f5;
 }
-.dark .text-slate-900:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"] *):not([class*="dark:bg-neutral-100"] *):not([class*="dark:bg-gray-100"] *) {
+.dark .text-slate-900:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"]:not([class*="dark:bg-white/"]) *):not([class*="dark:bg-neutral-100"]:not([class*="dark:bg-neutral-100/"]) *):not([class*="dark:bg-gray-100"]:not([class*="dark:bg-gray-100/"]) *) {
   color: #f4f4f5;
 }
-.dark .text-black:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"] *):not([class*="dark:bg-neutral-100"] *):not([class*="dark:bg-gray-100"] *) {
+.dark .text-black:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"]:not([class*="dark:bg-white/"]) *):not([class*="dark:bg-neutral-100"]:not([class*="dark:bg-neutral-100/"]) *):not([class*="dark:bg-gray-100"]:not([class*="dark:bg-gray-100/"]) *) {
   color: #f4f4f5;
 }
-.dark .text-neutral-800:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"] *):not([class*="dark:bg-neutral-100"] *) {
+.dark .text-neutral-800:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"]:not([class*="dark:bg-white/"]) *):not([class*="dark:bg-neutral-100"]:not([class*="dark:bg-neutral-100/"]) *) {
   color: #e4e4e7;
 }
-.dark .text-gray-800:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"] *):not([class*="dark:bg-neutral-100"] *) {
+.dark .text-gray-800:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"]:not([class*="dark:bg-white/"]) *):not([class*="dark:bg-neutral-100"]:not([class*="dark:bg-neutral-100/"]) *) {
   color: #e4e4e7;
 }
-.dark .text-neutral-700:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"] *):not([class*="dark:bg-neutral-100"] *) {
+.dark .text-neutral-700:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"]:not([class*="dark:bg-white/"]) *):not([class*="dark:bg-neutral-100"]:not([class*="dark:bg-neutral-100/"]) *) {
   color: #d4d4d8;
 }
-.dark .text-gray-700:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"] *):not([class*="dark:bg-neutral-100"] *) {
+.dark .text-gray-700:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"]:not([class*="dark:bg-white/"]) *):not([class*="dark:bg-neutral-100"]:not([class*="dark:bg-neutral-100/"]) *) {
   color: #d4d4d8;
 }
-.dark .text-neutral-600:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"] *):not([class*="dark:bg-neutral-100"] *) {
-  color: #a1a1aa;
+.dark .text-neutral-600:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"]:not([class*="dark:bg-white/"]) *):not([class*="dark:bg-neutral-100"]:not([class*="dark:bg-neutral-100/"]) *) {
+  color: #b4b4bd;
 }
-.dark .text-gray-600:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"] *):not([class*="dark:bg-neutral-100"] *) {
-  color: #a1a1aa;
+.dark .text-gray-600:not([data-preserve-color]):not(.tactile-btn-light):not(.badge-light):not([data-theme="light"] *):not([class*="dark:bg-white"]:not([class*="dark:bg-white/"]) *):not([class*="dark:bg-neutral-100"]:not([class*="dark:bg-neutral-100/"]) *) {
+  color: #b4b4bd;
 }
 
 /* Adaptación automática de superficies y contenedores (cards, modales, drawers) en modo oscuro */
@@ -1353,31 +1404,31 @@ html, body, * {
   color: #ffffff !important;
 }
 
-/* 4. Botones con fondo blanco deliberado en modo oscuro (dark:bg-white, dark:bg-neutral-100)
-      -> Garantizar de forma estricta que su texto NUNCA se vuelva blanco */
-.dark button[class*="dark:bg-white"],
-.dark a[class*="dark:bg-white"],
-.dark [role="button"][class*="dark:bg-white"],
-.dark .tactile-btn[class*="dark:bg-white"],
-.dark button[class*="dark:bg-neutral-100"],
-.dark a[class*="dark:bg-neutral-100"],
-.dark [role="button"][class*="dark:bg-neutral-100"],
-.dark .tactile-btn[class*="dark:bg-neutral-100"],
-.dark button[class*="dark:bg-gray-100"],
-.dark a[class*="dark:bg-gray-100"] {
+/* 4. Botones con fondo blanco sólido deliberado en modo oscuro (dark:bg-white, dark:bg-neutral-100)
+      -> Garantizar que su texto NUNCA se vuelva blanco, excluyendo transparencias dark:bg-white/... */
+.dark button[class*="dark:bg-white"]:not([class*="dark:bg-white/"]),
+.dark a[class*="dark:bg-white"]:not([class*="dark:bg-white/"]),
+.dark [role="button"][class*="dark:bg-white"]:not([class*="dark:bg-white/"]),
+.dark .tactile-btn[class*="dark:bg-white"]:not([class*="dark:bg-white/"]),
+.dark button[class*="dark:bg-neutral-100"]:not([class*="dark:bg-neutral-100/"]),
+.dark a[class*="dark:bg-neutral-100"]:not([class*="dark:bg-neutral-100/"]),
+.dark [role="button"][class*="dark:bg-neutral-100"]:not([class*="dark:bg-neutral-100/"]),
+.dark .tactile-btn[class*="dark:bg-neutral-100"]:not([class*="dark:bg-neutral-100/"]),
+.dark button[class*="dark:bg-gray-100"]:not([class*="dark:bg-gray-100/"]),
+.dark a[class*="dark:bg-gray-100"]:not([class*="dark:bg-gray-100/"]) {
   color: #09090b !important;
 }
 
-.dark button[class*="dark:bg-white"] *:not([data-preserve-color]),
-.dark a[class*="dark:bg-white"] *:not([data-preserve-color]),
-.dark [role="button"][class*="dark:bg-white"] *:not([data-preserve-color]),
-.dark .tactile-btn[class*="dark:bg-white"] *:not([data-preserve-color]),
-.dark button[class*="dark:bg-neutral-100"] *:not([data-preserve-color]),
-.dark a[class*="dark:bg-neutral-100"] *:not([data-preserve-color]),
-.dark [role="button"][class*="dark:bg-neutral-100"] *:not([data-preserve-color]),
-.dark .tactile-btn[class*="dark:bg-neutral-100"] *:not([data-preserve-color]),
-.dark button[class*="dark:bg-gray-100"] *:not([data-preserve-color]),
-.dark a[class*="dark:bg-gray-100"] *:not([data-preserve-color]) {
+.dark button[class*="dark:bg-white"]:not([class*="dark:bg-white/"]) *:not([data-preserve-color]),
+.dark a[class*="dark:bg-white"]:not([class*="dark:bg-white/"]) *:not([data-preserve-color]),
+.dark [role="button"][class*="dark:bg-white"]:not([class*="dark:bg-white/"]) *:not([data-preserve-color]),
+.dark .tactile-btn[class*="dark:bg-white"]:not([class*="dark:bg-white/"]) *:not([data-preserve-color]),
+.dark button[class*="dark:bg-neutral-100"]:not([class*="dark:bg-neutral-100/"]) *:not([data-preserve-color]),
+.dark a[class*="dark:bg-neutral-100"]:not([class*="dark:bg-neutral-100/"]) *:not([data-preserve-color]),
+.dark [role="button"][class*="dark:bg-neutral-100"]:not([class*="dark:bg-neutral-100/"]) *:not([data-preserve-color]),
+.dark .tactile-btn[class*="dark:bg-neutral-100"]:not([class*="dark:bg-neutral-100/"]) *:not([data-preserve-color]),
+.dark button[class*="dark:bg-gray-100"]:not([class*="dark:bg-gray-100/"]) *:not([data-preserve-color]),
+.dark a[class*="dark:bg-gray-100"]:not([class*="dark:bg-gray-100/"]) *:not([data-preserve-color]) {
   color: #09090b !important;
 }
 
@@ -1932,6 +1983,27 @@ input.\!bg-transparent,
   border-radius: calc(1.75rem - 0.375rem);
 }
 
+/* Dashboard dark-mode surface & visibility uplift */
+.dark .ygt-bezel-shell {
+  background-color: rgba(255, 255, 255, 0.055) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 20px 44px -18px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.dark .ygt-bezel-core {
+  background-color: #10141f !important;
+  border-color: rgba(255, 255, 255, 0.11) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+.dark .ygt-bezel-core .text-neutral-500 {
+  color: #a1a1aa;
+}
+
+.dark .ygt-bezel-core .text-neutral-400 {
+  color: #b4b8c5;
+}
+
 /* ─── True 3D Sculpted Cylindrical Channel & Convex Cyan Rod ─── */
 .ygt-cylinder-track {
   background: linear-gradient(
@@ -1963,26 +2035,33 @@ input.\!bg-transparent,
     0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
+/* Dynamic Brand Color Asset Tinting for 3D Cyan Sphere & Curve */
+img[src*="3d-cyan-"] {
+  filter: var(--ygt-asset-filter, none);
+  transition: filter 220ms ease;
+}
+
 .ygt-cylinder-rod {
   background: linear-gradient(
     180deg,
-    #9ce8ff 0%,
-    #67dcff 14%,
-    #29bef7 34%,
-    #0ea5e9 54%,
-    #0374b5 76%,
-    #05578a 89%,
-    #0e88c8 100%
+    var(--ygt-cyl-highlight, #9ce8ff) 0%,
+    var(--ygt-cyl-mid-light, #67dcff) 14%,
+    var(--ygt-cyl-mid-light, #29bef7) 34%,
+    var(--ygt-cyl-main, #0ea5e9) 54%,
+    var(--ygt-cyl-dark, #045e93) 76%,
+    var(--ygt-cyl-deeper, #05578a) 89%,
+    var(--ygt-cyl-edge, #0e88c8) 100%
   );
   box-shadow:
     inset 0 2.5px 3.5px rgba(255, 255, 255, 0.62),
-    inset 0 -3px 5px rgba(3, 55, 92, 0.62),
-    inset -4px 0 6px rgba(3, 74, 118, 0.42),
-    2px 0 8px rgba(2, 132, 199, 0.28);
+    inset 0 -3px 5px var(--ygt-cyl-shadow, rgba(3, 55, 92, 0.62)),
+    inset -4px 0 6px var(--ygt-cyl-shadow, rgba(3, 74, 118, 0.42)),
+    2px 0 8px var(--ygt-cyl-glow, rgba(2, 132, 199, 0.28));
   transition:
     transform 540ms var(--ease-out),
     opacity 220ms ease,
-    filter 220ms ease;
+    filter 220ms ease,
+    background 220ms ease;
   will-change: transform, opacity;
 }
 
@@ -2013,8 +2092,8 @@ input.\!bg-transparent,
   pointer-events: none;
   background: linear-gradient(
     180deg,
-    rgba(125, 211, 252, 0) 0%,
-    rgba(125, 211, 252, 0.34) 100%
+    transparent 0%,
+    var(--ygt-cyl-bounce, rgba(125, 211, 252, 0.34)) 100%
   );
 }
 
@@ -2029,9 +2108,9 @@ input.\!bg-transparent,
   background: radial-gradient(
     circle at 38% 30%,
     rgba(255, 255, 255, 0.65) 0%,
-    rgba(186, 230, 253, 0.25) 28%,
-    rgba(14, 165, 233, 0) 58%,
-    rgba(3, 55, 92, 0.45) 100%
+    var(--ygt-cyl-bounce, rgba(186, 230, 253, 0.25)) 28%,
+    transparent 58%,
+    var(--ygt-cyl-shadow, rgba(3, 55, 92, 0.45)) 100%
   );
 }
 
@@ -2045,8 +2124,8 @@ input.\!bg-transparent,
   pointer-events: none;
   background: linear-gradient(
     90deg,
-    rgba(3, 55, 92, 0.32) 0%,
-    rgba(14, 165, 233, 0) 75%
+    var(--ygt-cyl-shadow, rgba(3, 55, 92, 0.32)) 0%,
+    transparent 75%
   );
 }
 

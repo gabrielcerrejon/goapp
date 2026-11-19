@@ -133,18 +133,18 @@ const getCachedAdminReviews = unstable_cache(
 
 export async function GET(request) {
   try {
-    if (adminDB) {
-      try {
-        await verifyAdmin(request);
-      } catch (authErr) {
-        if (authErr instanceof AuthError) {
-          return NextResponse.json({ error: authErr.message }, { status: authErr.status || 403 });
-        }
-      }
+    if (!adminDB) {
+      return NextResponse.json({ error: 'Firebase Admin no está configurado.' }, { status: 503 });
     }
 
-    if (!adminDB) {
-      return NextResponse.json({ reviews: [] });
+    try {
+      await verifyAdmin(request);
+    } catch (authErr) {
+      const status = authErr instanceof AuthError ? authErr.status : 403;
+      return NextResponse.json(
+        { error: authErr?.message || 'Acceso denegado' },
+        { status: status || 403 }
+      );
     }
 
     let reviews;

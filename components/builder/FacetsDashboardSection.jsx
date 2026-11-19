@@ -75,7 +75,7 @@ export default function FacetsDashboardSection({
     return (
       <div
         key={idx}
-        className="group/card rounded-2xl p-5 border border-neutral-200/80 dark:border-neutral-800/80 bg-neutral-50/50 dark:bg-neutral-900/30 space-y-4 hover:border-cyan-500/50 dark:hover:border-cyan-500/40 hover:shadow-[0_12px_28px_-8px_rgba(14,165,233,0.18)] transition-all duration-300 h-full flex flex-col justify-between relative overflow-hidden"
+        className="group/card rounded-2xl p-5 border border-neutral-200/80 dark:border-white/10 bg-neutral-50/85 dark:bg-[#141925] space-y-4 hover:border-cyan-500/50 dark:hover:border-cyan-500/50 hover:shadow-[0_12px_28px_-8px_rgb(var(--ygt-accent-500)/0.22)] transition-all duration-300 h-full flex flex-col justify-between relative overflow-hidden"
       >
         <div className="space-y-3">
           <div className="flex items-center justify-between">
@@ -117,9 +117,9 @@ export default function FacetsDashboardSection({
     >
       <div
         ref={cardRef}
-        className="rounded-[2.5rem] p-2 sm:p-3.5 bg-gradient-to-b from-neutral-200/80 via-neutral-100/50 to-neutral-200/30 dark:from-neutral-800/80 dark:via-neutral-900/50 dark:to-neutral-950/30 border border-neutral-300/50 dark:border-white/10 shadow-[0_24px_50px_-15px_rgba(0,0,0,0.08)] dark:shadow-[0_30px_70px_-15px_rgba(0,0,0,0.7)] backdrop-blur-2xl"
+        className="rounded-[2.5rem] p-2 sm:p-3.5 bg-gradient-to-b from-neutral-200/85 via-neutral-100/70 to-neutral-200/50 dark:from-white/[0.08] dark:via-white/[0.04] dark:to-white/[0.02] border border-neutral-300/60 dark:border-white/15 shadow-[0_24px_50px_-15px_rgba(0,0,0,0.08)] dark:shadow-[0_30px_70px_-15px_rgba(0,0,0,0.75)]"
       >
-        <div className="rounded-[2rem] p-5 sm:p-10 bg-white/95 dark:bg-neutral-950/90 border border-neutral-200/70 dark:border-white/[0.06] backdrop-blur-xl relative overflow-hidden">
+        <div className="rounded-[2rem] p-5 sm:p-10 bg-white dark:bg-[#0D111A] border border-neutral-200/70 dark:border-white/10 relative overflow-hidden">
           {/* Cabecera del Tablero de Muestra */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-5 sm:pb-8 mb-5 sm:mb-8 border-b border-neutral-200/70 dark:border-neutral-800/80 gap-4 sm:gap-6">
             <div className="space-y-1">

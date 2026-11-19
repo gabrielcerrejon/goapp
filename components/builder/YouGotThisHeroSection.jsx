@@ -23,7 +23,7 @@ export default function YouGotThisHeroSection({
   const isEditMode = mode === "edit";
 
   const content = section?.content || {};
-  const rawTag = content.tag ?? section?.tag ?? "Sistema de Vida · Auditoría de Hábitos";
+  const rawTag = content.tag ?? section?.tag ?? "Sistema de Vida y Auditoría de Hábitos";
   const rawTitle = content.title ?? section?.title ?? "El videojuego de tu vida.";
   const rawSubtitle = content.subtitle ?? section?.subtitle ?? "Tú eliges en qué niveles subes. Solo para ti. Sin algoritmos de validación externa, sin métricas vacías ni comparación social.";
   const rawManifesto = content.manifesto ?? section?.manifesto ?? "Tú sabes la verdad, tú ves el progreso.";
@@ -79,16 +79,29 @@ export default function YouGotThisHeroSection({
         aria-hidden="true"
       >
         <div className="relative w-full h-full animate-float-3d">
-          {/* Ambient cyan / azure radiant aura */}
-          <div className="absolute inset-[-10%] rounded-full bg-[radial-gradient(circle,rgba(56,189,248,0.2)_0%,rgba(14,165,233,0.1)_35%,rgba(6,182,212,0.04)_60%,transparent_75%)] blur-3xl pointer-events-none animate-aura-pulse" />
-
-          {/* Crisp, sharp 3D cyan organic curve */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/assets/3d-cyan-curve.png"
-            alt="3D Organic Cyan Shape"
-            className="w-full h-full object-contain filter drop-shadow-[0_30px_60px_rgba(0,0,0,0.55)] dark:drop-shadow-[0_30px_70px_rgba(14,165,233,0.28)] transition-transform select-none"
+          {/* Ambient radiant aura */}
+          <div
+            className="absolute inset-[-10%] rounded-full blur-3xl pointer-events-none animate-aura-pulse"
+            style={{
+              background:
+                "radial-gradient(circle, rgb(var(--ygt-accent-400, 56 189 248) / 0.22) 0%, rgb(var(--ygt-accent-500, 14 165 233) / 0.11) 35%, rgb(var(--ygt-accent-600, 2 132 199) / 0.04) 60%, transparent 75%)",
+            }}
           />
+
+          {/* Crisp, sharp 3D organic curve (tinted via --ygt-asset-filter) */}
+          <div
+            className="w-full h-full"
+            style={{
+              filter: "drop-shadow(0 30px 65px var(--ygt-cyl-glow, rgba(14,165,233,0.28)))",
+            }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/3d-cyan-curve.png"
+              alt="3D Organic Shape"
+              className="w-full h-full object-contain transition-transform select-none"
+            />
+          </div>
         </div>
       </div>
 
@@ -107,20 +120,11 @@ export default function YouGotThisHeroSection({
 
         {/* Manifiesto y Filosofía Editorial */}
         <div className="ygt-hero-reveal space-y-3 max-w-2xl">
-          <p className="text-base sm:text-xl lg:text-2xl font-light text-neutral-600 dark:text-neutral-300 leading-relaxed tracking-tight">
+          <p className="text-base sm:text-xl lg:text-2xl font-light text-neutral-600 dark:text-neutral-200 leading-relaxed tracking-tight">
             {subtitle}
           </p>
-          <p className="font-heading font-black text-lg sm:text-xl lg:text-2xl uppercase tracking-tight text-neutral-950 dark:text-white flex items-center gap-3">
-            <span>{manifesto}</span>
-            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 text-xs sm:text-sm font-sans font-bold tracking-wide not-italic">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/assets/3d-cyan-sphere.png"
-                alt=""
-                className="w-3 h-3 object-contain shrink-0"
-              />
-              <span>{manifestoBadge}</span>
-            </span>
+          <p className="font-heading font-black text-lg sm:text-xl lg:text-2xl uppercase tracking-tight text-neutral-950 dark:text-white">
+            {manifesto}
           </p>
         </div>
 
@@ -161,21 +165,21 @@ export default function YouGotThisHeroSection({
           <a
             href={ctaSecondaryUrl}
             onClick={isEditMode ? (e) => e.preventDefault() : undefined}
-            className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full border border-neutral-300/80 dark:border-white/15 bg-white/40 dark:bg-white/[0.03] backdrop-blur-md text-xs sm:text-sm font-heading font-semibold uppercase tracking-wider text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100/80 dark:hover:bg-white/[0.08] transition-all duration-200"
+            className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full border border-neutral-300/80 dark:border-white/25 bg-white/75 dark:bg-white/[0.08] backdrop-blur-md text-xs sm:text-sm font-heading font-semibold uppercase tracking-wider text-neutral-900 dark:text-white hover:bg-neutral-100/90 dark:hover:bg-white/[0.15] transition-all duration-200"
           >
             <span>{ctaSecondaryText}</span>
           </a>
         </div>
 
         {/* Micro-nota de Privacidad y Google Calendar */}
-        <div className="ygt-hero-reveal flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] font-sans font-medium text-neutral-500 pt-2">
+        <div className="ygt-hero-reveal flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] font-sans font-medium text-neutral-600 dark:text-neutral-300 pt-2">
           <span className="flex items-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5 text-neutral-700 dark:text-neutral-300" />
+            <ShieldCheck className="w-3.5 h-3.5 text-neutral-700 dark:text-neutral-200" />
             {note1}
           </span>
-          <span className="text-neutral-300 dark:text-neutral-700">•</span>
+          <span className="text-neutral-300 dark:text-neutral-600">•</span>
           <span className="flex items-center gap-1.5">
-            <Calendar className="w-3.5 h-3.5 text-neutral-700 dark:text-neutral-300" />
+            <Calendar className="w-3.5 h-3.5 text-neutral-700 dark:text-neutral-200" />
             {note2}
           </span>
         </div>

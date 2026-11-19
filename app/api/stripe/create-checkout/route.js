@@ -38,14 +38,14 @@ export async function POST(request) {
     const rawBody = await request.json().catch(() => ({}));
     const body = sanitizeInput(rawBody);
 
-    const requestedShippingMethod = String(body.shippingMethod || 'home_delivery').trim();
+    const requestedShippingMethod = 'digital_access';
     const requestedLocale = String(body.locale || 'es-ES').trim();
     const activeLocale = ['es-ES', 'en-US', 'fr-FR'].includes(requestedLocale) ? requestedLocale : 'es-ES';
     let stripeLocale = 'es';
     if (activeLocale.startsWith('en')) stripeLocale = 'en';
     else if (activeLocale.startsWith('fr')) stripeLocale = 'fr';
-    const pickupPoint = body.pickupPoint || null;
-    const shippingAddress = body.shippingAddress || null;
+    const pickupPoint = null;
+    const shippingAddress = null;
     const customOrderId = body.customOrderId || null;
 
     // 0. Pre-flight de Conexión Segura con Stripe (Fail closed -> 503 si la pasarela no responde)
@@ -132,25 +132,7 @@ export async function POST(request) {
       }
     }
 
-    if (shippingCostCents > 0) {
-      line_items.push({
-        price_data: {
-          currency: storeCurrency,
-          product_data: {
-            name:
-              shippingMethod === 'inpost_pudo'
-                ? 'Recogida en Punto Pack / Taquilla'
-                : 'Envío Estándar a Domicilio',
-            description: pickupPoint
-              ? `${pickupPoint.pointName} — ${pickupPoint.pointAddress}`
-              : 'Envío a domicilio',
-          },
-          unit_amount: shippingCostCents,
-        },
-        quantity: 1,
-      });
-    }
-
+    // Sin cargos de envío físico: YOU GOT THIS opera con acceso digital instantáneo (0 €)
     if (paymentFeeCents > 0) {
       line_items.push({
         price_data: {

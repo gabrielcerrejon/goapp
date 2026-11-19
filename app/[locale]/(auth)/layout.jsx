@@ -28,8 +28,8 @@ export default function AuthLayout({ children }) {
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-neutral-50/60 dark:bg-[#0A0E17] py-6 sm:py-10 px-4 transition-colors">
-      <div className="max-w-md w-full bg-white dark:bg-[#121826] p-6 sm:p-8 rounded-2xl shadow-sm dark:shadow-none border border-neutral-200/80 dark:border-[#23273A] space-y-4 transition-colors">
+    <div className="min-h-screen flex flex-col items-center justify-center bg-neutral-50/80 dark:bg-[#070A12] py-6 sm:py-10 px-4 transition-colors">
+      <div className="max-w-md w-full bg-white dark:bg-[#10141F] p-6 sm:p-8 rounded-2xl shadow-sm dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.75)] border border-neutral-200/80 dark:border-white/12 space-y-4 transition-colors">
         <div className="text-center pb-2 space-y-1">
           <Link href="/" className="inline-flex items-center justify-center gap-3 hover:opacity-90 transition-opacity">
             {/* eslint-disable-next-line @next/next/no-img-element */}

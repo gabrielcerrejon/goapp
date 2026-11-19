@@ -76,8 +76,8 @@ export function Cyan3DCylinderBar({
               transform: `translate3d(${hasProgress ? effectiveProgress - 100 : -100}%, 0, 0)`,
               opacity: hasProgress ? 1 : 0,
               filter: isHovered
-                ? "brightness(1.05) drop-shadow(0 2px 6px rgba(14,165,233,0.45))"
-                : "drop-shadow(0 1px 2px rgba(3,55,92,0.35))",
+                ? "brightness(1.06) drop-shadow(0 2px 6px var(--ygt-cyl-glow, rgba(14,165,233,0.45)))"
+                : "drop-shadow(0 1px 2px var(--ygt-cyl-shadow, rgba(3,55,92,0.35)))",
             }}
           >
             <div className="ygt-cylinder-specular" />
@@ -122,13 +122,14 @@ export function Cyan3DSphere({ size = 44, className = "" }) {
           transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`,
           transformStyle: "preserve-3d",
           transition: "transform 220ms var(--ease-out)",
+          filter: "drop-shadow(0 8px 16px var(--ygt-cyl-glow, rgba(14,165,233,0.35)))",
         }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/assets/3d-cyan-sphere.png"
-          alt="3D Cyan Sphere (Nivel 1)"
-          className="w-full h-full object-contain filter drop-shadow-[0_8px_16px_rgba(14,165,233,0.35)]"
+          alt="3D Accent Sphere (Nivel 1)"
+          className="w-full h-full object-contain"
         />
       </div>
     </div>
@@ -172,20 +173,21 @@ export function Cyan3DCapsule({ size = 44, className = "" }) {
       >
         <svg
           viewBox="0 0 100 100"
-          className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(14,165,233,0.35)]"
+          className="w-full h-full"
+          style={{ filter: "drop-shadow(0 8px 16px var(--ygt-cyl-glow, rgba(14,165,233,0.35)))" }}
         >
           <defs>
             <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#9ce8ff" />
-              <stop offset="22%" stopColor="#52d6ff" />
-              <stop offset="52%" stopColor="#0ea5e9" />
-              <stop offset="82%" stopColor="#045e93" />
-              <stop offset="100%" stopColor="#0b7eb8" />
+              <stop offset="0%" stopColor="var(--ygt-cyl-highlight, #9ce8ff)" />
+              <stop offset="22%" stopColor="var(--ygt-cyl-mid-light, #52d6ff)" />
+              <stop offset="52%" stopColor="var(--ygt-cyl-main, #0ea5e9)" />
+              <stop offset="82%" stopColor="var(--ygt-cyl-dark, #045e93)" />
+              <stop offset="100%" stopColor="var(--ygt-cyl-edge, #0b7eb8)" />
             </linearGradient>
             <radialGradient id={glossId} cx="32%" cy="28%" r="52%">
               <stop offset="0%" stopColor="#ffffff" stopOpacity="0.92" />
-              <stop offset="40%" stopColor="#9ce8ff" stopOpacity="0.42" />
-              <stop offset="100%" stopColor="#0284c7" stopOpacity="0" />
+              <stop offset="40%" stopColor="var(--ygt-cyl-highlight, #9ce8ff)" stopOpacity="0.42" />
+              <stop offset="100%" stopColor="var(--ygt-cyl-main, #0284c7)" stopOpacity="0" />
             </radialGradient>
           </defs>
 
@@ -210,7 +212,7 @@ export function Cyan3DCapsule({ size = 44, className = "" }) {
             <path
               d="M 59 30 L 59 68"
               fill="none"
-              stroke="#034873"
+              stroke="var(--ygt-cyl-deep, #034873)"
               strokeWidth="2"
               strokeLinecap="round"
               opacity="0.28"
@@ -259,19 +261,20 @@ export function Cyan3DHelix({ size = 44, className = "" }) {
       >
         <svg
           viewBox="0 0 100 100"
-          className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(14,165,233,0.35)]"
+          className="w-full h-full"
+          style={{ filter: "drop-shadow(0 8px 16px var(--ygt-cyl-glow, rgba(14,165,233,0.35)))" }}
         >
           <defs>
             <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#9ce8ff" />
-              <stop offset="25%" stopColor="#52d6ff" />
-              <stop offset="52%" stopColor="#0ea5e9" />
-              <stop offset="78%" stopColor="#045e93" />
-              <stop offset="100%" stopColor="#0e88c8" />
+              <stop offset="0%" stopColor="var(--ygt-cyl-highlight, #9ce8ff)" />
+              <stop offset="25%" stopColor="var(--ygt-cyl-mid-light, #52d6ff)" />
+              <stop offset="52%" stopColor="var(--ygt-cyl-main, #0ea5e9)" />
+              <stop offset="78%" stopColor="var(--ygt-cyl-dark, #045e93)" />
+              <stop offset="100%" stopColor="var(--ygt-cyl-edge, #0e88c8)" />
             </linearGradient>
             <linearGradient id={glossId} x1="30%" y1="0%" x2="70%" y2="100%">
               <stop offset="0%" stopColor="#ffffff" stopOpacity="0.9" />
-              <stop offset="50%" stopColor="#38bdf8" stopOpacity="0" />
+              <stop offset="50%" stopColor="var(--ygt-cyl-mid-light, #38bdf8)" stopOpacity="0" />
             </linearGradient>
           </defs>
 
@@ -279,7 +282,7 @@ export function Cyan3DHelix({ size = 44, className = "" }) {
           <path
             d="M 22 29.5 C 35 16.5, 65 19.5, 76 35.5 C 85 49.5, 68 65.5, 48 69.5 C 30 73.5, 24 86.5, 42 91.5 C 58 95.5, 75 87.5, 78 79.5"
             fill="none"
-            stroke="rgba(3, 55, 92, 0.32)"
+            stroke="var(--ygt-cyl-shadow, rgba(3, 55, 92, 0.32))"
             strokeWidth="15"
             strokeLinecap="round"
           />
@@ -350,23 +353,24 @@ export function Cyan3DTorus({ size = 44, className = "" }) {
       >
         <svg
           viewBox="0 0 100 100"
-          className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(14,165,233,0.35)]"
+          className="w-full h-full"
+          style={{ filter: "drop-shadow(0 8px 16px var(--ygt-cyl-glow, rgba(14,165,233,0.35)))" }}
         >
           <defs>
             <linearGradient id={gradOuterId} x1="15%" y1="0%" x2="85%" y2="100%">
-              <stop offset="0%" stopColor="#8ff7ff" />
-              <stop offset="30%" stopColor="#38bdf8" />
-              <stop offset="70%" stopColor="#0284c7" />
-              <stop offset="100%" stopColor="#082f49" />
+              <stop offset="0%" stopColor="var(--ygt-cyl-highlight, #8ff7ff)" />
+              <stop offset="30%" stopColor="var(--ygt-cyl-mid-light, #38bdf8)" />
+              <stop offset="70%" stopColor="var(--ygt-cyl-main, #0284c7)" />
+              <stop offset="100%" stopColor="var(--ygt-cyl-deep, #082f49)" />
             </linearGradient>
             <radialGradient id={glintId} cx="32%" cy="28%" r="45%">
               <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
-              <stop offset="35%" stopColor="#8ff7ff" stopOpacity="0.6" />
-              <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
+              <stop offset="35%" stopColor="var(--ygt-cyl-highlight, #8ff7ff)" stopOpacity="0.6" />
+              <stop offset="100%" stopColor="var(--ygt-cyl-main, #38bdf8)" stopOpacity="0" />
             </radialGradient>
             <linearGradient id={underShadowId} x1="0%" y1="100%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#0369a1" />
-              <stop offset="100%" stopColor="#082f49" />
+              <stop offset="0%" stopColor="var(--ygt-cyl-dark, #0369a1)" />
+              <stop offset="100%" stopColor="var(--ygt-cyl-deep, #082f49)" />
             </linearGradient>
           </defs>
 
@@ -457,19 +461,23 @@ export function Cyan3DFloatingKnot({ size = 180, className = "" }) {
     >
       <div className="absolute inset-[-15%] rounded-full bg-cyan-400/20 blur-2xl animate-aura-pulse" />
 
-      <svg viewBox="0 0 200 200" className="w-full h-full filter drop-shadow-[0_15px_30px_rgba(14,165,233,0.3)]">
+      <svg
+        viewBox="0 0 200 200"
+        className="w-full h-full"
+        style={{ filter: "drop-shadow(0 15px 30px var(--ygt-cyl-glow, rgba(14,165,233,0.3)))" }}
+      >
         <defs>
           <linearGradient id={grad1Id} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#8ff7ff" />
-            <stop offset="35%" stopColor="#38bdf8" />
-            <stop offset="70%" stopColor="#0284c7" />
-            <stop offset="100%" stopColor="#0369a1" />
+            <stop offset="0%" stopColor="var(--ygt-cyl-highlight, #8ff7ff)" />
+            <stop offset="35%" stopColor="var(--ygt-cyl-mid-light, #38bdf8)" />
+            <stop offset="70%" stopColor="var(--ygt-cyl-main, #0284c7)" />
+            <stop offset="100%" stopColor="var(--ygt-cyl-dark, #0369a1)" />
           </linearGradient>
           <linearGradient id={grad2Id} x1="100%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#bae6fd" />
-            <stop offset="40%" stopColor="#38bdf8" />
-            <stop offset="85%" stopColor="#0284c7" />
-            <stop offset="100%" stopColor="#082f49" />
+            <stop offset="0%" stopColor="var(--ygt-cyl-highlight, #bae6fd)" />
+            <stop offset="40%" stopColor="var(--ygt-cyl-mid-light, #38bdf8)" />
+            <stop offset="85%" stopColor="var(--ygt-cyl-main, #0284c7)" />
+            <stop offset="100%" stopColor="var(--ygt-cyl-deep, #082f49)" />
           </linearGradient>
         </defs>
 

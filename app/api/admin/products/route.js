@@ -366,22 +366,8 @@ export async function POST(request) {
       );
     }
 
-    // Sincronización automática en tiempo real con Sendcloud y con Stripe (Self-Healing JIT)
-    const sendcloudSync = await syncProductToSendcloud({
-      ...body,
-      id: newDocRef.id,
-      name,
-      description,
-      price: price || 0,
-      sku: resolvedUniqueSku,
-      sendcloudSku: resolvedUniqueSku,
-      hsCode: autoHsCode,
-      category: categoryLabelForHs,
-      weight: rest.weight || body.weight,
-    }).catch((scErr) => {
-      console.warn('[Admin Products POST] Sendcloud sync notice:', scErr.message);
-      return null;
-    });
+    // Sincronización automática en tiempo real exclusivamente con Stripe (Self-Healing JIT)
+    const sendcloudSync = null;
 
     const { stripeProductId, stripePriceId, stripeAccountFingerprint } = await syncProductToStripe({
       id: newDocRef.id,
@@ -578,10 +564,7 @@ export async function PUT(request) {
 
     const { stripeProductId, stripePriceId, stripeAccountFingerprint } = await syncProductToStripe(mergedData);
     const resolvedFingerprint = stripeAccountFingerprint || getStripeAccountFingerprint();
-    const sendcloudSync = await syncProductToSendcloud(mergedData).catch((err) => {
-      console.warn(`[Admin Products PUT] Error sincronizando ${id} con Sendcloud:`, err.message);
-      return null;
-    });
+    const sendcloudSync = null;
 
     const finalStripeProductId = stripeProductId || existing.stripeProductId || null;
     const finalStripePriceId = stripePriceId || existing.stripePriceId || null;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { auth } from '@/lib/firebase/client';
 import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
@@ -23,7 +23,9 @@ export default function useTasks() {
   const [isProcessingGroq, setIsProcessingGroq] = useState(false);
   const [isGroqConnected, setIsGroqConnected] = useState(true);
   const [isSyncingCalendar, setIsSyncingCalendar] = useState(false);
+  const [isPushingCampusCalendar, setIsPushingCampusCalendar] = useState(false);
   const [error, setError] = useState(null);
+  const campusStatusCacheRef = useRef({ uid: null, fetchedAt: 0, data: null });
 
   // Verificar estado real de conexión del agente de IA (Groq) en el servidor
   useEffect(() => {
@@ -194,7 +196,7 @@ export default function useTasks() {
       const requestGoogleCalendarToken = async () => {
         if (!auth) return null;
         const provider = new GoogleAuthProvider();
-        provider.addScope('https://www.googleapis.com/auth/calendar.events.readonly');
+        provider.addScope('https://www.googleapis.com/auth/calendar.events');
         provider.addScope('https://www.googleapis.com/auth/calendar.readonly');
         const result = await signInWithPopup(auth, provider);
         const credential = GoogleAuthProvider.credentialFromResult(result);
@@ -247,6 +249,120 @@ export default function useTasks() {
       setIsSyncingCalendar(false);
     }
   }, [uid]);
+
+  const getFirebaseAuthHeaders = useCallback(async () => {
+    const headers = { 'Content-Type': 'application/json' };
+    if (auth?.currentUser && typeof auth.currentUser.getIdToken === 'function') {
+      const idToken = await auth.currentUser.getIdToken();
+      if (idToken) headers.Authorization = `Bearer ${idToken}`;
+    }
+    return headers;
+  }, []);
+
+  /**
+   * Consulta estado de Campus Sync (staleness, tareas universitarias evaluadas) con caché de 60s.
+   */
+  const getCampusSyncStatus = useCallback(async (force = false) => {
+    if (!uid) return null;
+    const cached = campusStatusCacheRef.current;
+    if (!force && cached.uid === uid && cached.data && Date.now() - cached.fetchedAt < 60000) {
+      return cached.data;
+    }
+    const headers = await getFirebaseAuthHeaders();
+    const res = await fetch(`/api/campus/sync-status?uid=${encodeURIComponent(uid)}`, {
+      method: 'GET',
+      headers,
+    });
+    const data = await res.json();
+    if (!res.ok || !data?.ok) {
+      throw new Error(data?.error || 'No se pudo consultar el estado de Campus Sync');
+    }
+    campusStatusCacheRef.current = { uid, fetchedAt: Date.now(), data };
+    return data;
+  }, [uid, getFirebaseAuthHeaders]);
+
+  /**
+   * Genera o rota el token de vinculación para la extensión de navegador (Chrome/Edge/Opera).
+   */
+  const generateCampusSyncToken = useCallback(async () => {
+    if (!uid) throw new Error('Usuario no autenticado.');
+    const headers = await getFirebaseAuthHeaders();
+    const res = await fetch('/api/campus/token', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ uid }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data?.ok) {
+      throw new Error(data?.error || 'No se pudo generar el token de Campus Sync');
+    }
+    campusStatusCacheRef.current = { uid: null, fetchedAt: 0, data: null };
+    return data;
+  }, [uid, getFirebaseAuthHeaders]);
+
+  /**
+   * Añade o actualiza en Google Calendar (color rojo #11 - Universidad) las tareas evaluadas sin duplicar.
+   */
+  const pushCampusTasksToGoogleCalendar = useCallback(async () => {
+    if (!uid) throw new Error('Usuario no autenticado.');
+    setIsPushingCampusCalendar(true);
+    try {
+      let accessToken = null;
+      if (typeof window !== 'undefined') {
+        accessToken =
+          localStorage.getItem(`ygt_google_calendar_token_${uid}`) ||
+          localStorage.getItem('ygt_google_calendar_token') ||
+          null;
+      }
+
+      const requestWriteToken = async () => {
+        if (!auth) return null;
+        const provider = new GoogleAuthProvider();
+        provider.addScope('https://www.googleapis.com/auth/calendar.events');
+        provider.addScope('https://www.googleapis.com/auth/calendar.readonly');
+        const result = await signInWithPopup(auth, provider);
+        const credential = GoogleAuthProvider.credentialFromResult(result);
+        const newToken = credential?.accessToken || null;
+        if (newToken && typeof window !== 'undefined') {
+          localStorage.setItem(`ygt_google_calendar_token_${uid}`, newToken);
+          localStorage.setItem('ygt_google_calendar_token', newToken);
+        }
+        return newToken;
+      };
+
+      if (!accessToken && !isDevMode()) {
+        accessToken = await requestWriteToken();
+      }
+
+      const headers = await getFirebaseAuthHeaders();
+      let res = await fetch('/api/campus/push-calendar', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ uid, googleAccessToken: accessToken }),
+      });
+
+      if ((res.status === 401 || res.status === 400) && !isDevMode()) {
+        const freshToken = await requestWriteToken();
+        if (freshToken) {
+          res = await fetch('/api/campus/push-calendar', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ uid, googleAccessToken: freshToken }),
+          });
+        }
+      }
+
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'No se pudieron enviar las tareas a Google Calendar');
+      }
+
+      campusStatusCacheRef.current = { uid: null, fetchedAt: 0, data: null };
+      return data;
+    } finally {
+      setIsPushingCampusCalendar(false);
+    }
+  }, [uid, getFirebaseAuthHeaders]);
 
   /**
    * Métricas y estadísticas consolidadas de compromiso (Commitment Metrics)
@@ -337,6 +453,7 @@ export default function useTasks() {
     isProcessingGroq,
     isGroqConnected,
     isSyncingCalendar,
+    isPushingCampusCalendar,
     error,
     stats,
     createTask,
@@ -345,5 +462,8 @@ export default function useTasks() {
     deleteTask,
     processTaskWithGroq,
     syncCalendarEvents,
+    getCampusSyncStatus,
+    generateCampusSyncToken,
+    pushCampusTasksToGoogleCalendar,
   };
 }

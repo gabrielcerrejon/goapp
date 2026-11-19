@@ -72,6 +72,19 @@ module.exports = {
         ],
       },
       colors: {
+        cyan: {
+          50: "rgb(var(--ygt-accent-50, 240 249 255) / <alpha-value>)",
+          100: "rgb(var(--ygt-accent-100, 224 242 254) / <alpha-value>)",
+          200: "rgb(var(--ygt-accent-200, 186 230 253) / <alpha-value>)",
+          300: "rgb(var(--ygt-accent-300, 125 211 252) / <alpha-value>)",
+          400: "rgb(var(--ygt-accent-400, 56 189 248) / <alpha-value>)",
+          500: "rgb(var(--ygt-accent-500, 14 165 233) / <alpha-value>)",
+          600: "rgb(var(--ygt-accent-600, 2 132 199) / <alpha-value>)",
+          700: "rgb(var(--ygt-accent-700, 3 105 161) / <alpha-value>)",
+          800: "rgb(var(--ygt-accent-800, 7 89 133) / <alpha-value>)",
+          900: "rgb(var(--ygt-accent-900, 12 74 110) / <alpha-value>)",
+          950: "rgb(var(--ygt-accent-950, 8 47 73) / <alpha-value>)",
+        },
         puro: {
           navy: "#0A1128",
           dark: "#0A0E17",

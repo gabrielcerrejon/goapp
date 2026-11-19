@@ -83,10 +83,9 @@ export default function CheckoutPage() {
   const paymentInFlightRef = useRef(false);
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && process.env.NODE_ENV === 'development') return;
     if (paymentInFlightRef.current) return;
     if (!authLoading && !user) {
-      toast('Debes iniciar sesión para finalizar tu compra', { icon: '🔒' });
+      toast('Debes iniciar sesión para continuar con el pago seguro', { icon: '🔒' });
       router.push(`/${locale}/login?redirect=checkout`);
     }
   }, [user, authLoading, router, locale]);
@@ -409,9 +408,8 @@ export default function CheckoutPage() {
       name: SHIPPING_RATES[shippingMethod].name
     } : null);
 
-  const isUnstamped = shippingMethod === 'sendcloud:letter' || String(shippingMethod || '').includes('unstamped');
-  const baseShippingRate = isUnstamped ? 0 : (isPickupPoint ? 389 : 399);
-  const shippingCost = (isFreeShipping || isUnstamped) ? 0 : baseShippingRate;
+  // Plataforma 100% digital (YOU GOT THIS): sin gastos ni métodos de envío físico
+  const shippingCost = 0;
 
   // Cálculo dinámico del descuento según el tipo de cupón
   let currentDiscountAmount = 0;
@@ -534,41 +532,16 @@ export default function CheckoutPage() {
       return;
     }
 
-    if (!isPickupPoint && !selectedAddress) {
-      toast.error(locale === 'es-ES' ? "Por favor selecciona o añade una dirección de entrega a domicilio." : "Please select or add a shipping address.");
-      return;
-    }
-
-    // Validar punto de recogida si el método seleccionado es InPost
-    if (isPickupPoint && !selectedPickupPoint) {
-      toast.error(
-        locale === "es-ES"
-          ? "Selecciona un punto de entrega o taquilla InPost para continuar."
-          : "Please select an InPost pickup point or locker to continue."
-      );
-      return;
-    }
-
     if (!acceptedTerms) {
       toast.error(
         locale === "es-ES"
-          ? "Debes marcar la casilla aceptando las Condiciones Generales de Venta y la Política de Devoluciones antes de pagar."
-          : "Please accept the Terms of Sale and Return Policy before proceeding."
+          ? "Debes marcar la casilla aceptando las Condiciones Generales antes de pagar."
+          : "Please accept the Terms before proceeding."
       );
       return;
     }
 
-    const effectiveShippingAddress = isPickupPoint
-      ? (selectedAddress || {
-          recipientName: user?.displayName || user?.name || user?.email || 'Cliente',
-          street: selectedPickupPoint?.pointAddress || 'Punto InPost',
-          city: selectedPickupPoint?.pointCity || '',
-          postalCode: selectedPickupPoint?.pointPostalCode || '',
-          province: selectedPickupPoint?.pointCity || '',
-          country: 'ES',
-          isPickupPoint: true,
-        })
-      : selectedAddress;
+    const effectiveShippingAddress = null;
 
     // Validar datos de factura si ha sido solicitada
     if (wantsInvoice) {
@@ -957,7 +930,24 @@ export default function CheckoutPage() {
                 />
               </div>
 
-              {/* 2. Método de Envío (En primera fila después del pago) */}
+              {/* 2. Activación Digital Instantánea (Sin envíos físicos) */}
+              <div className="bg-white p-6 shadow-sm rounded-lg border border-gray-200 mb-6">
+                <div className="flex flex-wrap justify-between items-center gap-2">
+                  <div>
+                    <h2 className="text-lg font-medium text-gray-900">2. Activación Digital</h2>
+                    <p className="text-xs text-gray-500 mt-1">
+                      Acceso inmediato vinculado a tu cuenta personal de YOU GOT THIS tras confirmar el pago en Stripe.
+                    </p>
+                  </div>
+                  <span className="text-xs font-rounded font-extrabold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
+                    100% Digital · 0,00 €
+                  </span>
+                </div>
+              </div>
+
+              {false && (
+                <>
+              {/* 2. Método de Envío (Deshabilitado en plataforma digital) */}
               <div className="bg-white p-6 shadow-sm rounded-lg border border-gray-200 mb-6">
                 <div className="flex flex-wrap justify-between items-center gap-2 mb-4">
                   <h2 className="text-lg font-medium text-gray-900">{t('shipping_method', '2. Método de Envío')}</h2>
@@ -1284,8 +1274,10 @@ export default function CheckoutPage() {
                   />
                 </div>
               )}
+                </>
+              )}
 
-              {/* 4. Facturación y Factura Oficial (Opcional - Normativa AEAT y LSSI-CE) */}
+              {/* 3. Facturación y Factura Oficial (Opcional - Normativa AEAT y LSSI-CE) */}
               <div className="bg-white p-6 shadow-sm rounded-lg border border-gray-200 mb-6">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-3">

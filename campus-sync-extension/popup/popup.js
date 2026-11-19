@@ -1,7 +1,8 @@
-import { UNIVERSITIES } from '../shared/universities.js';
+import { UNIVERSITIES, getUniversityById } from '../shared/universities.js';
 
 const els = {
   studentName: document.getElementById('student-name'),
+  uniBadgeText: document.getElementById('uni-badge-text'),
   remotePill: document.getElementById('remote-pill'),
   selectUniversity: document.getElementById('select-university'),
   customUrlRow: document.getElementById('custom-url-row'),
@@ -27,6 +28,17 @@ const els = {
   btnOpenAv: document.getElementById('btn-open-av'),
   btnDownloadJson: document.getElementById('btn-download-json')
 };
+
+function applyUniversityTheme(universityId) {
+  const uni = getUniversityById(universityId);
+  document.documentElement.dataset.university = uni.id;
+  if (uni.accent) {
+    document.documentElement.style.setProperty('--uni-accent-custom', uni.accent);
+  }
+  if (els.uniBadgeText) {
+    els.uniBadgeText.textContent = uni.shortName || uni.id.toUpperCase();
+  }
+}
 
 function populateUniversities() {
   els.selectUniversity.innerHTML = '';
@@ -124,7 +136,9 @@ async function refreshUI() {
   if (!status?.ok) return;
 
   const settings = status.settings || {};
-  els.selectUniversity.value = settings.universityId || 'urjc';
+  const universityId = settings.universityId || 'urjc';
+  els.selectUniversity.value = universityId;
+  applyUniversityTheme(universityId);
   els.inputCustomUrl.value = settings.customBaseUrl || '';
   els.customUrlRow.classList.toggle('hidden', els.selectUniversity.value !== 'custom');
   els.inputApiUrl.value = settings.apiBaseUrl || 'http://localhost:3000';
@@ -208,6 +222,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 els.selectUniversity.addEventListener('change', async (e) => {
   const universityId = e.target.value;
+  applyUniversityTheme(universityId);
   els.customUrlRow.classList.toggle('hidden', universityId !== 'custom');
   await chrome.runtime.sendMessage({
     type: 'UPDATE_SETTINGS',

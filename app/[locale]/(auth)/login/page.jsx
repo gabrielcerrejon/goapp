@@ -521,9 +521,9 @@ export default function LoginPage() {
 
       {/* Alerta para navegadores integrados de aplicaciones móviles (Instagram, TikTok, Facebook) */}
       {inAppNotice && (
-        <div className="bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/90 dark:border-amber-900/60 p-3 rounded-xl text-xs space-y-1 text-amber-900 dark:text-amber-200 shadow-2xs">
-          <p className="font-bold flex items-center gap-1.5 text-amber-800 dark:text-amber-300">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0 animate-pulse" />
+        <div className="bg-cyan-50/80 dark:bg-cyan-950/35 border border-cyan-200/90 dark:border-cyan-500/30 p-3 rounded-xl text-xs space-y-1 text-neutral-900 dark:text-cyan-100 shadow-2xs">
+          <p className="font-bold flex items-center gap-1.5 text-cyan-800 dark:text-cyan-300">
+            <span className="w-1.5 h-1.5 rounded-full bg-cyan-500 shrink-0 animate-pulse" />
             {inAppNotice.title}
           </p>
           <p className="text-[11px] leading-relaxed text-neutral-700 dark:text-neutral-300">
@@ -592,7 +592,7 @@ export default function LoginPage() {
             <input
               type="email"
               required
-              className="appearance-none relative block w-full px-3 py-2 text-xs sm:text-sm border border-neutral-300 dark:border-neutral-700 rounded-sm bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#FF5E00] focus:border-[#FF5E00] transition-colors"
+              className="appearance-none relative block w-full px-3.5 py-2.5 text-xs sm:text-sm border border-neutral-300 dark:border-white/15 rounded-xl bg-white dark:bg-[#090D16] text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-neutral-950 dark:focus:ring-cyan-400 focus:border-neutral-950 dark:focus:border-cyan-400 transition-colors"
               placeholder="tu@email.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -606,7 +606,7 @@ export default function LoginPage() {
               <input
                 type={showPassword ? "text" : "password"}
                 required
-                className="appearance-none relative block w-full px-3 py-2 pr-10 text-xs sm:text-sm border border-neutral-300 dark:border-neutral-700 rounded-sm bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#FF5E00] focus:border-[#FF5E00] transition-colors"
+                className="appearance-none relative block w-full px-3.5 py-2.5 pr-10 text-xs sm:text-sm border border-neutral-300 dark:border-white/15 rounded-xl bg-white dark:bg-[#090D16] text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-neutral-950 dark:focus:ring-cyan-400 focus:border-neutral-950 dark:focus:border-cyan-400 transition-colors"
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -633,7 +633,7 @@ export default function LoginPage() {
         </div>
 
         <div className="flex items-center justify-end">
-          <Link href="/forgot-password" className="text-[11px] font-mono uppercase tracking-wider text-neutral-500 dark:text-neutral-400 hover:text-[#FF5E00] dark:hover:text-[#FF5E00] transition-colors">
+          <Link href="/forgot-password" className="text-[11px] font-mono uppercase tracking-wider text-neutral-500 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-cyan-400 transition-colors">
             {locale === 'es-ES' ? '¿Has olvidado tu contraseña?' : locale === 'fr-FR' ? 'Mot de passe oublié ?' : 'Forgot your password?'}
           </Link>
         </div>
@@ -646,11 +646,11 @@ export default function LoginPage() {
             required
             checked={acceptedPrivacy}
             onChange={(e) => setAcceptedPrivacy(e.target.checked)}
-            className="h-3.5 w-3.5 mt-0.5 rounded-sm border-neutral-300 dark:border-neutral-700 dark:bg-neutral-950 text-[#FF5E00] focus:ring-[#FF5E00] cursor-pointer"
+            className="h-3.5 w-3.5 mt-0.5 rounded border-neutral-300 dark:border-neutral-600 dark:bg-neutral-900 accent-cyan-500 text-cyan-600 focus:ring-cyan-500 cursor-pointer"
           />
-          <label htmlFor="privacy-consent-login" className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug cursor-pointer select-none">
+          <label htmlFor="privacy-consent-login" className="text-[11px] text-neutral-500 dark:text-neutral-300 leading-snug cursor-pointer select-none">
             {locale === 'es-ES' ? 'He leído y acepto la ' : locale === 'fr-FR' ? 'J\'ai lu et j\'accepte la ' : 'I agree to the '}
-            <Link href="/privacy" target="_blank" className="font-semibold text-neutral-900 dark:text-neutral-200 underline hover:text-[#FF5E00] dark:hover:text-[#FF5E00]">
+            <Link href="/privacy" target="_blank" className="font-semibold text-neutral-900 dark:text-white underline hover:text-neutral-700 dark:hover:text-cyan-300">
               {locale === 'es-ES' ? 'Política de Privacidad' : locale === 'fr-FR' ? 'Politique de Confidentialité' : 'Privacy Policy'}
             </Link>
             .
@@ -661,7 +661,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={isLoading || !acceptedPrivacy}
-            className="group relative w-full flex justify-center py-2.5 px-4 text-xs sm:text-sm font-heading font-black uppercase tracking-wider rounded-sm text-black bg-gradient-to-r from-[#FF5E00] to-[#FFC000] hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-[#FF5E00] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md shadow-[#FF5E00]/20 cursor-pointer active:scale-99"
+            className="group relative w-full flex justify-center py-3 px-4 text-xs sm:text-sm font-heading font-bold uppercase tracking-wider rounded-full text-white bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 focus:outline-none focus:ring-2 focus:ring-cyan-500 disabled:opacity-45 disabled:cursor-not-allowed transition-all shadow-sm cursor-pointer active:scale-99"
           >
             {isLoading 
               ? (locale === 'es-ES' ? 'Iniciando sesión...' : locale === 'fr-FR' ? 'Connexion en cours...' : 'Signing in...') 
@@ -673,10 +673,10 @@ export default function LoginPage() {
       <div className="mt-3.5">
         <div className="relative">
           <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-neutral-200 dark:border-neutral-800"></div>
+            <div className="w-full border-t border-neutral-200 dark:border-white/10"></div>
           </div>
           <div className="relative flex justify-center text-[10px]">
-            <span className="px-2.5 bg-white dark:bg-neutral-900 text-neutral-400 dark:text-neutral-500 font-bold uppercase tracking-wider">
+            <span className="px-2.5 bg-white dark:bg-[#10141F] text-neutral-500 dark:text-neutral-400 font-bold uppercase tracking-wider">
               {locale === 'es-ES' ? 'o continúa con' : locale === 'fr-FR' ? 'ou continuer avec' : 'or continue with'}
             </span>
           </div>

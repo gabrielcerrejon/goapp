@@ -11,14 +11,8 @@ const AuthContext = createContext();
 
 export default function AuthContextProvider({ children }) {
   const [user, setUser] = useState(undefined);
-  const [isAdmin, setIsAdmin] = useState(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        return localStorage.getItem('is_admin_cached') === 'true';
-      } catch (e) {}
-    }
-    return false;
-  });
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [isRoleLoading, setIsRoleLoading] = useState(true);
 
   useEffect(() => {
     if (!auth) {
@@ -32,13 +26,15 @@ export default function AuthContextProvider({ children }) {
                 ...devU,
                 getIdTokenResult: async () => ({ claims: { admin: devU.role === 'admin' } }),
               });
-              setIsAdmin(devU.role === 'admin' || localStorage.getItem(`is_admin_${devU.uid}`) === 'true');
+              setIsAdmin(devU.role === 'admin');
+              setIsRoleLoading(false);
               return;
             }
           } catch (e) {}
 
           setUser(null);
           setIsAdmin(false);
+          setIsRoleLoading(false);
         };
 
         syncDevSession();
@@ -51,6 +47,7 @@ export default function AuthContextProvider({ children }) {
       }
       setUser(null);
       setIsAdmin(false);
+      setIsRoleLoading(false);
       return;
     }
 
@@ -62,6 +59,7 @@ export default function AuthContextProvider({ children }) {
       setUser((prev) => {
         if (prev === undefined) {
           authLogger.warn('AuthContext timeout de seguridad alcanzado (10s): desbloqueando UI como usuario no autenticado');
+          setIsRoleLoading(false);
           return null;
         }
         return prev;
@@ -99,16 +97,8 @@ export default function AuthContextProvider({ children }) {
       authLogger.step(flowId, 'onAuthStateChanged_fired', { uid: firebaseUser?.uid || null });
 
       if (firebaseUser) {
-        // Establecer el usuario inmediatamente para desbloquear la UI (isLoading -> false)
+        setIsRoleLoading(true);
         setUser(firebaseUser);
-
-        // Comprobación instantánea con caché local para evitar parpadeos o bloqueos al recargar
-        if (typeof window !== 'undefined') {
-          const cachedAdmin = localStorage.getItem(`is_admin_${firebaseUser.uid}`) || localStorage.getItem('is_admin_cached');
-          if (cachedAdmin === 'true') {
-            setIsAdmin(true);
-          }
-        }
 
         try {
           const idTokenResult = await firebaseUser.getIdTokenResult();
@@ -118,7 +108,6 @@ export default function AuthContextProvider({ children }) {
             setIsAdmin(true);
             if (typeof window !== 'undefined') {
               localStorage.setItem(`is_admin_${firebaseUser.uid}`, 'true');
-              localStorage.setItem('is_admin_cached', 'true');
             }
           } else {
             const sessionRoleKey = `pr_role_checked_${firebaseUser.uid}`;
@@ -131,10 +120,8 @@ export default function AuthContextProvider({ children }) {
               if (typeof window !== 'undefined') {
                 if (isRoleAdmin) {
                   localStorage.setItem(`is_admin_${firebaseUser.uid}`, 'true');
-                  localStorage.setItem('is_admin_cached', 'true');
                 } else {
                   localStorage.removeItem(`is_admin_${firebaseUser.uid}`);
-                  localStorage.removeItem('is_admin_cached');
                 }
               }
             } else {
@@ -161,11 +148,11 @@ export default function AuthContextProvider({ children }) {
                 setIsAdmin(true);
                 if (typeof window !== 'undefined') {
                   localStorage.setItem(`is_admin_${firebaseUser.uid}`, 'true');
-                  localStorage.setItem('is_admin_cached', 'true');
                 }
-              } else if (typeof window !== 'undefined' && !hasAdminClaim) {
-                localStorage.removeItem(`is_admin_${firebaseUser.uid}`);
-                localStorage.removeItem('is_admin_cached');
+              } else {
+                if (typeof window !== 'undefined') {
+                  localStorage.removeItem(`is_admin_${firebaseUser.uid}`);
+                }
                 setIsAdmin(false);
               }
             }
@@ -197,11 +184,15 @@ export default function AuthContextProvider({ children }) {
         } catch (e) {
           authLogger.error('Error checking admin status:', e);
           console.error("Error checking admin status:", e);
+          setIsAdmin(false);
+        } finally {
+          setIsRoleLoading(false);
         }
       } else {
         // Authenticated session ended: clear state completely
         setUser(null);
         setIsAdmin(false);
+        setIsRoleLoading(false);
         if (typeof window !== 'undefined') {
           localStorage.removeItem('is_admin_cached');
         }
@@ -221,8 +212,11 @@ export default function AuthContextProvider({ children }) {
       if (typeof window !== 'undefined') {
         localStorage.removeItem('dev_user');
         localStorage.removeItem('is_admin_cached');
+        localStorage.removeItem('ygt_google_calendar_token');
         if (user?.uid) {
           localStorage.removeItem(`is_admin_${user.uid}`);
+          localStorage.removeItem(`ygt_google_calendar_token_${user.uid}`);
+          sessionStorage.removeItem(`pr_role_checked_${user.uid}`);
           sessionStorage.removeItem(`user_profile_cache_${user.uid}`);
         }
       }
@@ -270,7 +264,7 @@ export default function AuthContextProvider({ children }) {
         isAdmin,
         setIsAdmin,
         claimAdminRole,
-        isLoading: user === undefined,
+        isLoading: user === undefined || isRoleLoading,
         logout
       }}
     >

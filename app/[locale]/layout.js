@@ -266,6 +266,28 @@ export default async function RootLayout({ children, params }) {
                     document.documentElement.style.setProperty('--main-fg', '#09090b');
                     document.documentElement.style.colorScheme = 'light';
                   }
+                  var storedAccent = null;
+                  try {
+                    var acSearch = new URLSearchParams(window.location.search).get('accent');
+                    if (acSearch) storedAccent = acSearch;
+                  } catch(e) {}
+                  if (!storedAccent) storedAccent = localStorage.getItem('ygt_accent_color');
+                  if (!storedAccent) {
+                    var acCookie = document.cookie.match(/(?:^|; )ygt_accent_color=([^;]*)/);
+                    storedAccent = acCookie ? decodeURIComponent(acCookie[1]) : 'blue';
+                  }
+                  var accentFilters = {
+                    blue: 'none',
+                    emerald: 'hue-rotate(-40deg) saturate(0.96) brightness(0.98)',
+                    violet: 'hue-rotate(64deg) saturate(1.06) brightness(0.98)',
+                    rose: 'hue-rotate(148deg) saturate(1.1) brightness(0.98)',
+                    gold: 'hue-rotate(-152deg) saturate(1.08) brightness(1.06)',
+                    mono: 'grayscale(1) contrast(1.08) brightness(1.02)'
+                  };
+                  if (storedAccent && accentFilters[storedAccent]) {
+                    document.documentElement.dataset.accent = storedAccent;
+                    document.documentElement.style.setProperty('--ygt-asset-filter', accentFilters[storedAccent]);
+                  }
                 } catch(e) {}
               })();
             `,

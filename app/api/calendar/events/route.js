@@ -232,9 +232,10 @@ export async function POST(request) {
               { role: 'system', content: systemPrompt },
               { role: 'user', content: userPrompt }
             ],
-            model: 'llama-3.3-70b-versatile',
+            model: 'openai/gpt-oss-20b',
+            reasoning_effort: 'low',
             temperature: 0.1,
-            max_tokens: 150
+            max_tokens: 350
           });
           const rawOut = (completion.choices[0]?.message?.content || '').trim();
           const parsed = parseGroqString(rawOut);

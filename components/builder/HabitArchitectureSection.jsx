@@ -79,9 +79,9 @@ export default function HabitArchitectureSection({
     return (
       <div
         key={idx}
-        className="group/pillar ygt-pillar-card rounded-[2.25rem] p-2 sm:p-2.5 bg-gradient-to-b from-neutral-200/70 via-neutral-100/40 to-neutral-200/20 dark:from-neutral-800/60 dark:via-neutral-900/30 dark:to-neutral-950/20 border border-neutral-300/50 dark:border-white/10 shadow-[0_16px_36px_-12px_rgba(0,0,0,0.06)] dark:shadow-[0_20px_45px_-12px_rgba(0,0,0,0.6)] hover:border-cyan-500/40 hover:shadow-[0_20px_45px_-12px_rgba(14,165,233,0.2)] transition-all duration-300 backdrop-blur-xl h-full"
+        className="group/pillar ygt-pillar-card rounded-[2.25rem] p-2 sm:p-2.5 bg-gradient-to-b from-neutral-200/80 via-neutral-100/60 to-neutral-200/40 dark:from-white/[0.08] dark:via-white/[0.04] dark:to-white/[0.02] border border-neutral-300/60 dark:border-white/15 shadow-[0_16px_36px_-12px_rgba(0,0,0,0.06)] dark:shadow-[0_20px_45px_-12px_rgba(0,0,0,0.7)] hover:border-cyan-500/45 hover:shadow-[0_20px_45px_-12px_rgb(var(--ygt-accent-500)/0.22)] transition-all duration-300 h-full"
       >
-        <div className="rounded-[1.75rem] p-6 sm:p-7 bg-white/95 dark:bg-neutral-950/90 border border-neutral-200/70 dark:border-white/[0.06] space-y-4 sm:space-y-5 h-full flex flex-col justify-between">
+        <div className="rounded-[1.75rem] p-6 sm:p-7 bg-white dark:bg-[#0D111A] border border-neutral-200/70 dark:border-white/10 space-y-4 sm:space-y-5 h-full flex flex-col justify-between">
           <div className="space-y-3 sm:space-y-4">
             <div className="flex items-center justify-between">
               <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 flex items-center justify-center font-sans font-bold text-xs text-neutral-950 dark:text-white shadow-sm">

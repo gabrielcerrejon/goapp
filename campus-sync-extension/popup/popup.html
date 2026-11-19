@@ -1,112 +1,133 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-university="urjc">
 <head>
   <meta charset="utf-8">
   <title>Campus Sync — YOU GOT THIS</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <header class="header">
-    <div class="brand">
-      <span class="badge-av">AV</span>
-      <div>
-        <h1>Campus Sync</h1>
-        <p id="student-name" class="subtitle">Aulas Virtuales → YOU GOT THIS</p>
+  <div class="accent-rail" aria-hidden="true"></div>
+
+  <main class="shell">
+    <header class="header">
+      <div class="brand">
+        <div class="sphere-frame">
+          <img src="../icons/sphere-mark.png" alt="YOU GOT THIS" class="brand-sphere">
+        </div>
+        <div class="brand-copy">
+          <div class="eyebrow-row">
+            <span class="eyebrow">YOU GOT THIS</span>
+            <span class="uni-chip" id="uni-chip">
+              <span class="uni-dot" aria-hidden="true"></span>
+              <span id="uni-badge-text">URJC</span>
+            </span>
+          </div>
+          <h1>Campus Sync</h1>
+          <p id="student-name" class="subtitle">Aulas Virtuales → Calendar</p>
+        </div>
       </div>
-    </div>
-    <span id="remote-pill" class="pill pill-muted">goapp...</span>
-  </header>
+      <span id="remote-pill" class="pill pill-muted">goapp...</span>
+    </header>
 
-  <section class="uni-box">
-    <label for="select-university" class="uni-label">Universidad (Moodle / Microsoft SSO)</label>
-    <select id="select-university" class="uni-select"></select>
-    <div id="custom-url-row" class="custom-url-row hidden">
-      <input
-        type="url"
-        id="input-custom-url"
-        class="uni-input"
-        placeholder="https://campus.miuniversidad.es/moodle"
-      >
-      <button id="btn-save-custom" class="btn btn-ghost btn-compact">Guardar</button>
-    </div>
-  </section>
+    <section class="bezel-shell">
+      <div class="bezel-core">
+        <div class="field-group">
+          <label for="select-university" class="uni-label">Universidad (Moodle / Microsoft SSO)</label>
+          <select id="select-university" class="uni-select"></select>
+          <div id="custom-url-row" class="custom-url-row hidden">
+            <input
+              type="url"
+              id="input-custom-url"
+              class="uni-input"
+              placeholder="https://campus.miuniversidad.es/moodle"
+            >
+            <button id="btn-save-custom" class="btn btn-ghost btn-compact">Guardar</button>
+          </div>
+        </div>
 
-  <details id="goapp-details" class="uni-box">
-    <summary class="uni-summary">Conexión con goapp (nube &amp; token)</summary>
-    <div class="goapp-fields">
-      <label for="input-api-url" class="uni-label">URL de goapp</label>
-      <input
-        type="url"
-        id="input-api-url"
-        class="uni-input"
-        placeholder="http://localhost:3000"
-      >
-      <label for="input-sync-token" class="uni-label">Token de vinculación</label>
-      <input
-        type="password"
-        id="input-sync-token"
-        class="uni-input"
-        placeholder="Pega el token de tu cuenta en goapp"
-      >
-      <button id="btn-save-goapp" class="btn btn-ghost btn-compact">Guardar conexión</button>
-    </div>
-  </details>
+        <details id="goapp-details" class="details-divider">
+          <summary class="uni-summary">Conexión con goapp (nube &amp; token)</summary>
+          <div class="goapp-fields">
+            <label for="input-api-url" class="uni-label">URL de goapp</label>
+            <input
+              type="url"
+              id="input-api-url"
+              class="uni-input"
+              placeholder="http://localhost:3000"
+            >
+            <label for="input-sync-token" class="uni-label">Token de vinculación</label>
+            <input
+              type="password"
+              id="input-sync-token"
+              class="uni-input"
+              placeholder="Pega el token de tu cuenta en goapp"
+            >
+            <button id="btn-save-goapp" class="btn btn-ghost btn-compact">Guardar conexión</button>
+          </div>
+        </details>
+      </div>
+    </section>
 
-  <section id="auth-banner" class="banner banner-warn hidden">
-    <p>Tu sesión del Aula Virtual está cerrada o caducada (datos desactualizados).</p>
-    <button id="btn-login" class="btn btn-warn">Iniciar sesión en Aula Virtual</button>
-  </section>
+    <section id="auth-banner" class="banner banner-warn hidden">
+      <p>Tu sesión del Aula Virtual está cerrada o caducada (datos desactualizados).</p>
+      <button id="btn-login" class="btn btn-warn">Iniciar sesión en Aula Virtual</button>
+    </section>
 
-  <section id="error-banner" class="banner banner-err hidden">
-    <p id="error-text"></p>
-  </section>
+    <section id="error-banner" class="banner banner-err hidden">
+      <p id="error-text"></p>
+    </section>
 
-  <section class="actions">
-    <button id="btn-sync" class="btn btn-primary">Sincronizar ahora</button>
-    <button id="btn-full-sync" class="btn btn-ghost" title="Vuelve a consultar profesores de todas las asignaturas">
-      Refrescar profesores y tareas
-    </button>
-  </section>
+    <section class="actions">
+      <button id="btn-sync" class="btn btn-primary">Sincronizar ahora</button>
+      <button id="btn-full-sync" class="btn btn-ghost" title="Vuelve a consultar profesores de todas las asignaturas">
+        Refrescar profesores y tareas
+      </button>
+    </section>
 
-  <section class="stats-grid">
-    <div class="stat-card">
-      <span class="stat-val" id="stat-courses">—</span>
-      <span class="stat-lbl">Asignaturas</span>
-    </div>
-    <div class="stat-card">
-      <span class="stat-val" id="stat-tasks">—</span>
-      <span class="stat-lbl">Tareas</span>
-    </div>
-    <div class="stat-card">
-      <span class="stat-val" id="stat-notifs">—</span>
-      <span class="stat-lbl">Notificaciones</span>
-    </div>
-    <div class="stat-card">
-      <span class="stat-val" id="stat-pending">—</span>
-      <span class="stat-lbl">Pendientes</span>
-    </div>
-  </section>
+    <section class="bezel-shell">
+      <div class="stats-grid bezel-core">
+        <div class="stat-card">
+          <span class="stat-val" id="stat-courses">—</span>
+          <span class="stat-lbl">Cursos</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-val" id="stat-tasks">—</span>
+          <span class="stat-lbl">Tareas</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-val" id="stat-notifs">—</span>
+          <span class="stat-lbl">Alertas</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-val" id="stat-pending">—</span>
+          <span class="stat-lbl">Pendientes</span>
+        </div>
+      </div>
+    </section>
 
-  <section class="preview-section">
-    <div class="section-head">
-      <h2>Últimas tareas / alertas</h2>
-      <span id="last-sync" class="meta">Sin sincronizar</span>
-    </div>
-    <ul id="task-list" class="task-list">
-      <li class="empty">Pulsa "Sincronizar ahora" para extraer tus datos.</li>
-    </ul>
-  </section>
+    <section class="bezel-shell">
+      <div class="preview-section bezel-core">
+        <div class="section-head">
+          <h2>Últimas entregas y avisos</h2>
+          <span id="last-sync" class="meta">Sin sincronizar</span>
+        </div>
+        <ul id="task-list" class="task-list">
+          <li class="empty">Pulsa "Sincronizar ahora" para extraer tus datos.</li>
+        </ul>
+      </div>
+    </section>
 
-  <footer class="footer">
-    <label class="toggle">
-      <input type="checkbox" id="chk-autosync" checked>
-      <span>Auto-sync (15 min)</span>
-    </label>
-    <div class="footer-btns">
-      <button id="btn-open-av" class="link-btn">Abrir Campus</button>
-      <button id="btn-download-json" class="link-btn">Exportar JSON</button>
-    </div>
-  </footer>
+    <footer class="footer">
+      <label class="toggle">
+        <input type="checkbox" id="chk-autosync" checked>
+        <span>Auto-sync (15 min)</span>
+      </label>
+      <div class="footer-btns">
+        <button id="btn-open-av" class="link-btn">Abrir Campus</button>
+        <button id="btn-download-json" class="link-btn">Exportar JSON</button>
+      </div>
+    </footer>
+  </main>
 
   <script type="module" src="popup.js"></script>
 </body>

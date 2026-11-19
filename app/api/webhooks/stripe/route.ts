@@ -1492,40 +1492,18 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       );
     }
 
-    // =========================================================================
-    // 3. DISPARO INICIAL CONTROLADO DE SENDCLOUD (MÓDULO 3 -> MÓDULO 4, <= 3.5s)
-    // =========================================================================
-    let sendcloudDispatchInfo: {
-      dispatched: boolean;
-      timedOut: boolean;
-      sendcloudParcelId: number | string | null;
-      trackingNumber: string | null;
-    } | null = null;
+    // 3. ENTREGA DIGITAL DIRECTA (Sistema de envíos físicos Sendcloud retirado)
+    const sendcloudDispatchInfo = null;
 
-    if (txOutcome.shouldTriggerSendcloud && orderRef) {
-      sendcloudDispatchInfo = await dispatchSendcloudWithTimeoutGuard(orderRef.id);
-    }
-
-    // =========================================================================
-    // 4. FRENO DE EMERGENCIA EN SENDCLOUD ANTE DISPUTAS / ALERTAS DE FRAUDE (CASOS D3 y D4)
-    // =========================================================================
+    // 4. BLOQUEO EN FIRESTORE ANTE DISPUTAS / ALERTAS DE FRAUDE (CASOS D3 y D4)
     if (txOutcome.requiresEmergencyFreezeAction && orderRef) {
-      const parcelCancelResult = await executeEmergencySendcloudBrakeAfterFreeze({
-        orderRef,
-        sendcloudParcelId: txOutcome.sendcloudParcelId ?? null,
-        shouldCancelSendcloudParcel: Boolean(txOutcome.shouldCancelSendcloudParcel),
-        event,
-        disputeId: txOutcome.disputeId ?? null,
-        paymentIntentId: txOutcome.paymentIntentId ?? null,
-      });
-
       return NextResponse.json(
         {
           received: true,
           eventId: event.id,
           orderId: orderRef.id,
           outcome: txOutcome.outcome,
-          sendcloudParcelCancelled: parcelCancelResult?.cancelled ?? false,
+          sendcloudParcelCancelled: false,
         },
         { status: 200 }
       );

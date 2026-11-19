@@ -72,10 +72,7 @@ export async function PUT(request, { params }) {
 
     const { stripeProductId, stripePriceId, stripeAccountFingerprint } = await syncProductToStripe(mergedData);
     const resolvedFingerprint = stripeAccountFingerprint || getStripeAccountFingerprint();
-    const sendcloudData = await syncProductToSendcloud(mergedData).catch((err) => {
-      console.warn(`[Admin Product PUT] Error sincronizando ${productId} con Sendcloud:`, err.message);
-      return null;
-    });
+    const sendcloudData = null;
 
     const updatedData = {
       ...body,

@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from "react";
 import useTasks from "@/hooks/useTasks";
 import useFacets from "@/hooks/useFacets";
+import CampusSyncPanel from "@/components/account/CampusSyncPanel";
 import toast from "react-hot-toast";
 import {
   Calendar as CalendarIcon,
@@ -274,7 +275,7 @@ export default function CalendarWorkspace() {
                                 ? "bg-emerald-500"
                                 : t.status === "half"
                                 ? "bg-amber-500"
-                                : t.status === "missed"
+                                : t.status === "missed" || t.colorId === "11" || t.campusTaskKey
                                 ? "bg-red-500"
                                 : isSelected
                                 ? "bg-white/70 dark:bg-neutral-900/60"
@@ -381,8 +382,15 @@ export default function CalendarWorkspace() {
                           {task.title}
                         </p>
                         {task.facetName && (
-                          <span className="text-[10px] font-mono uppercase text-cyan-600 dark:text-cyan-400">
+                          <span
+                            className={`text-[10px] font-mono uppercase ${
+                              task.colorId === "11" || task.campusTaskKey
+                                ? "text-red-600 dark:text-red-400"
+                                : "text-cyan-600 dark:text-cyan-400"
+                            }`}
+                          >
                             {task.facetName}
+                            {task.professor ? ` · ${task.professor}` : ""}
                           </span>
                         )}
                       </div>
@@ -451,6 +459,9 @@ export default function CalendarWorkspace() {
           </div>
         </div>
       </div>
+
+      {/* ─── UNIVERSIDAD · CAMPUS SYNC & GOOGLE CALENDAR ROJO ─── */}
+      <CampusSyncPanel variant="full" />
     </div>
   );
 }

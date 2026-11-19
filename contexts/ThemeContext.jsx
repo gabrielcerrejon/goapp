@@ -7,6 +7,12 @@ import { useAuth } from "./AuthContext";
 import { getUserRealtime, updateUserProfile } from "@/services/users";
 import * as devAdapter from "@/lib/dev/adapter";
 import { useStoreConfig } from "./StoreConfigContext";
+import {
+  DEFAULT_ACCENT_COLOR,
+  VALID_ACCENT_COLOR_IDS,
+  getAccentCssVars,
+  buildAccentFaviconDataUri,
+} from "@/lib/constants/accentColors";
 
 const ThemeContext = createContext();
 
@@ -32,6 +38,23 @@ export function ThemeProvider({ children, initialTheme = "system" }) {
       }
     }
     return initialTheme;
+  });
+
+  // 1b. Estado del color favorito / identidad visual (6 colores, azul como base)
+  const [accentColor, setAccentColorState] = useState(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const paramAccent = new URLSearchParams(window.location.search).get("accent");
+        if (paramAccent && VALID_ACCENT_COLOR_IDS.includes(paramAccent)) {
+          return paramAccent;
+        }
+      } catch (_) {}
+      const saved = localStorage.getItem("ygt_accent_color");
+      if (saved && VALID_ACCENT_COLOR_IDS.includes(saved)) {
+        return saved;
+      }
+    }
+    return DEFAULT_ACCENT_COLOR;
   });
 
   // 2. Estado resuelto del tema ('light' | 'dark')
@@ -78,10 +101,72 @@ export function ThemeProvider({ children, initialTheme = "system" }) {
     }
   }, [darkTone, lightTone, pathname]);
 
+  // 3b. Aplicar CSS variables del color favorito + favicon dinámico al documento
+  const applyAccentToDOM = useCallback((accentId) => {
+    if (typeof document === "undefined") return;
+    const isCurrentAdmin = typeof window !== "undefined" && (window.location.pathname.includes('/admin') || Boolean(pathname?.includes('/admin')));
+    const effectiveId = isCurrentAdmin || !VALID_ACCENT_COLOR_IDS.includes(accentId)
+      ? DEFAULT_ACCENT_COLOR
+      : accentId;
+
+    const root = document.documentElement;
+    root.dataset.accent = effectiveId;
+    const vars = getAccentCssVars(effectiveId);
+    for (const [k, v] of Object.entries(vars)) {
+      root.style.setProperty(k, v);
+    }
+
+    // Actualizar favicons dinámicamente para reflejar la esfera en el color elegido
+    try {
+      const iconLinks = document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]');
+      const customHref = effectiveId === DEFAULT_ACCENT_COLOR ? null : buildAccentFaviconDataUri(effectiveId);
+      iconLinks.forEach((link) => {
+        if (!link.dataset.baseHref) {
+          link.dataset.baseHref = link.getAttribute("href") || "";
+        }
+        if (customHref) {
+          link.setAttribute("href", customHref);
+          if (link.rel !== "apple-touch-icon") {
+            link.setAttribute("type", "image/svg+xml");
+          }
+        } else if (link.dataset.baseHref) {
+          link.setAttribute("href", link.dataset.baseHref);
+          if (link.dataset.baseHref.endsWith(".png")) {
+            link.setAttribute("type", "image/png");
+          } else {
+            link.removeAttribute("type");
+          }
+        }
+      });
+    } catch (_) {}
+  }, [pathname]);
+
   // Re-aplicar cuando cambie de ruta (ej. entrar o salir del área de administración)
   useEffect(() => {
     applyThemeToDOM(resolvedTheme);
-  }, [pathname, resolvedTheme, applyThemeToDOM]);
+    applyAccentToDOM(accentColor);
+  }, [pathname, resolvedTheme, accentColor, applyThemeToDOM, applyAccentToDOM]);
+
+  // 4b. Cambiar y persistir color favorito global
+  const setAccentColor = useCallback(async (newAccent) => {
+    if (!VALID_ACCENT_COLOR_IDS.includes(newAccent)) return;
+    setAccentColorState(newAccent);
+    applyAccentToDOM(newAccent);
+
+    if (typeof window !== "undefined") {
+      localStorage.setItem("ygt_accent_color", newAccent);
+      document.cookie = `ygt_accent_color=${newAccent}; path=/; max-age=31536000; SameSite=Lax`;
+      window.dispatchEvent(new CustomEvent("accent_color_changed", { detail: { accentColor: newAccent } }));
+    }
+
+    if (user?.uid) {
+      try {
+        await updateUserProfile(user.uid, { accentColor: newAccent });
+      } catch (err) {
+        console.warn("[ThemeContext] Error syncing user accent color:", err);
+      }
+    }
+  }, [user, applyAccentToDOM]);
 
   // 4. Cambiar y persistir el tema
   const setTheme = useCallback(async (newTheme) => {
@@ -198,7 +283,7 @@ export function ThemeProvider({ children, initialTheme = "system" }) {
     applyThemeToDOM(effective);
   }, [theme, applyThemeToDOM]);
 
-  // 8. Escuchar eventos externos de cambio de tema (ej. otras pestañas o componentes)
+  // 8. Escuchar eventos externos de cambio de tema/color (ej. otras pestañas o componentes)
   useEffect(() => {
     const handleCustomChange = (e) => {
       if (e.detail?.theme) {
@@ -209,9 +294,19 @@ export function ThemeProvider({ children, initialTheme = "system" }) {
         }
       }
     };
+    const handleAccentChange = (e) => {
+      if (e.detail?.accentColor && VALID_ACCENT_COLOR_IDS.includes(e.detail.accentColor)) {
+        setAccentColorState(e.detail.accentColor);
+        applyAccentToDOM(e.detail.accentColor);
+      }
+    };
     window.addEventListener("theme_changed", handleCustomChange);
-    return () => window.removeEventListener("theme_changed", handleCustomChange);
-  }, [applyThemeToDOM]);
+    window.addEventListener("accent_color_changed", handleAccentChange);
+    return () => {
+      window.removeEventListener("theme_changed", handleCustomChange);
+      window.removeEventListener("accent_color_changed", handleAccentChange);
+    };
+  }, [applyThemeToDOM, applyAccentToDOM]);
 
   // 9. Sincronizar preferencia guardada del perfil del usuario si existe
   useEffect(() => {
@@ -229,16 +324,24 @@ export function ThemeProvider({ children, initialTheme = "system" }) {
           setResolvedTheme(effective);
           applyThemeToDOM(effective);
         }
+        if (userData?.accentColor && VALID_ACCENT_COLOR_IDS.includes(userData.accentColor)) {
+          setAccentColorState(userData.accentColor);
+          applyAccentToDOM(userData.accentColor);
+          if (typeof window !== "undefined") {
+            localStorage.setItem("ygt_accent_color", userData.accentColor);
+            document.cookie = `ygt_accent_color=${userData.accentColor}; path=/; max-age=31536000; SameSite=Lax`;
+          }
+        }
       });
     } catch (_) {}
 
     return () => {
       if (unsubscribe) unsubscribe();
     };
-  }, [user?.uid, applyThemeToDOM]);
+  }, [user?.uid, applyThemeToDOM, applyAccentToDOM]);
 
   return (
-    <ThemeContext.Provider value={{ theme, resolvedTheme, setTheme, toggleTheme }}>
+    <ThemeContext.Provider value={{ theme, resolvedTheme, setTheme, toggleTheme, accentColor, setAccentColor }}>
       {children}
     </ThemeContext.Provider>
   );

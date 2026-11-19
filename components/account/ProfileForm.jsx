@@ -7,7 +7,8 @@ import useI18n from "@/hooks/useI18n";
 import useTheme from "@/hooks/useTheme";
 import { useAuth } from "@/contexts/AuthContext";
 import { PRESET_AVATARS, DEFAULT_AVATAR, DEFAULT_AVATAR_ID, DEFAULT_AVATAR_URL, resolveAvatarUrl, resolveAvatarId } from "@/lib/constants/avatars";
-import { Camera, Sparkles, Trash2, RotateCcw, Download, ShieldCheck, AlertTriangle, Sun, Moon, Monitor, Globe } from "lucide-react";
+import { ACCENT_COLORS, DEFAULT_ACCENT_COLOR } from "@/lib/constants/accentColors";
+import { Camera, Sparkles, Trash2, RotateCcw, Download, ShieldCheck, AlertTriangle, Sun, Moon, Monitor, Globe, Palette, Check } from "lucide-react";
 import toast from "react-hot-toast";
 
 const AvatarSelectorModal = dynamic(() => import("./AvatarSelectorModal"), { ssr: false });
@@ -18,7 +19,7 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
   const profile = initialData || user || {};
   const { currency, changeCurrency } = useCurrency();
   const { t, locale, changeLocale } = useI18n();
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, accentColor, setAccentColor } = useTheme();
   const router = useRouter();
 
   const [formData, setFormData] = useState({
@@ -28,6 +29,7 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
     country: profile.country || "",
     currency: profile.currency || currency || "EUR",
     language: profile.language || locale || "es-ES",
+    accentColor: profile.accentColor || accentColor || DEFAULT_ACCENT_COLOR,
     avatarUrl: resolveAvatarUrl(profile.avatarUrl),
     avatarId: resolveAvatarId(profile.avatarId, profile.avatarUrl),
     notificaciones_email: profile.notificaciones_email ?? profile.preferences?.notificaciones_email ?? profile.preferences?.notifications ?? true,
@@ -151,6 +153,7 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
         country: initialData.country ?? "",
         currency: initialData.currency || currency || "EUR",
         language: initialData.language || locale || "es-ES",
+        accentColor: initialData.accentColor || accentColor || DEFAULT_ACCENT_COLOR,
         avatarUrl: resolveAvatarUrl(initialData.avatarUrl),
         avatarId: resolveAvatarId(initialData.avatarId, initialData.avatarUrl),
         preferences: {
@@ -421,6 +424,77 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
         </div>
       </div>
 
+      {/* Preferencias de Color Favorito (6 colores globales: barras, logo, formas 3D y favicon) */}
+      <div className="pt-6 border-t border-neutral-200/80 dark:border-white/10">
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <div className="flex items-center gap-2">
+            <Palette className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />
+            <h3 className="text-base font-semibold text-neutral-900 dark:text-white">
+              Color Favorito de Identidad
+            </h3>
+          </div>
+          <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/25">
+            {ACCENT_COLORS.find((c) => c.id === (accentColor || formData.accentColor))?.name || "Azul"}
+          </span>
+        </div>
+        <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-4">
+          Personaliza las barras 3D, las figuras de nivel, el logotipo esférico, el favicon y todos los acentos visuales del portal.
+        </p>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
+          {ACCENT_COLORS.map((colorOpt) => {
+            const activeAccent = accentColor || formData.accentColor || DEFAULT_ACCENT_COLOR;
+            const isSelected = activeAccent === colorOpt.id;
+            return (
+              <button
+                key={colorOpt.id}
+                type="button"
+                onClick={() => {
+                  setFormData((prev) => ({ ...prev, accentColor: colorOpt.id }));
+                  setAccentColor(colorOpt.id);
+                }}
+                aria-pressed={isSelected}
+                className={`group flex items-center justify-between gap-2.5 py-2.5 px-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                  isSelected
+                    ? "bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 border-neutral-950 dark:border-white shadow-sm"
+                    : "bg-neutral-50/90 dark:bg-neutral-900/60 text-neutral-800 dark:text-neutral-200 border-neutral-200/80 dark:border-white/10 hover:border-neutral-400 dark:hover:border-white/25"
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    aria-hidden="true"
+                    className="w-5 h-5 rounded-full shrink-0 transition-transform duration-200 group-hover:scale-110"
+                    style={{
+                      background: `radial-gradient(circle at 32% 28%, ${colorOpt.swatch[0]} 0%, ${colorOpt.swatch[1]} 36%, ${colorOpt.swatch[2]} 72%, ${colorOpt.swatch[3]} 100%)`,
+                      boxShadow: isSelected
+                        ? `0 2px 10px ${colorOpt.cyl.glow}`
+                        : "inset 0 1px 1px rgba(255,255,255,0.5), 0 1px 3px rgba(0,0,0,0.25)",
+                    }}
+                  />
+                  <div className="min-w-0">
+                    <span className="block text-xs font-heading font-bold uppercase tracking-wider truncate">
+                      {colorOpt.name}
+                    </span>
+                    {colorOpt.tag && (
+                      <span
+                        className={`block text-[9px] font-mono uppercase tracking-widest ${
+                          isSelected
+                            ? "text-white/70 dark:text-neutral-950/65"
+                            : "text-neutral-400 dark:text-neutral-500"
+                        }`}
+                      >
+                        {colorOpt.tag}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {isSelected && <Check className="w-3.5 h-3.5 shrink-0 opacity-90" />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Suscripciones y Comunicaciones */}
       <div className="pt-6 border-t border-neutral-200/80 dark:border-white/10">
         <div className="flex items-center gap-2 mb-2">
@@ -478,7 +552,7 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
                   {t("Account.order_notifications_title", "Auditoría Semanal de Progreso")}
                 </span>
                 {formData.preferences?.notifications && (
-                  <span className="px-2 py-0.5 text-[10px] font-bold bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 rounded-full">
+                  <span className="px-2 py-0.5 text-[10px] font-bold bg-cyan-100 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 rounded-full">
                     {t("Common.active", "Activo")}
                   </span>
                 )}

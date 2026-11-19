@@ -81,7 +81,7 @@ function RegisterForm() {
               <input
                 type="text"
                 required
-                className="appearance-none relative block w-full px-3 py-2 text-xs sm:text-sm border border-neutral-300 dark:border-neutral-700 rounded-sm bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#FF5E00] focus:border-[#FF5E00] transition-colors"
+                className="appearance-none relative block w-full px-3.5 py-2.5 text-xs sm:text-sm border border-neutral-300 dark:border-white/15 rounded-xl bg-white dark:bg-[#090D16] text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-neutral-950 dark:focus:ring-cyan-400 focus:border-neutral-950 dark:focus:border-cyan-400 transition-colors"
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value)}
               />
@@ -93,7 +93,7 @@ function RegisterForm() {
               <input
                 type="text"
                 required
-                className="appearance-none relative block w-full px-3 py-2 text-xs sm:text-sm border border-neutral-300 dark:border-neutral-700 rounded-sm bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#FF5E00] focus:border-[#FF5E00] transition-colors"
+                className="appearance-none relative block w-full px-3.5 py-2.5 text-xs sm:text-sm border border-neutral-300 dark:border-white/15 rounded-xl bg-white dark:bg-[#090D16] text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-neutral-950 dark:focus:ring-cyan-400 focus:border-neutral-950 dark:focus:border-cyan-400 transition-colors"
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
               />
@@ -106,7 +106,7 @@ function RegisterForm() {
             <input
               type="email"
               required
-              className="appearance-none relative block w-full px-3 py-2 text-xs sm:text-sm border border-neutral-300 dark:border-neutral-700 rounded-sm bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#FF5E00] focus:border-[#FF5E00] transition-colors"
+              className="appearance-none relative block w-full px-3.5 py-2.5 text-xs sm:text-sm border border-neutral-300 dark:border-white/15 rounded-xl bg-white dark:bg-[#090D16] text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-neutral-950 dark:focus:ring-cyan-400 focus:border-neutral-950 dark:focus:border-cyan-400 transition-colors"
               placeholder="tu@email.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -120,7 +120,7 @@ function RegisterForm() {
               type="password"
               required
               minLength={6}
-              className="appearance-none relative block w-full px-3 py-2 text-xs sm:text-sm border border-neutral-300 dark:border-neutral-700 rounded-sm bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#FF5E00] focus:border-[#FF5E00] transition-colors"
+              className="appearance-none relative block w-full px-3.5 py-2.5 text-xs sm:text-sm border border-neutral-300 dark:border-white/15 rounded-xl bg-white dark:bg-[#090D16] text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-neutral-950 dark:focus:ring-cyan-400 focus:border-neutral-950 dark:focus:border-cyan-400 transition-colors"
               placeholder={t('password_placeholder', 'Mínimo 6 caracteres')}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -136,11 +136,11 @@ function RegisterForm() {
             required
             checked={acceptedPrivacy}
             onChange={(e) => setAcceptedPrivacy(e.target.checked)}
-            className="h-3.5 w-3.5 mt-0.5 rounded-sm border-neutral-300 dark:border-neutral-700 dark:bg-neutral-950 text-[#FF5E00] focus:ring-[#FF5E00] cursor-pointer"
+            className="h-3.5 w-3.5 mt-0.5 rounded border-neutral-300 dark:border-neutral-600 dark:bg-neutral-900 accent-cyan-500 text-cyan-600 focus:ring-cyan-500 cursor-pointer"
           />
-          <label htmlFor="register-privacy-consent" className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug cursor-pointer select-none">
+          <label htmlFor="register-privacy-consent" className="text-[11px] text-neutral-500 dark:text-neutral-300 leading-snug cursor-pointer select-none">
             {t('privacy_checkbox_text', 'He leído y acepto la')}{' '}
-            <Link href={`/${locale}/privacy`} target="_blank" className="font-semibold text-neutral-900 dark:text-neutral-200 underline hover:text-[#FF5E00] dark:hover:text-[#FF5E00]">
+            <Link href={`/${locale}/privacy`} target="_blank" className="font-semibold text-neutral-900 dark:text-white underline hover:text-neutral-700 dark:hover:text-cyan-300">
               {t('privacy_policy_link', 'Política de Privacidad')}
             </Link>
             .
@@ -151,7 +151,7 @@ function RegisterForm() {
           <button
             type="submit"
             disabled={isLoading || !acceptedPrivacy}
-            className="group relative w-full flex justify-center py-2.5 px-4 text-xs sm:text-sm font-heading font-black uppercase tracking-wider rounded-sm text-black bg-gradient-to-r from-[#FF5E00] to-[#FFC000] hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-[#FF5E00] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md shadow-[#FF5E00]/20 cursor-pointer active:scale-99"
+            className="group relative w-full flex justify-center py-3 px-4 text-xs sm:text-sm font-heading font-bold uppercase tracking-wider rounded-full text-white bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 focus:outline-none focus:ring-2 focus:ring-cyan-500 disabled:opacity-45 disabled:cursor-not-allowed transition-all shadow-sm cursor-pointer active:scale-99"
           >
             {isLoading ? t('sending', 'Creando cuenta...') : t('create_account_btn', 'Crear Cuenta')}
           </button>
@@ -166,7 +166,7 @@ function RegisterForm() {
               ? `/${locale}/login?redirect=${encodeURIComponent(redirectParam)}` 
               : `/${locale}/login`;
           })()} 
-          className="font-mono text-xs text-neutral-500 dark:text-neutral-400 hover:text-[#FF5E00] dark:hover:text-[#FF5E00] transition-colors uppercase"
+          className="font-mono text-xs text-neutral-500 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-cyan-400 transition-colors uppercase"
         >
           {t('already_have_account', '¿Ya tienes cuenta?')}{' '}{t('sign_in', 'Inicia sesión')}
         </Link>

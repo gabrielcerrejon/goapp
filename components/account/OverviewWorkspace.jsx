@@ -9,6 +9,7 @@ import useUser from "@/hooks/useUser";
 import useFacets from "@/hooks/useFacets";
 import useTasks from "@/hooks/useTasks";
 import useMoments from "@/hooks/useMoments";
+import CampusSyncPanel from "@/components/account/CampusSyncPanel";
 import {
   Cyan3DCylinderBar,
   Cyan3DSphere,
@@ -146,14 +147,13 @@ export default function OverviewWorkspace() {
         <div className="ygt-bezel-core bg-white dark:bg-neutral-900/95 border border-neutral-200/70 dark:border-white/[0.08] p-5 sm:p-8 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-widest text-neutral-500 dark:text-neutral-400">
-                <Cyan3DSphere size={14} />
-                <span>Vista General · Estado Real</span>
+              <div className="inline-flex items-center gap-2 text-xs font-rounded font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
+                <span>Vista General</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-heading font-black uppercase tracking-tight text-neutral-950 dark:text-white">
                 Hola, {displayName}
               </h1>
-              <p className="text-xs sm:text-sm font-sans text-neutral-500 dark:text-neutral-400 max-w-xl">
+              <p className="text-xs sm:text-sm font-rounded text-neutral-600 dark:text-neutral-300 max-w-xl">
                 Tu progreso global, inercia diaria y avance consolidado en tus dimensiones activas.
               </p>
             </div>
@@ -179,15 +179,15 @@ export default function OverviewWorkspace() {
 
           {/* Strip de Progresión Geométrica de 4 Fases */}
           <div className="pt-1">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-500 dark:text-neutral-400">
-                Evolución Geométrica Actual · Fase {currentStageMeta.stage}: {currentStageMeta.name}
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <span className="text-xs font-rounded font-bold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
+                Evolución Geométrica Actual: Fase {currentStageMeta.stage} ({currentStageMeta.name})
               </span>
-              <span className="text-[10px] font-mono uppercase tracking-wider text-cyan-600 dark:text-cyan-400 tabular-nums shrink-0 whitespace-nowrap">
+              <span className="text-xs font-rounded font-extrabold uppercase tracking-wider text-cyan-600 dark:text-cyan-400 tabular-nums shrink-0 whitespace-nowrap">
                 {overallLevel}
               </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {GEOMETRIC_STAGES.map((stageNum) => {
                 const meta = getLevelStageMeta(stageNum);
                 const isCurrent = currentStageMeta.stage === stageNum;
@@ -196,17 +196,17 @@ export default function OverviewWorkspace() {
                 return (
                   <div
                     key={stageNum}
-                    className={`flex items-center gap-2.5 px-3 py-2 rounded-2xl border transition-[border-color,background-color,opacity] duration-200 ${
+                    className={`ygt-card-3d flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl border ${
                       isCurrent
-                        ? "bg-cyan-500/[0.07] dark:bg-cyan-400/10 border-cyan-500/35 dark:border-cyan-400/35"
+                        ? "bg-cyan-500/[0.09] dark:bg-cyan-400/15 border-cyan-500/45 dark:border-cyan-400/45 shadow-sm"
                         : isCompleted
-                        ? "bg-neutral-50 dark:bg-neutral-950/70 border-neutral-200/80 dark:border-white/10"
-                        : "bg-neutral-50/60 dark:bg-neutral-950/40 border-neutral-200/50 dark:border-white/[0.06] opacity-65"
+                        ? "bg-neutral-50 dark:bg-neutral-950/75 border-neutral-200/90 dark:border-white/15"
+                        : "bg-neutral-50/70 dark:bg-neutral-950/45 border-neutral-200/60 dark:border-white/[0.08] opacity-75"
                     }`}
                   >
-                    <LevelShapeIcon level={stageNum} size={26} className="shrink-0" />
+                    <LevelShapeIcon level={stageNum} size={28} className="shrink-0" />
                     <div className="min-w-0">
-                      <p className="text-[10px] font-mono uppercase tracking-wider text-neutral-500 dark:text-neutral-400 tabular-nums">
+                      <p className="text-[11px] font-rounded font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 tabular-nums">
                         {stageNum === 4 ? "LVL 4+" : `LVL ${stageNum}`}
                       </p>
                       <p className="text-xs font-heading font-bold uppercase tracking-tight text-neutral-950 dark:text-white truncate">
@@ -220,68 +220,71 @@ export default function OverviewWorkspace() {
           </div>
 
           {/* ─── MÉTRICAS RÁPIDAS ─── */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-            <div className="p-4 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/65 border border-neutral-200/70 dark:border-white/10 space-y-1">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-500">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 pt-1">
+            <div className="ygt-card-3d p-4 rounded-2xl bg-neutral-50/95 dark:bg-neutral-950/75 border border-neutral-200/80 dark:border-white/12 space-y-1">
+              <span className="text-[11px] font-rounded font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
                 Compromiso Real
               </span>
-              <p className="text-xl sm:text-2xl font-heading font-black text-neutral-950 dark:text-white tabular-nums">
-                {stats.evaluatedCount > 0 ? `${stats.overallCommitmentScore}%` : "—"}
+              <p className="text-2xl sm:text-3xl font-rounded font-black text-neutral-950 dark:text-white tabular-nums">
+                {stats.evaluatedCount > 0 ? `${stats.overallCommitmentScore}%` : "0%"}
               </p>
-              <p className="text-[11px] text-neutral-500 dark:text-neutral-400 tabular-nums">
+              <p className="text-xs font-rounded font-semibold text-neutral-500 dark:text-neutral-400 tabular-nums">
                 {stats.completed} completadas
               </p>
             </div>
 
-            <div className="p-4 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/65 border border-neutral-200/70 dark:border-white/10 space-y-1">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-500">
+            <div className="ygt-card-3d p-4 rounded-2xl bg-neutral-50/95 dark:bg-neutral-950/75 border border-neutral-200/80 dark:border-white/12 space-y-1">
+              <span className="text-[11px] font-rounded font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
                 Dimensiones
               </span>
-              <p className="text-xl sm:text-2xl font-heading font-black text-neutral-950 dark:text-white tabular-nums">
+              <p className="text-2xl sm:text-3xl font-rounded font-black text-neutral-950 dark:text-white tabular-nums">
                 {facets.length}
               </p>
-              <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+              <p className="text-xs font-rounded font-semibold text-neutral-500 dark:text-neutral-400">
                 Áreas activas
               </p>
             </div>
 
             <Link
               href={`/${locale}/account/calendar`}
-              className="ygt-card-interactive p-4 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/65 border border-neutral-200/70 dark:border-white/10 hover:border-cyan-500/40 space-y-1 block"
+              className="ygt-card-3d p-4 rounded-2xl bg-neutral-50/95 dark:bg-neutral-950/75 border border-neutral-200/80 dark:border-white/12 hover:border-cyan-500/50 space-y-1 block"
             >
-              <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-500 flex items-center justify-between">
+              <span className="text-[11px] font-rounded font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 flex items-center justify-between">
                 <span>Pendientes</span>
-                <Calendar className="w-3 h-3" />
+                <Calendar className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
               </span>
-              <p className="text-xl sm:text-2xl font-heading font-black text-neutral-950 dark:text-white tabular-nums">
+              <p className="text-2xl sm:text-3xl font-rounded font-black text-neutral-950 dark:text-white tabular-nums">
                 {stats.pending}
               </p>
-              <p className="text-[11px] text-cyan-600 dark:text-cyan-400">
+              <p className="text-xs font-rounded font-bold text-cyan-600 dark:text-cyan-400">
                 Ver calendario →
               </p>
             </Link>
 
             <Link
               href={`/${locale}/account/moments`}
-              className="ygt-card-interactive p-4 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/65 border border-neutral-200/70 dark:border-white/10 hover:border-cyan-500/40 space-y-1 block"
+              className="ygt-card-3d p-4 rounded-2xl bg-neutral-50/95 dark:bg-neutral-950/75 border border-neutral-200/80 dark:border-white/12 hover:border-cyan-500/50 space-y-1 block"
             >
-              <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-500 flex items-center justify-between">
+              <span className="text-[11px] font-rounded font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 flex items-center justify-between">
                 <span>Momentos / Mes</span>
-                <Camera className="w-3 h-3" />
+                <Camera className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
               </span>
-              <p className="text-xl sm:text-2xl font-heading font-black text-neutral-950 dark:text-white tabular-nums">
+              <p className="text-2xl sm:text-3xl font-rounded font-black text-neutral-950 dark:text-white tabular-nums">
                 {currentMonthMoments.length}{" "}
-                <span className="text-xs font-mono text-neutral-400">
+                <span className="text-xs font-rounded font-bold text-neutral-400">
                   / {MAX_MOMENTS_PER_MONTH}
                 </span>
               </p>
-              <p className="text-[11px] text-cyan-600 dark:text-cyan-400">
+              <p className="text-xs font-rounded font-bold text-cyan-600 dark:text-cyan-400">
                 Abrir galería →
               </p>
             </Link>
           </div>
         </div>
       </section>
+
+      {/* ─── UNIVERSIDAD · RESUMEN CAMPUS SYNC ─── */}
+      <CampusSyncPanel variant="compact" />
 
       {/* ─── PROGRESO POR DIMENSIONES Y SUS FORMAS 3D DE NIVEL ─── */}
       <section className="ygt-enter ygt-stagger-1 space-y-4">
@@ -350,7 +353,7 @@ export default function OverviewWorkspace() {
                   href={`/${locale}/account/facets?dimension=${encodeURIComponent(
                     dim.id
                   )}`}
-                  className={`ygt-enter ${staggerClass} ygt-card-interactive ygt-bezel-shell group bg-neutral-100/80 dark:bg-neutral-800/45 border border-neutral-200/80 dark:border-white/10 hover:border-cyan-500/40 dark:hover:border-cyan-400/40 block`}
+                  className={`ygt-enter ${staggerClass} ygt-card-3d ygt-bezel-shell group bg-neutral-100/80 dark:bg-neutral-800/45 border border-neutral-200/80 dark:border-white/10 hover:border-cyan-500/45 dark:hover:border-cyan-400/45 block`}
                 >
                   <div className="ygt-bezel-core bg-white dark:bg-neutral-900/95 border border-neutral-200/60 dark:border-white/[0.07] p-5 h-full flex flex-col justify-between space-y-5">
                     <div className="space-y-2.5">
@@ -358,23 +361,23 @@ export default function OverviewWorkspace() {
                         <div className="flex items-center gap-3 min-w-0">
                           <LevelShapeIcon
                             level={dim.levelNum}
-                            size={38}
+                            size={40}
                             className="shrink-0"
                           />
                           <div className="min-w-0">
                             <span className="block font-heading font-black text-sm uppercase tracking-wide text-neutral-950 dark:text-white truncate">
                               {dim.name}
                             </span>
-                            <span className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 truncate tabular-nums">
-                              {stageMeta.name} · {dim.elementsCount} elem.
+                            <span className="block text-[11px] font-rounded font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 truncate tabular-nums">
+                              {stageMeta.name} ({dim.elementsCount} elem.)
                             </span>
                           </div>
                         </div>
-                        <span className="text-[11px] font-mono font-semibold px-2.5 py-0.5 rounded-full bg-cyan-500/10 dark:bg-cyan-400/15 text-cyan-700 dark:text-cyan-300 shrink-0 tabular-nums">
+                        <span className="text-xs font-rounded font-extrabold px-2.5 py-0.5 rounded-full bg-cyan-500/12 dark:bg-cyan-400/15 text-cyan-700 dark:text-cyan-300 shrink-0 tabular-nums">
                           {dim.levelLabel}
                         </span>
                       </div>
-                      <p className="text-xs text-neutral-500 dark:text-neutral-400 line-clamp-2">
+                      <p className="text-xs font-rounded text-neutral-600 dark:text-neutral-300 line-clamp-2">
                         {dim.description}
                       </p>
                     </div>

@@ -18,16 +18,12 @@ export default function AdminLayout({ children }) {
   }, []);
 
   useEffect(() => {
-    if (process.env.NODE_ENV === 'development') {
-      return;
-    }
     if (mounted && !isLoading) {
+      const locale = pathname?.split('/')[1] || 'es-ES';
       if (!user) {
-        const locale = pathname?.split('/')[1] || 'es-ES';
-        router.push(`/${locale}/login`);
+        router.replace(`/${locale}/login?redirect=${encodeURIComponent(pathname || `/${locale}/admin`)}`);
       } else if (!isAdmin) {
-        const locale = pathname?.split('/')[1] || 'es-ES';
-        router.push(`/${locale}/account`);
+        router.replace(`/${locale}/account`);
       }
     }
   }, [user, isAdmin, isLoading, router, pathname, mounted]);
@@ -54,11 +50,19 @@ export default function AdminLayout({ children }) {
     };
   }, []);
 
-  const isDevBypass = process.env.NODE_ENV === 'development';
-  const cachedAdmin = typeof window !== 'undefined' ? localStorage.getItem('is_admin_cached') === 'true' : false;
-  const hasAdminAccess = isAdmin || cachedAdmin || isDevBypass;
-
   const isEditor = Boolean(pathname?.includes('/admin/homepage'));
+
+  if (!mounted || isLoading) {
+    return (
+      <div className="flex items-center justify-center w-full h-screen bg-[#eef1f6] text-gray-900">
+        <LoadingState />
+      </div>
+    );
+  }
+
+  if (!user || !isAdmin) {
+    return null;
+  }
 
   return (
     <div
