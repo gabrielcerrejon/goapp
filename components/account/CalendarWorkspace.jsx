@@ -49,6 +49,7 @@ export default function CalendarWorkspace() {
     createTask,
     updateTaskStatus,
     deleteTask,
+    processTaskWithGroq,
     syncCalendarEvents,
   } = useTasks();
 
@@ -125,13 +126,16 @@ export default function CalendarWorkspace() {
     setSubmitting(true);
     try {
       const matchedFacet = facets.find((f) => f.id === newFacetId);
-      await createTask({
+      const createdTask = await createTask({
         title: newTitle.trim(),
         dueDate: selectedDate,
-        facetId: matchedFacet?.id || null,
-        facetName: matchedFacet?.name || null,
+        facetId: matchedFacet?.id || '',
+        facetName: matchedFacet?.name || '',
         status: "pending",
       });
+      if (facets.length > 0) {
+        processTaskWithGroq(createdTask, facets).catch(() => {});
+      }
       setNewTitle("");
       toast.success("Bloque agendado para " + selectedDate);
     } catch (err) {
@@ -396,7 +400,10 @@ export default function CalendarWorkspace() {
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => updateTaskStatus(task.id, "completed")}
+                        onClick={async () => {
+                          await updateTaskStatus(task.id, "completed");
+                          processTaskWithGroq({ ...task, status: "completed" }, facets).catch(() => {});
+                        }}
                         className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase flex items-center justify-center gap-1 transition-[background-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${
                           task.status === "completed"
                             ? "bg-emerald-500 text-white"
@@ -408,7 +415,10 @@ export default function CalendarWorkspace() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => updateTaskStatus(task.id, "half")}
+                        onClick={async () => {
+                          await updateTaskStatus(task.id, "half");
+                          processTaskWithGroq({ ...task, status: "half" }, facets).catch(() => {});
+                        }}
                         className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase flex items-center justify-center gap-1 transition-[background-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${
                           task.status === "half"
                             ? "bg-amber-500 text-white"
@@ -420,7 +430,10 @@ export default function CalendarWorkspace() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => updateTaskStatus(task.id, "missed")}
+                        onClick={async () => {
+                          await updateTaskStatus(task.id, "missed");
+                          processTaskWithGroq({ ...task, status: "missed" }, facets).catch(() => {});
+                        }}
                         className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase flex items-center justify-center gap-1 transition-[background-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${
                           task.status === "missed"
                             ? "bg-red-500 text-white"

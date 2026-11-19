@@ -40,6 +40,7 @@ export default function OverviewWorkspace() {
     stats,
     isLoading: tasksLoading,
     updateTaskStatus,
+    processTaskWithGroq,
   } = useTasks();
   const { currentMonthMoments, MAX_MOMENTS_PER_MONTH } = useMoments();
   const [evaluatingId, setEvaluatingId] = useState(null);
@@ -119,7 +120,11 @@ export default function OverviewWorkspace() {
     if (evaluatingId) return;
     setEvaluatingId(taskId);
     try {
+      const targetTask = tasks.find((t) => t.id === taskId);
       await updateTaskStatus(taskId, status);
+      if (targetTask && facets.length > 0) {
+        processTaskWithGroq({ ...targetTask, status }, facets).catch(() => {});
+      }
       const feedback =
         status === "completed"
           ? "Tarea completada · Inercia positiva"

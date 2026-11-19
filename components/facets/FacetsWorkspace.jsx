@@ -59,6 +59,7 @@ export default function FacetsWorkspace() {
     tasks,
     isLoading: isTasksLoading,
     isProcessingGroq,
+    isGroqConnected,
     isSyncingCalendar,
     error: tasksError,
     stats,
@@ -312,11 +313,21 @@ export default function FacetsWorkspace() {
       };
       toast.success(statusLabels[newStatus] || 'Estado actualizado');
 
-      // Auto-retrigger Groq AI commitment analysis if enabled
-      if (newStatus !== 'pending') {
-        const updatedTask = { ...task, status: newStatus };
-        processTaskWithGroq(updatedTask, facets).catch(() => {});
-      }
+      // Re-evaluar con Groq AI para aplicar progreso (+1) o caída (-1) en la faceta/subfaceta asociada
+      const updatedTask = { ...task, status: newStatus };
+      processTaskWithGroq(updatedTask, facets)
+        .then((res) => {
+          if (res?.appliedChanges?.length > 0) {
+            for (const chg of res.appliedChanges) {
+              if (chg.delta > 0) {
+                toast.success(`+${chg.delta} Progreso en ${chg.elementName} (LVL ${chg.newLevel})`);
+              } else if (chg.delta < 0) {
+                toast.error(`${chg.delta} Caída en ${chg.elementName} (LVL ${chg.newLevel})`);
+              }
+            }
+          }
+        })
+        .catch(() => {});
     } catch (err) {
       toast.error('Error al actualizar el estado de la tarea.');
     }
@@ -333,22 +344,12 @@ export default function FacetsWorkspace() {
 
       toast.success(`Groq AI: ${res.rawOutput}`);
 
-      // Aplicar progreso o caída a las facetas y subfacetas asociadas
-      if (Array.isArray(res.associations) && res.progressDelta !== 0) {
-        for (const assoc of res.associations) {
-          if (assoc.facetId && assoc.elementId) {
-            const targetFacet = facets.find(f => f.id === assoc.facetId);
-            const targetElement = targetFacet?.elements?.find(e => e.id === assoc.elementId);
-            if (targetFacet && targetElement) {
-              const currentLvl = Number(targetElement.level) || 1;
-              const newLvl = Math.max(1, currentLvl + res.progressDelta);
-              await updateElement(targetFacet.id, targetElement.id, { level: newLvl });
-              if (res.progressDelta > 0) {
-                toast.success(`+1 Progreso en ${targetElement.name} (LVL ${newLvl})`);
-              } else if (res.progressDelta < 0) {
-                toast.error(`-1 Caída en ${targetElement.name} (LVL ${newLvl})`);
-              }
-            }
+      if (Array.isArray(res.appliedChanges) && res.appliedChanges.length > 0) {
+        for (const chg of res.appliedChanges) {
+          if (chg.delta > 0) {
+            toast.success(`+${chg.delta} Progreso en ${chg.elementName} (LVL ${chg.newLevel})`);
+          } else if (chg.delta < 0) {
+            toast.error(`${chg.delta} Caída en ${chg.elementName} (LVL ${chg.newLevel})`);
           }
         }
       }
@@ -392,8 +393,8 @@ export default function FacetsWorkspace() {
         date: new Date().toISOString()
       });
 
-      // Procesar automáticamente con Groq si no tenía faceta asignada
-      if (!targetFacet && facets.length > 0) {
+      // Procesar automáticamente con Groq AI usando las facetas visibles del usuario
+      if (facets.length > 0) {
         processTaskWithGroq(newTask, facets).catch(() => {});
       }
 
@@ -903,16 +904,24 @@ export default function FacetsWorkspace() {
           {/* Aviso Explícito de Conexión del Agente IA */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-2xl border border-neutral-200/80 dark:border-white/10 bg-neutral-100/80 dark:bg-neutral-900/80 font-mono text-xs gap-3">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="w-2 h-2 rounded-full bg-neutral-400 dark:bg-neutral-500 animate-pulse" />
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  isGroqConnected
+                    ? 'bg-emerald-500 dark:bg-emerald-400 animate-pulse'
+                    : 'bg-neutral-400 dark:bg-neutral-500 animate-pulse'
+                }`}
+              />
               <span className="font-heading font-bold uppercase tracking-wider text-neutral-900 dark:text-neutral-100">
                 Agente de IA:
               </span>
               <span className="text-neutral-600 dark:text-neutral-400">
-                No se ha conectado el agente de IA.
+                {isGroqConnected
+                  ? 'Groq AI conectado · Clasificación de facetas y subfacetas activa.'
+                  : 'No se ha conectado el agente de IA.'}
               </span>
             </div>
             <div className="text-[10px] text-neutral-500 rounded-full border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 px-3 py-1 self-start sm:self-auto">
-              Patrón interpretativo: <code className="text-neutral-900 dark:text-neutral-100 font-bold">&lt;dimensión&gt;, &lt;sub-elemento&gt;.</code>
+              Patrón interpretativo: <code className="text-neutral-900 dark:text-neutral-100 font-bold">&lt;faceta&gt;, &lt;subfaceta&gt;.</code>
             </div>
           </div>
 
@@ -1248,10 +1257,15 @@ export default function FacetsWorkspace() {
                             {task.groqOutputRaw}
                           </p>
                         </div>
-                      ) : (
+                      ) : !isGroqConnected || task.groqStatus === 'not_connected' ? (
                         <div className="flex items-center gap-2 text-neutral-500 font-mono text-[11px] py-1">
                           <span className="w-1.5 h-1.5 rounded-full bg-neutral-400 dark:bg-neutral-600" />
                           <span>No se ha conectado el agente de IA.</span>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2 text-neutral-500 font-mono text-[11px] py-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
+                          <span>Listo para asociar faceta y subfaceta con Groq AI.</span>
                         </div>
                       )}
 

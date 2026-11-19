@@ -373,6 +373,83 @@ export const getFacetasRealtime = getFacetsRealtime;
 export const createFaceta = createFacet;
 export const updateFaceta = updateFacet;
 export const deleteFaceta = deleteFacet;
+
+/**
+ * Aplica un delta de progreso (+1) o caída (-1) en las facetas/subfacetas del usuario
+ * en Firebase (`users/{uid}/facetas/{facetId}`) a partir de las asociaciones obtenidas de Groq.
+ */
+export async function applyProgressionToUserFacets(uid, associations = [], delta = 0) {
+  if (!uid || !Array.isArray(associations) || associations.length === 0 || !delta) {
+    return [];
+  }
+
+  const appliedChanges = [];
+
+  for (const assoc of associations) {
+    if (!assoc?.facetId) continue;
+
+    try {
+      let facetData = null;
+      if (isDevMode()) {
+        facetData = devAdapter.getDoc(getDevFacetCol(uid), assoc.facetId);
+      } else if (db) {
+        const snap = await getDoc(doc(db, 'users', uid, 'facetas', assoc.facetId));
+        if (snap.exists()) facetData = { id: snap.id, ...snap.data() };
+      }
+
+      if (!facetData) continue;
+
+      const elements = Array.isArray(facetData.elements) ? [...facetData.elements] : [];
+      let targetEl = null;
+
+      if (assoc.elementId) {
+        targetEl = elements.find((e) => e.id === assoc.elementId);
+      }
+      if (!targetEl && assoc.rawSubfacetName) {
+        const normSub = String(assoc.rawSubfacetName).trim().toLowerCase();
+        targetEl = elements.find((e) => String(e.name || '').trim().toLowerCase() === normSub);
+      }
+      if (!targetEl && elements.length > 0) {
+        targetEl = elements[0];
+      }
+
+      if (targetEl) {
+        const currentLvl = Number(targetEl.level) || 1;
+        const newLvl = Math.max(1, currentLvl + delta);
+        await updateElementInFacet(uid, assoc.facetId, targetEl.id, { level: newLvl });
+        appliedChanges.push({
+          facetId: assoc.facetId,
+          facetName: facetData.name,
+          elementId: targetEl.id,
+          elementName: targetEl.name,
+          previousLevel: currentLvl,
+          newLevel: newLvl,
+          delta,
+        });
+      } else if (assoc.rawSubfacetName) {
+        // Si la faceta aún no tenía sub-elementos creados, crear la subfaceta asociada con el nivel resultante
+        const initialLvl = Math.max(1, 1 + delta);
+        const createdEl = await addElementToFacet(uid, assoc.facetId, {
+          name: assoc.rawSubfacetName,
+          level: initialLvl,
+        });
+        appliedChanges.push({
+          facetId: assoc.facetId,
+          facetName: facetData.name,
+          elementId: createdEl.id,
+          elementName: createdEl.name,
+          previousLevel: 1,
+          newLevel: initialLvl,
+          delta,
+        });
+      }
+    } catch (err) {
+      console.warn('[Facets Service] Error aplicando progresión en faceta:', err.message);
+    }
+  }
+
+  return appliedChanges;
+}
 export const addElementToFaceta = addElementToFacet;
 export const updateElementInFaceta = updateElementInFacet;
 export const removeElementFromFaceta = removeElementFromFacet;

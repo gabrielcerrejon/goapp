@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import { auth } from '@/lib/firebase/client';
+import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { 
   getTasksRealtime, 
   createTask as apiCreateTask, 
@@ -10,7 +12,7 @@ import {
   deleteTask as apiDeleteTask,
   isDevMode
 } from '@/services/tasks';
-import { DEV_USERS } from '@/lib/dev/adapter';
+import { applyProgressionToUserFacets } from '@/services/facets';
 
 export default function useTasks() {
   const { user } = useAuth();
@@ -19,8 +21,27 @@ export default function useTasks() {
   const [tasks, setTasks] = useState([]);
   const [isLoading, setIsLoading] = useState(Boolean(uid));
   const [isProcessingGroq, setIsProcessingGroq] = useState(false);
+  const [isGroqConnected, setIsGroqConnected] = useState(true);
   const [isSyncingCalendar, setIsSyncingCalendar] = useState(false);
   const [error, setError] = useState(null);
+
+  // Verificar estado real de conexión del agente de IA (Groq) en el servidor
+  useEffect(() => {
+    let active = true;
+    fetch('/api/groq/analyze-task')
+      .then((r) => r.json())
+      .then((data) => {
+        if (active && typeof data?.connected === 'boolean') {
+          setIsGroqConnected(data.connected);
+        }
+      })
+      .catch(() => {
+        if (active) setIsGroqConnected(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!uid) {
@@ -86,20 +107,22 @@ export default function useTasks() {
       const res = await fetch('/api/groq/analyze-task', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ task, facets })
+        body: JSON.stringify({ task, facets, uid })
       });
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Error al conectar con el servicio de IA');
+        setIsGroqConnected(false);
+        throw new Error(data.error || 'No se ha conectado el agente de IA.');
       }
 
       if (!data.connected) {
-        // Estado estricto requerido: No se ha conectado el agente de IA
+        setIsGroqConnected(false);
+        // Estado estricto requerido: No se ha conectado el agente de IA.
         const updatePayload = {
           groqStatus: 'not_connected',
           groqMessage: 'No se ha conectado el agente de IA.',
-          groqOutputRaw: null
+          groqOutputRaw: ''
         };
         await apiUpdateTask(uid, task.id, updatePayload);
         return {
@@ -109,20 +132,30 @@ export default function useTasks() {
         };
       }
 
-      // Si está conectado, procesar las asociaciones y el string de Groq
+      setIsGroqConnected(true);
+
+      // Si está conectado, procesar las asociaciones y el string en minúsculas de Groq
       const { rawOutput, associations = [], progressDelta = 0 } = data;
       const primary = associations[0] || null;
+      const prevAppliedDelta = Number(task.appliedDelta) || 0;
+      const deltaToApply = progressDelta - prevAppliedDelta;
+
+      let appliedChanges = [];
+      if (deltaToApply !== 0 && associations.length > 0) {
+        appliedChanges = await applyProgressionToUserFacets(uid, associations, deltaToApply);
+      }
 
       const updatePayload = {
         groqStatus: 'analyzed',
         groqMessage: 'Asociación conceptual e interpretativa completada.',
-        groqOutputRaw: rawOutput,
+        groqOutputRaw: rawOutput || '',
         associations,
         progressDelta,
-        facetId: primary?.facetId || task.facetId || null,
-        facetName: primary?.facetName || task.facetName || null,
-        elementId: primary?.elementId || task.elementId || null,
-        elementName: primary?.elementName || task.elementName || null,
+        appliedDelta: associations.length > 0 ? progressDelta : prevAppliedDelta,
+        facetId: primary?.facetId || task.facetId || '',
+        facetName: primary?.facetName || task.facetName || '',
+        elementId: primary?.elementId || task.elementId || '',
+        elementName: primary?.elementName || task.elementName || '',
       };
 
       await apiUpdateTask(uid, task.id, updatePayload);
@@ -130,7 +163,8 @@ export default function useTasks() {
         connected: true,
         rawOutput,
         associations,
-        progressDelta
+        progressDelta,
+        appliedChanges,
       };
     } catch (err) {
       console.error('[useTasks] Error en processTaskWithGroq:', err);
@@ -142,62 +176,69 @@ export default function useTasks() {
   }, [uid]);
 
   /**
-   * Sincroniza eventos de Google Calendar e importa aquellos que aún no existan como tareas.
-   * Automáticamente los enruta con Groq AI a la faceta correspondiente.
+   * Sincroniza eventos de Google Calendar del usuario autenticado con Google
+   * e importa aquellos que aún no existan en `users/{uid}/tasks`, clasificándolos con Groq AI.
    */
   const syncCalendarEvents = useCallback(async (facets = []) => {
     if (!uid) return { count: 0 };
     setIsSyncingCalendar(true);
     try {
-      const res = await fetch('/api/calendar/events');
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Error al consultar Google Calendar');
+      let accessToken = null;
+      if (typeof window !== 'undefined') {
+        accessToken =
+          localStorage.getItem(`ygt_google_calendar_token_${uid}`) ||
+          localStorage.getItem('ygt_google_calendar_token') ||
+          null;
       }
 
-      const events = data.events || [];
-      const existingTitles = new Set(tasks.map(t => (t.title || '').trim().toLowerCase()));
+      const requestGoogleCalendarToken = async () => {
+        if (!auth) return null;
+        const provider = new GoogleAuthProvider();
+        provider.addScope('https://www.googleapis.com/auth/calendar.events.readonly');
+        provider.addScope('https://www.googleapis.com/auth/calendar.readonly');
+        const result = await signInWithPopup(auth, provider);
+        const credential = GoogleAuthProvider.credentialFromResult(result);
+        const newToken = credential?.accessToken || null;
+        if (newToken && typeof window !== 'undefined') {
+          localStorage.setItem(`ygt_google_calendar_token_${uid}`, newToken);
+          localStorage.setItem('ygt_google_calendar_token', newToken);
+        }
+        return newToken;
+      };
 
-      let importedCount = 0;
-      for (const evt of events) {
-        const titleClean = (evt.title || '').trim().toLowerCase();
-        if (!existingTitles.has(titleClean)) {
-          // Crear la tarea en Firebase
-          const newTask = await apiCreateTask(uid, {
-            title: evt.title,
-            description: evt.description || '',
-            status: 'pending',
-            source: 'google_calendar',
-            date: evt.start || new Date().toISOString()
+      // Si no tenemos token guardado y no estamos en modo dev, solicitar permiso OAuth de Google Calendar
+      if (!accessToken && !isDevMode()) {
+        accessToken = await requestGoogleCalendarToken();
+      }
+
+      let res = await fetch('/api/calendar/events', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uid, accessToken, facets }),
+      });
+
+      // Si el token había caducado (401), renovarlo mediante popup de Google y reintentar
+      if (res.status === 401 && !isDevMode()) {
+        accessToken = await requestGoogleCalendarToken();
+        if (accessToken) {
+          res = await fetch('/api/calendar/events', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ uid, accessToken, facets }),
           });
-
-          // Enrutar automáticamente con Groq AI
-          try {
-            await fetch('/api/groq/analyze-task', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ task: newTask, facets })
-            }).then(r => r.json()).then(async (aiRes) => {
-              if (aiRes.success && aiRes.analysis) {
-                await apiUpdateTask(uid, newTask.id, {
-                  groqAnalysis: aiRes.analysis,
-                  commitmentScore: aiRes.analysis.commitmentScore,
-                  facetId: aiRes.analysis.facetId || null,
-                  facetName: aiRes.analysis.facetName || null,
-                  elementId: aiRes.analysis.elementId || null,
-                  elementName: aiRes.analysis.elementName || null
-                });
-              }
-            });
-          } catch (aiErr) {
-            console.warn('[useTasks] Fallo clasificación Groq en evento individual:', aiErr);
-          }
-
-          importedCount++;
         }
       }
 
-      return { count: importedCount, totalInCalendar: events.length };
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Error al sincronizar con Google Calendar');
+      }
+
+      return {
+        count: data.importedCount ?? 0,
+        totalInCalendar: data.totalEvents ?? 0,
+        source: data.source,
+      };
     } catch (err) {
       console.error('[useTasks] Error al sincronizar Google Calendar:', err);
       setError(err);
@@ -205,7 +246,7 @@ export default function useTasks() {
     } finally {
       setIsSyncingCalendar(false);
     }
-  }, [uid, tasks]);
+  }, [uid]);
 
   /**
    * Métricas y estadísticas consolidadas de compromiso (Commitment Metrics)
@@ -294,6 +335,7 @@ export default function useTasks() {
     tasks,
     isLoading,
     isProcessingGroq,
+    isGroqConnected,
     isSyncingCalendar,
     error,
     stats,

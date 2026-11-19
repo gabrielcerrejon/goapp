@@ -439,6 +439,13 @@ export default function LoginPage() {
         const credential = GoogleAuthProvider.credentialFromResult(result);
         const accessToken = credential?.accessToken || null;
 
+        if (accessToken && typeof window !== 'undefined') {
+          try {
+            localStorage.setItem(`ygt_google_calendar_token_${result.user.uid}`, accessToken);
+            localStorage.setItem('ygt_google_calendar_token', accessToken);
+          } catch (storageErr) {}
+        }
+
         // Sincronización e importación automática de tareas de Google Calendar
         fetch('/api/calendar/events', {
           method: 'POST',

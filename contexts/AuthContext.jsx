@@ -1,7 +1,7 @@
 "use client";
 
 import { auth } from "@/lib/firebase/client";
-import { onAuthStateChanged, signOut, getRedirectResult } from "firebase/auth";
+import { onAuthStateChanged, signOut, getRedirectResult, GoogleAuthProvider } from "firebase/auth";
 import { createContext, useContext, useEffect, useState } from "react";
 import { authLogger } from "@/lib/utils/authLogger";
 import { isDevMode } from "@/lib/dev/isDevMode";
@@ -74,6 +74,19 @@ export default function AuthContextProvider({ children }) {
         .then((redirectResult) => {
           if (redirectResult?.user) {
             authLogger.step(flowId, 'redirect_result_detected', { uid: redirectResult.user.uid });
+            try {
+              const credential = GoogleAuthProvider.credentialFromResult(redirectResult);
+              const accessToken = credential?.accessToken || null;
+              if (accessToken) {
+                localStorage.setItem(`ygt_google_calendar_token_${redirectResult.user.uid}`, accessToken);
+                localStorage.setItem('ygt_google_calendar_token', accessToken);
+                fetch('/api/calendar/events', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ uid: redirectResult.user.uid, accessToken }),
+                }).catch(() => {});
+              }
+            } catch (credErr) {}
           }
         })
         .catch((redirectErr) => {

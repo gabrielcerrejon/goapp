@@ -104,19 +104,26 @@ export async function createTask(uid, taskData) {
   const taskId = generateId('task');
   const now = new Date().toISOString();
 
+  const validSources = ['calendar', 'manual', 'google_calendar'];
+  const safeSource = validSources.includes(taskData.source) ? taskData.source : 'manual';
+
   const taskDoc = {
     id: taskId,
     userId: uid,
-    title: taskData.title.trim(),
-    description: taskData.description ? taskData.description.trim() : '',
+    title: taskData.title.trim().slice(0, 200),
+    description: taskData.description ? String(taskData.description).trim().slice(0, 2000) : '',
     status: ['completed', 'half', 'missed'].includes(taskData.status) ? taskData.status : 'pending',
-    date: taskData.date || now,
-    facetId: taskData.facetId || '',
-    facetName: taskData.facetName || '',
-    elementId: taskData.elementId || '',
-    elementName: taskData.elementName || '',
-    source: taskData.source || 'manual', // 'calendar' | 'manual'
-    aiAnalysis: taskData.aiAnalysis || null,
+    date: taskData.date || taskData.dueDate || now,
+    dueDate: taskData.dueDate || (taskData.date ? String(taskData.date).slice(0, 10) : now.slice(0, 10)),
+    facetId: taskData.facetId ? String(taskData.facetId).slice(0, 100) : '',
+    facetName: taskData.facetName ? String(taskData.facetName).slice(0, 150) : '',
+    elementId: taskData.elementId ? String(taskData.elementId).slice(0, 100) : '',
+    elementName: taskData.elementName ? String(taskData.elementName).slice(0, 150) : '',
+    source: safeSource,
+    groqStatus: taskData.groqStatus || 'pending',
+    groqMessage: taskData.groqMessage || '',
+    groqOutputRaw: taskData.groqOutputRaw || '',
+    appliedDelta: Number(taskData.appliedDelta) || 0,
     createdAt: now,
     updatedAt: now,
   };
@@ -162,6 +169,17 @@ export async function updateTask(uid, taskId, updateData) {
   const cleanUpdate = { ...updateData, updatedAt: new Date().toISOString() };
   delete cleanUpdate.id;
   delete cleanUpdate.userId;
+
+  // Sanitizar campos tipados en firestore.rules (isValidTaskDoc exige string si están presentes)
+  if ('facetId' in cleanUpdate) cleanUpdate.facetId = cleanUpdate.facetId ? String(cleanUpdate.facetId).slice(0, 100) : '';
+  if ('facetName' in cleanUpdate) cleanUpdate.facetName = cleanUpdate.facetName ? String(cleanUpdate.facetName).slice(0, 150) : '';
+  if ('elementId' in cleanUpdate) cleanUpdate.elementId = cleanUpdate.elementId ? String(cleanUpdate.elementId).slice(0, 100) : '';
+  if ('elementName' in cleanUpdate) cleanUpdate.elementName = cleanUpdate.elementName ? String(cleanUpdate.elementName).slice(0, 150) : '';
+  if ('description' in cleanUpdate) cleanUpdate.description = cleanUpdate.description ? String(cleanUpdate.description).slice(0, 2000) : '';
+  if ('title' in cleanUpdate && cleanUpdate.title) cleanUpdate.title = String(cleanUpdate.title).trim().slice(0, 200);
+  if ('source' in cleanUpdate && !['calendar', 'manual', 'google_calendar'].includes(cleanUpdate.source)) {
+    cleanUpdate.source = 'manual';
+  }
 
   if (isDevMode()) {
     const col = getDevTaskCol(uid);
