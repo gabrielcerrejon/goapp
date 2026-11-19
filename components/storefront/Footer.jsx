@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useLocale } from "next-intl";
 import useI18n from "@/hooks/useI18n";
 import { ArrowUpRight, Shield, Sparkles, Calendar, Layers } from "lucide-react";
+import { BrandFlatDot } from "@/components/shared/Vector3DShapes";
 
 export default function Footer({ isHomepageEmbedded = false }) {
   const year = new Date().getFullYear();
@@ -29,12 +30,7 @@ export default function Footer({ isHomepageEmbedded = false }) {
           {/* Columna Marca & Manifiesto (5 cols) */}
           <div className="md:col-span-5 space-y-3">
             <div className="flex items-center gap-2.5">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/assets/3d-cyan-sphere.png"
-                alt=""
-                className="w-4 h-4 object-contain shrink-0"
-              />
+              <BrandFlatDot size={16} className="w-4 h-4" />
               <span className="font-heading font-black text-sm tracking-tight uppercase text-neutral-950 dark:text-white">
                 YOU GOT THIS
               </span>
@@ -44,7 +40,7 @@ export default function Footer({ isHomepageEmbedded = false }) {
               {translate("El videojuego de tu vida. Tú eliges en qué niveles subes. Solo para ti: tú sabes la verdad, tú ves el progreso.")}
             </p>
 
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-neutral-100 dark:bg-white/5 border border-neutral-200/70 dark:border-white/10 text-[10px] font-sans font-medium uppercase tracking-wider text-neutral-700 dark:text-neutral-300">
+            <div className="ygt-glass-pill gap-2 px-3 py-1 text-[11px] font-sans font-medium uppercase tracking-wider">
               <Shield className="w-3 h-3 text-emerald-500" />
               <span>{translate("100% Privado · Datos Soberanos")}</span>
             </div>
@@ -111,12 +107,7 @@ export default function Footer({ isHomepageEmbedded = false }) {
         {/* Fila Inferior Compacta: Copyright & Manifiesto final */}
         <div className="pt-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-sans text-neutral-500">
           <div className="flex items-center gap-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/assets/3d-cyan-sphere.png"
-              alt=""
-              className="w-3 h-3 object-contain shrink-0"
-            />
+            <BrandFlatDot size={12} className="w-3 h-3" />
             <span className="font-bold uppercase tracking-wider text-neutral-800 dark:text-neutral-200">
               YOU GOT THIS
             </span>

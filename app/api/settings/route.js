@@ -25,11 +25,16 @@ async function fetchStoreConfigFromFirestore() {
     return defaultStoreConfig;
   }
 
-  const docRef = adminDB.collection('settings').doc('store_config');
-  const snap = await docRef.get();
+  try {
+    const docRef = adminDB.collection('settings').doc('store_config');
+    const timeoutPromise = new Promise((resolve) => setTimeout(() => resolve(null), 2500));
+    const snap = await Promise.race([docRef.get(), timeoutPromise]);
+    if (!snap) {
+      return defaultStoreConfig;
+    }
 
-  let fullConfig = defaultStoreConfig;
-  if (snap.exists) {
+    let fullConfig = defaultStoreConfig;
+    if (snap.exists) {
     const rawData = snap.data() || {};
     fullConfig = sanitizeLegacyFiscalData({ ...defaultStoreConfig, ...rawData });
     if (
@@ -55,7 +60,10 @@ async function fetchStoreConfigFromFirestore() {
     }
   }
 
-  return fullConfig;
+    return fullConfig;
+  } catch {
+    return defaultStoreConfig;
+  }
 }
 
 const getCachedStoreConfig = unstable_cache(

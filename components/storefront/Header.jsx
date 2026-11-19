@@ -13,6 +13,7 @@ import PuroResetLogo from "@/components/brand/PuroResetLogo";
 import NoxaLogo from "@/components/brand/NoxaLogo";
 import { isParentProjectFootprintActive } from "@/config/store.config";
 import { DEFAULT_AVATAR_URL, resolveAvatarUrl } from "@/lib/constants/avatars";
+import { BrandFlatDot } from "@/components/shared/Vector3DShapes";
 
 export default function Header({ isMobileViewport = false, isEditMode = false }) {
   const storeConfig = useStoreConfig();
@@ -99,12 +100,7 @@ export default function Header({ isMobileViewport = false, isEditMode = false })
             aria-label="You got this"
           >
             <div className="flex items-center gap-3 sm:gap-3.5">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/assets/3d-cyan-sphere.png"
-                alt=""
-                className="w-4 h-4 sm:w-5 sm:h-5 object-contain group-hover:scale-110 transition-transform duration-300 shrink-0"
-              />
+              <BrandFlatDot size={18} className="w-4 h-4 sm:w-5 sm:h-5 group-hover:scale-110" />
               <span className="font-heading font-black text-base sm:text-lg tracking-[-0.03em] uppercase text-neutral-950 dark:text-white">
                 YOU GOT THIS
               </span>
@@ -224,8 +220,7 @@ export default function Header({ isMobileViewport = false, isEditMode = false })
           {/* Cabecera minimalista */}
           <div className="flex items-center justify-between px-1 pb-2.5 border-b border-black/[0.06] dark:border-white/[0.08] text-[11px] font-sans font-semibold tracking-wider uppercase">
             <span className="flex items-center gap-2.5 text-neutral-500 dark:text-neutral-400">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/assets/3d-cyan-sphere.png" alt="" className="w-3.5 h-3.5 object-contain shrink-0" />
+              <BrandFlatDot size={14} className="w-3.5 h-3.5" />
               <span className="font-heading font-black tracking-tight text-neutral-900 dark:text-neutral-100 text-xs sm:text-sm">YOU GOT THIS</span>
             </span>
             <span className="text-neutral-500 dark:text-neutral-400 font-medium tabular-nums">
@@ -236,7 +231,7 @@ export default function Header({ isMobileViewport = false, isEditMode = false })
           {/* Preferencias de idioma y tema (Únicas opciones antes de iniciar sesión) */}
           <div className="grid grid-cols-2 gap-2 pt-1">
             <div className="rounded-xl bg-neutral-100/80 dark:bg-neutral-900/80 px-3 py-2">
-              <label className="block text-[9px] font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-0.5 font-mono">
+              <label className="block text-[10px] font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-0.5 font-sans">
                 {t('language', 'Idioma')}
               </label>
               <div className="relative flex items-center">
@@ -260,7 +255,7 @@ export default function Header({ isMobileViewport = false, isEditMode = false })
               className="rounded-xl bg-neutral-100/80 dark:bg-neutral-900/80 hover:bg-neutral-200/70 dark:hover:bg-neutral-800 px-3 py-2 text-left transition-colors corux-tactile cursor-pointer"
               aria-label={mounted && resolvedTheme === "dark" ? t('switch_to_light', 'Cambiar a modo claro') : t('switch_to_dark', 'Cambiar a modo oscuro')}
             >
-              <span className="block text-[9px] font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-0.5 font-mono">
+              <span className="block text-[10px] font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-0.5 font-sans">
                 {t('theme', 'Tema')}
               </span>
               <span className="flex items-center gap-1.5 text-xs font-semibold text-neutral-950 dark:text-white">
@@ -291,10 +286,9 @@ export default function Header({ isMobileViewport = false, isEditMode = false })
           </div>
 
           {/* Footer minimalista */}
-          <div className="pt-2.5 border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between text-[10px] font-mono text-neutral-400 dark:text-neutral-500 uppercase tracking-widest">
+          <div className="pt-2.5 border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between text-[10px] font-sans text-neutral-400 dark:text-neutral-500 uppercase tracking-widest">
             <span className="inline-flex items-center gap-1.5">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/assets/3d-cyan-sphere.png" alt="" className="w-2.5 h-2.5 object-contain shrink-0" />
+              <BrandFlatDot size={10} className="w-2.5 h-2.5" />
               <span>YOU GOT THIS</span>
             </span>
           </div>

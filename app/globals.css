@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Nunito:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Google+Sans:ital,wght@0,400..700;1,400..700&family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap');
 
 @font-face {
   font-family: 'Compressa VF';
@@ -130,9 +130,9 @@
     transform: none !important;
   }
 
-  /* Tipografía redonda para porcentajes, métricas y textos pequeños */
+  /* Tipografía limpia Google Sans para métricas, badges y textos pequeños */
   .font-rounded {
-    font-family: 'Nunito', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    font-family: 'Google Sans', 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
     font-variant-numeric: tabular-nums;
   }
 
@@ -172,6 +172,7 @@
   }
   body {
     @apply bg-background text-foreground;
+    font-family: 'Google Sans', 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
     background-color: var(--main-bg, #ffffff);
     color: var(--main-fg, #09090b);
     transition: background-color 0.3s ease, color 0.3s ease;
@@ -2129,7 +2130,277 @@ img[src*="3d-cyan-"] {
   );
 }
 
+/* ─── Apple Liquid Glass Specular Pills & Control Buttons (Foto 3) ─── */
+.ygt-glass-pill,
+.ygt-glass-btn,
+.ygt-glass-icon-btn {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  font-family: 'Google Sans', 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(241, 245, 249, 0.58) 100%
+  );
+  color: #111318;
+  border: none !important;
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.05),
+    0 4px 14px -4px rgba(15, 23, 42, 0.1);
+}
+
+.ygt-glass-pill::before,
+.ygt-glass-btn::before,
+.ygt-glass-icon-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(15, 23, 42, 0.14) 38%,
+    rgba(15, 23, 42, 0.08) 62%,
+    rgba(255, 255, 255, 0.88) 100%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.dark .ygt-glass-pill,
+.dark .ygt-glass-btn,
+.dark .ygt-glass-icon-btn {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.17) 0%,
+    rgba(255, 255, 255, 0.07) 100%
+  );
+  color: #f8fafc;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.30),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.24),
+    0 8px 22px -6px rgba(0, 0, 0, 0.55);
+}
+
+.dark .ygt-glass-pill::before,
+.dark .ygt-glass-btn::before,
+.dark .ygt-glass-icon-btn::before {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.14) 36%,
+    rgba(255, 255, 255, 0.06) 64%,
+    rgba(255, 255, 255, 0.48) 100%
+  );
+}
+
+.ygt-glass-btn,
+.ygt-glass-icon-btn {
+  cursor: pointer;
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 180ms ease,
+    box-shadow 180ms ease,
+    opacity 160ms ease !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ygt-glass-btn:not(:disabled):hover,
+  .ygt-glass-icon-btn:not(:disabled):hover {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.92) 0%,
+      rgba(248, 250, 252, 0.76) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 1),
+      0 8px 20px -6px rgba(15, 23, 42, 0.14);
+  }
+
+  .dark .ygt-glass-btn:not(:disabled):hover,
+  .dark .ygt-glass-icon-btn:not(:disabled):hover {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.24) 0%,
+      rgba(255, 255, 255, 0.11) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.40),
+      0 10px 26px -6px rgba(0, 0, 0, 0.65);
+  }
+}
+
+.ygt-glass-btn:not(:disabled):active,
+.ygt-glass-icon-btn:not(:disabled):active {
+  transform: scale(0.97) !important;
+  transition-duration: 110ms !important;
+}
+
+.ygt-glass-btn:disabled,
+.ygt-glass-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ygt-glass-pill-success {
+  background: linear-gradient(
+    180deg,
+    rgba(236, 253, 245, 0.80) 0%,
+    rgba(209, 250, 229, 0.56) 100%
+  );
+  color: #065f46;
+}
+.ygt-glass-pill-success::before {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.95) 0%,
+    rgba(16, 185, 129, 0.28) 42%,
+    rgba(16, 185, 129, 0.14) 64%,
+    rgba(255, 255, 255, 0.85) 100%
+  );
+}
+.dark .ygt-glass-pill-success {
+  background: linear-gradient(
+    180deg,
+    rgba(16, 185, 129, 0.22) 0%,
+    rgba(16, 185, 129, 0.10) 100%
+  );
+  color: #a7f3d0;
+}
+.dark .ygt-glass-pill-success::before {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.58) 0%,
+    rgba(52, 211, 153, 0.28) 42%,
+    rgba(255, 255, 255, 0.10) 68%,
+    rgba(255, 255, 255, 0.42) 100%
+  );
+}
+
+.ygt-glass-pill-warn {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 251, 235, 0.82) 0%,
+    rgba(254, 243, 199, 0.58) 100%
+  );
+  color: #92400e;
+}
+.ygt-glass-pill-warn::before {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.95) 0%,
+    rgba(245, 158, 11, 0.30) 42%,
+    rgba(245, 158, 11, 0.14) 64%,
+    rgba(255, 255, 255, 0.85) 100%
+  );
+}
+.dark .ygt-glass-pill-warn {
+  background: linear-gradient(
+    180deg,
+    rgba(245, 158, 11, 0.22) 0%,
+    rgba(245, 158, 11, 0.10) 100%
+  );
+  color: #fde68a;
+}
+.dark .ygt-glass-pill-warn::before {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.58) 0%,
+    rgba(251, 191, 36, 0.30) 42%,
+    rgba(255, 255, 255, 0.10) 68%,
+    rgba(255, 255, 255, 0.42) 100%
+  );
+}
+
+.ygt-glass-pill-danger {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 241, 242, 0.82) 0%,
+    rgba(255, 228, 230, 0.58) 100%
+  );
+  color: #9f1239;
+}
+.ygt-glass-pill-danger::before {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.95) 0%,
+    rgba(244, 63, 94, 0.28) 42%,
+    rgba(244, 63, 94, 0.14) 64%,
+    rgba(255, 255, 255, 0.85) 100%
+  );
+}
+.dark .ygt-glass-pill-danger {
+  background: linear-gradient(
+    180deg,
+    rgba(244, 63, 94, 0.22) 0%,
+    rgba(244, 63, 94, 0.10) 100%
+  );
+  color: #fecdd3;
+}
+.dark .ygt-glass-pill-danger::before {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.58) 0%,
+    rgba(251, 113, 133, 0.28) 42%,
+    rgba(255, 255, 255, 0.10) 68%,
+    rgba(255, 255, 255, 0.42) 100%
+  );
+}
+
+.ygt-glass-pill-accent {
+  background: linear-gradient(
+    180deg,
+    rgb(var(--ygt-accent-50, 240 249 255) / 0.86) 0%,
+    rgb(var(--ygt-accent-100, 224 242 254) / 0.62) 100%
+  );
+  color: rgb(var(--ygt-accent-800, 7 89 133));
+}
+.ygt-glass-pill-accent::before {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.95) 0%,
+    rgb(var(--ygt-accent-500, 14 165 233) / 0.30) 42%,
+    rgb(var(--ygt-accent-500, 14 165 233) / 0.14) 64%,
+    rgba(255, 255, 255, 0.85) 100%
+  );
+}
+.dark .ygt-glass-pill-accent {
+  background: linear-gradient(
+    180deg,
+    rgb(var(--ygt-accent-500, 14 165 233) / 0.22) 0%,
+    rgb(var(--ygt-accent-500, 14 165 233) / 0.10) 100%
+  );
+  color: rgb(var(--ygt-accent-200, 186 230 253));
+}
+.dark .ygt-glass-pill-accent::before {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.58) 0%,
+    rgb(var(--ygt-accent-400, 56 189 248) / 0.30) 42%,
+    rgba(255, 255, 255, 0.10) 68%,
+    rgba(255, 255, 255, 0.42) 100%
+  );
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .ygt-glass-btn,
+  .ygt-glass-icon-btn,
+  .ygt-glass-btn:not(:disabled):active,
+  .ygt-glass-icon-btn:not(:disabled):active {
+    transition: opacity 180ms ease, background-color 180ms ease !important;
+    transform: none !important;
+  }
   .ygt-enter,
   .ygt-modal-enter,
   .ygt-backdrop-enter,

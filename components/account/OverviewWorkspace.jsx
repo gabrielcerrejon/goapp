@@ -373,7 +373,7 @@ export default function OverviewWorkspace() {
                             </span>
                           </div>
                         </div>
-                        <span className="text-xs font-rounded font-extrabold px-2.5 py-0.5 rounded-full bg-cyan-500/12 dark:bg-cyan-400/15 text-cyan-700 dark:text-cyan-300 shrink-0 tabular-nums">
+                        <span className="ygt-glass-pill ygt-glass-pill-accent text-[11px] font-semibold px-2.5 py-0.5 shrink-0 tabular-nums">
                           {dim.levelLabel}
                         </span>
                       </div>
@@ -441,7 +441,7 @@ export default function OverviewWorkspace() {
                         <p className="text-xs sm:text-sm font-semibold text-neutral-950 dark:text-white truncate">
                           {task.title}
                         </p>
-                        <p className="text-[11px] font-mono text-neutral-500 dark:text-neutral-400 truncate tabular-nums">
+                        <p className="text-[11px] font-sans text-neutral-500 dark:text-neutral-400 truncate tabular-nums">
                           {task.facetName || "Dimensión general"}
                           {task.dueDate ? ` · ${task.dueDate}` : ""}
                         </p>
@@ -461,7 +461,7 @@ export default function OverviewWorkspace() {
                           }
                           title="Completada (100%)"
                           aria-label="Completada"
-                          className="w-8 h-8 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 active:scale-[0.94] transition-[background-color,transform] duration-150 flex items-center justify-center disabled:opacity-50"
+                          className="ygt-glass-icon-btn ygt-glass-pill-success w-8 h-8"
                         >
                           <Check className="w-3.5 h-3.5" />
                         </button>
@@ -471,7 +471,7 @@ export default function OverviewWorkspace() {
                           onClick={() => handleQuickEvaluate(task.id, "half")}
                           title="Parcial (50%)"
                           aria-label="Parcial"
-                          className="w-8 h-8 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 active:scale-[0.94] transition-[background-color,transform] duration-150 flex items-center justify-center disabled:opacity-50"
+                          className="ygt-glass-icon-btn ygt-glass-pill-warn w-8 h-8"
                         >
                           <Minus className="w-3.5 h-3.5" />
                         </button>
@@ -481,7 +481,7 @@ export default function OverviewWorkspace() {
                           onClick={() => handleQuickEvaluate(task.id, "missed")}
                           title="Fallida (0%)"
                           aria-label="Fallida"
-                          className="w-8 h-8 rounded-full border border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 active:scale-[0.94] transition-[background-color,transform] duration-150 flex items-center justify-center disabled:opacity-50"
+                          className="ygt-glass-icon-btn ygt-glass-pill-danger w-8 h-8"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -543,7 +543,7 @@ export default function OverviewWorkspace() {
                       <p className="text-[11px] font-heading font-bold uppercase text-neutral-950 dark:text-white truncate">
                         {m.title}
                       </p>
-                      <p className="text-[10px] font-mono text-neutral-500 tabular-nums">
+                      <p className="text-[11px] font-sans text-neutral-500 tabular-nums">
                         {m.date}
                       </p>
                     </div>

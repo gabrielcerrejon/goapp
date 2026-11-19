@@ -47,7 +47,7 @@ Este documento define la identidad visual, tokens de diseño y especificaciones 
 * **Subtítulos, Telemetría & Badges (`Chivo`):**
   * Pesos: Bold (700), ExtraBold (800)
   * Uso: Etiquetas de categoría, stock badges (`-50%`), contadores de flash drop, etiquetas técnicas con tracking ancho en mayúsculas (`tracking-wider`).
-* **Cuerpo de Texto y UI (`Inter`):**
+* **Cuerpo de Texto, UI y Microtipografía (`Google Sans` & `Inter`):**
   * Pesos: Regular (400), Medium (500), SemiBold (600), Bold (700)
   * Uso: Navegación, descripciones de material, precios, selectores de talla, formularios y checkout.
 

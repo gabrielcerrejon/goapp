@@ -8,6 +8,7 @@ import PageRenderer from '@/components/builder/PageRenderer';
 import { DEFAULT_CANONICAL_SECTIONS } from '@/lib/builder/schema';
 import Footer from '@/components/storefront/Footer';
 import useI18n from '@/hooks/useI18n';
+import { BrandFlatDot } from '@/components/shared/Vector3DShapes';
 
 const SECTION_NAV_LABELS = {
   "es-ES": [
@@ -244,12 +245,7 @@ export default function HomePage() {
     return (
       <div className="w-full h-[calc(100dvh-4rem)] sm:h-[calc(100dvh-5rem)] flex items-center justify-center bg-background">
         <div className="flex items-center gap-3 animate-pulse">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/assets/3d-cyan-sphere.png"
-            alt=""
-            className="w-5 h-5 object-contain shrink-0"
-          />
+          <BrandFlatDot size={20} className="w-5 h-5" />
           <span className="font-heading font-black text-base tracking-[-0.03em] uppercase text-neutral-950 dark:text-white">
             YOU GOT THIS
           </span>

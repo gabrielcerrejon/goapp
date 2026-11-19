@@ -190,7 +190,7 @@ export default function MomentsGalleryWorkspace() {
         <div className="ygt-bezel-core bg-white dark:bg-neutral-900/95 border border-neutral-200/70 dark:border-white/[0.08] p-6 sm:p-8 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
-              <div className="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-widest text-neutral-500 tabular-nums">
+              <div className="inline-flex items-center gap-2 text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-500 tabular-nums">
                 <Camera className="w-3.5 h-3.5" />
                 <span>Registro Curado · Máx. {MAX_MOMENTS_PER_MONTH} al mes</span>
               </div>
@@ -231,7 +231,7 @@ export default function MomentsGalleryWorkspace() {
               <button
                 type="button"
                 onClick={() => setSelectedMonth((m) => shiftMonth(m, -1))}
-                className="p-2 rounded-full border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-neutral-800 active:scale-[0.95] transition-[transform,background-color] duration-150 cursor-pointer"
+                className="ygt-glass-icon-btn w-9 h-9"
                 aria-label="Mes anterior"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -242,7 +242,7 @@ export default function MomentsGalleryWorkspace() {
               <button
                 type="button"
                 onClick={() => setSelectedMonth((m) => shiftMonth(m, 1))}
-                className="p-2 rounded-full border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-neutral-800 active:scale-[0.95] transition-[transform,background-color] duration-150 cursor-pointer"
+                className="ygt-glass-icon-btn w-9 h-9"
                 aria-label="Mes siguiente"
               >
                 <ChevronRight className="w-4 h-4" />
@@ -256,7 +256,7 @@ export default function MomentsGalleryWorkspace() {
                 label="Cupo Mensual"
                 size="sm"
               />
-              <span className="block text-[10px] font-mono text-neutral-500 text-right tabular-nums">
+              <span className="block text-[11px] font-sans text-neutral-500 text-right tabular-nums">
                 {remainingSlots} {remainingSlots === 1 ? "espacio libre" : "espacios libres"} este mes
               </span>
             </div>
@@ -322,14 +322,14 @@ export default function MomentsGalleryWorkspace() {
                           alt={m.title}
                           className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-500"
                         />
-                        <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-black/80 text-white text-[10px] font-mono tabular-nums">
+                        <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-black/80 text-white text-[11px] font-sans font-medium tabular-nums">
                           #{idx + 1} · {m.date}
                         </span>
                       </div>
                     ) : (
                       <div className="relative h-32 w-full bg-neutral-100/90 dark:bg-neutral-950/70 flex items-center justify-center">
                         <Cyan3DSphere size={36} />
-                        <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-neutral-950/85 dark:bg-white/15 text-white text-[10px] font-mono tabular-nums">
+                        <span className="ygt-glass-pill absolute top-3 left-3 px-2.5 py-0.5 text-[11px] font-medium tabular-nums">
                           #{idx + 1} · {m.date}
                         </span>
                       </div>
@@ -337,7 +337,7 @@ export default function MomentsGalleryWorkspace() {
 
                     <div className="p-5 space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 font-semibold">
+                        <span className="ygt-glass-pill ygt-glass-pill-accent text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5">
                           {m.facetName || "Hazaña"}
                         </span>
                         <button

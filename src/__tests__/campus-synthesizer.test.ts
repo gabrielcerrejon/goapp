@@ -8,6 +8,9 @@ import {
   normalizeExtensionPayload,
   buildDeterministicCalendarEvent,
   diffAgainstEvaluatedRegistry,
+  isEffectiveDeadlinePast,
+  computeDeterministicDeliverableScore,
+  synthesizeTaskWithGroq,
 } from '../../lib/groq/campusSynthesizer';
 import { pushEvaluatedTasksToGoogleCalendar } from '../../lib/campus/googleCalendarPush';
 
@@ -75,7 +78,7 @@ describe('Campus Sync Synthesizer & Anti-Duplicate Calendar Engine', () => {
     expect(task.courseShort).toBe('Sistemas de Propulsion');
 
     const cal = buildDeterministicCalendarEvent(task);
-    expect(cal.colorId).toBe('11'); // Rojo universidad
+    expect(cal.colorId).toBeUndefined();
     expect(cal.summary).toBe('[Sistemas de Propulsion] Trabajo por Equipos Entrega Parcial');
     expect(cal.startIso).toBe('2026-12-01T22:00:00+01:00');
     expect(cal.endIso).toBe('2026-12-01T23:00:00+01:00');
@@ -105,7 +108,7 @@ describe('Campus Sync Synthesizer & Anti-Duplicate Calendar Engine', () => {
     expect(diffUpdated.toUpdate).toHaveLength(1);
   });
 
-  it('crea eventos rojos (#11), actualiza si cambia hash, salta duplicados y adopta eventos previos por extendedProperties', async () => {
+  it('crea eventos con el color elegido por defecto en Google Calendar, actualiza si cambia hash, salta duplicados y adopta eventos previos por extendedProperties', async () => {
     const taskNew = {
       taskKey: 'urjc_assign_100',
       title: 'Entrega 1',
@@ -113,7 +116,6 @@ describe('Campus Sync Synthesizer & Anti-Duplicate Calendar Engine', () => {
       shouldAddToCalendar: true,
       contentHash: 'hash_v1',
       calendarEvent: {
-        colorId: '11',
         summary: '[Propulsión] Entrega 1',
         description: 'Desc\n[CAMPUS_SYNC_KEY:urjc_assign_100]',
         startIso: '2026-12-01T22:00:00+01:00',
@@ -182,12 +184,12 @@ describe('Campus Sync Synthesizer & Anti-Duplicate Calendar Engine', () => {
     expect(markSyncedFn).toHaveBeenCalledTimes(2);
 
     const postCall = fetchCalls.find((c) => c.method === 'POST');
-    expect(postCall?.body?.colorId).toBe('11');
+    expect(postCall?.body?.colorId).toBeUndefined();
     expect(postCall?.body?.extendedProperties?.private?.campusTaskKey).toBe('urjc_assign_100');
 
     const patchCall = fetchCalls.find((c) => c.method === 'PATCH');
     expect(patchCall?.url).toContain('gcal_preexisting_300');
-    expect(patchCall?.body?.colorId).toBe('11');
+    expect(patchCall?.body?.colorId).toBeUndefined();
   });
 
   it('construye taskKey estable para URLs sin módulo estándar', () => {
@@ -197,5 +199,213 @@ describe('Campus Sync Synthesizer & Anti-Duplicate Calendar Engine', () => {
       url: '',
     });
     expect(k1).toBe('upm_c77_practica_2_compresor_axial');
+  });
+
+  it('retiene tareas con prórroga (lateDueIso futura) y descarta vencidas sin prórroga', () => {
+    const expiredNoLate = isEffectiveDeadlinePast(
+      '2026-11-18T23:59:00+01:00',
+      '',
+      refNow
+    );
+    const expiredWithOpenLate = isEffectiveDeadlinePast(
+      '2026-11-15T23:59:00+01:00',
+      '2026-11-22T23:59:00+01:00',
+      refNow
+    );
+    expect(expiredNoLate).toBe(true);
+    expect(expiredWithOpenLate).toBe(false);
+  });
+
+  it('calcula puntuación determinista (>50% entrega real vs <=50% aviso informativo)', () => {
+    const infoNotice = computeDeterministicDeliverableScore({
+      title: 'Aviso: Cambio de aula seminario',
+      type: 'notification',
+      submissionStatus: '',
+      dueIso: '',
+      url: '',
+      description: 'Se traslada la clase al aula 104.',
+    });
+    expect(infoNotice.deliverableProbability).toBeLessThanOrEqual(50);
+    expect(infoNotice.itemKind).toBe('info_notification');
+
+    const realAssign = computeDeterministicDeliverableScore({
+      title: 'Entrega Práctica 3: Turbina de Gas',
+      type: 'assign',
+      submissionStatus: 'Sin entregar',
+      dueIso: '2026-11-25T23:59:00+01:00',
+      url: 'https://www.aulavirtual.urjc.es/moodle/mod/assign/view.php?id=991',
+    });
+    expect(realAssign.deliverableProbability).toBeGreaterThan(50);
+    expect(realAssign.itemKind).toBe('deliverable');
+  });
+
+  it('aplica estrictamente el umbral >50% con respuesta Groq AI simulada', async () => {
+    const makeMockGroq = (mockPayload) => ({
+      chat: {
+        completions: {
+          create: vi.fn(async () => ({
+            choices: [{ message: { content: JSON.stringify(mockPayload) } }],
+          })),
+        },
+      },
+    });
+
+    const baseTask = {
+      taskKey: 'urjc_notice_50',
+      title: 'Recordatorio foro tutorías',
+      courseId: 254066,
+      courseName: '2356 - SISTEMAS DE PROPULSION - MAÑANA A - 1Q',
+      type: 'notification',
+      status: 'pendiente',
+      dueIso: '2026-11-26T23:59:00+01:00',
+      url: 'https://www.aulavirtual.urjc.es/moodle/mod/forum/discuss.php?d=5',
+      teachers: [],
+    };
+
+    const borderline50 = await synthesizeTaskWithGroq(baseTask, [], {
+      groqClient: makeMockGroq({
+        shortTitle: 'Foro tutorías',
+        courseShort: 'PROPULSIÓN',
+        itemKind: 'info_notification',
+        deliverableProbability: 50,
+        classificationReason: 'Mensaje informativo sin entregable evaluable',
+        summaryNote: 'Recordatorio de horarios de tutoría.',
+      }),
+      referenceNow: refNow,
+    });
+
+    expect(borderline50.deliverableProbability).toBe(50);
+    expect(borderline50.isDeliverable).toBe(false);
+    expect(borderline50.itemKind).toBe('info_notification');
+    expect(borderline50.shouldAddToCalendar).toBe(false);
+
+    const deliverable51 = await synthesizeTaskWithGroq(
+      {
+        ...baseTask,
+        taskKey: 'urjc_assign_51',
+        title: 'Entrega Informe Lab 2',
+        type: 'assign',
+        url: 'https://www.aulavirtual.urjc.es/moodle/mod/assign/view.php?id=808',
+      },
+      [],
+      {
+        groqClient: makeMockGroq({
+          shortTitle: 'Informe Lab 2',
+          courseShort: 'PROPULSIÓN',
+          itemKind: 'deliverable',
+          deliverableProbability: 51,
+          classificationReason: 'Práctica de laboratorio con buzón de entrega',
+          summaryNote: 'Subir PDF de resultados antes del cierre.',
+        }),
+        referenceNow: refNow,
+      }
+    );
+
+    expect(deliverable51.deliverableProbability).toBe(51);
+    expect(deliverable51.isDeliverable).toBe(true);
+    expect(deliverable51.itemKind).toBe('deliverable');
+    expect(deliverable51.shouldAddToCalendar).toBe(true);
+  });
+
+  it('filtra <=50%, vencidas sin entrega y solo hace PATCH (nunca POST) a entregadas en Google Calendar', async () => {
+    const fetchCalls: any[] = [];
+    const mockFetch = vi.fn(async (url: string, init: any) => {
+      const method = (init?.method || 'GET').toUpperCase();
+      const body = init?.body ? JSON.parse(init.body) : null;
+      fetchCalls.push({ url, method, body });
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ id: 'patched_id', status: 'confirmed' }),
+      };
+    });
+
+    const infoTask = {
+      taskKey: 'urjc_info_20',
+      title: 'Aviso cafetería escuela',
+      itemKind: 'info_notification',
+      deliverableProbability: 20,
+      isDeliverable: false,
+      status: 'pendiente',
+      dueIso: '2026-11-28T12:00:00+01:00',
+      calendarEvent: buildDeterministicCalendarEvent({
+        taskKey: 'urjc_info_20',
+        title: 'Aviso cafetería',
+        courseShort: 'URJC',
+        dueIso: '2026-11-28T12:00:00+01:00',
+      }),
+    };
+
+    const pastUnsubmittedTask = {
+      taskKey: 'urjc_past_95',
+      title: 'Práctica pasada sin entregar',
+      itemKind: 'deliverable',
+      deliverableProbability: 95,
+      isDeliverable: true,
+      isPastDue: true,
+      isSubmitted: false,
+      status: 'vencida',
+      dueIso: '2026-11-10T23:59:00+01:00',
+      calendarEvent: buildDeterministicCalendarEvent({
+        taskKey: 'urjc_past_95',
+        title: 'Práctica pasada',
+        courseShort: 'PROPULSIÓN',
+        dueIso: '2026-11-10T23:59:00+01:00',
+      }),
+    };
+
+    const submittedNoEvent = {
+      taskKey: 'urjc_done_new',
+      title: 'Entrega ya enviada antes de sincronizar',
+      itemKind: 'deliverable',
+      deliverableProbability: 98,
+      isDeliverable: true,
+      isSubmitted: true,
+      status: 'entregada',
+      dueIso: '2026-11-29T23:59:00+01:00',
+      calendarEvent: buildDeterministicCalendarEvent({
+        taskKey: 'urjc_done_new',
+        title: 'Entrega enviada',
+        courseShort: 'PROPULSIÓN',
+        dueIso: '2026-11-29T23:59:00+01:00',
+      }),
+    };
+
+    const submittedWithEvent = {
+      taskKey: 'urjc_done_existing',
+      title: 'Entrega recién completada',
+      itemKind: 'deliverable',
+      deliverableProbability: 98,
+      isDeliverable: true,
+      isSubmitted: true,
+      status: 'entregada',
+      calendarEventId: 'gcal_existing_777',
+      contentHash: 'hash_changed_submitted',
+      lastSyncedContentHash: 'hash_before_submitted',
+      dueIso: '2026-11-29T23:59:00+01:00',
+      calendarEvent: buildDeterministicCalendarEvent({
+        taskKey: 'urjc_done_existing',
+        title: '[ENTREGADA] Entrega',
+        courseShort: 'PROPULSIÓN',
+        dueIso: '2026-11-29T23:59:00+01:00',
+      }),
+    };
+
+    const markSyncedFn = vi.fn(async () => {});
+    const res = await pushEvaluatedTasksToGoogleCalendar({
+      accessToken: 'fake_oauth_token',
+      evaluatedTasks: [infoTask, pastUnsubmittedTask, submittedNoEvent, submittedWithEvent],
+      markSyncedFn,
+      fetchImpl: mockFetch as any,
+      now: refNow,
+    });
+
+    expect(res.ok).toBe(true);
+    expect(res.created).toBe(0);
+    expect(res.updated).toBe(1);
+    expect(res.skipped).toBe(3);
+    expect(fetchCalls.filter((c) => c.method === 'POST')).toHaveLength(0);
+    expect(fetchCalls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
+    expect(fetchCalls[0].url).toContain('gcal_existing_777');
   });
 });

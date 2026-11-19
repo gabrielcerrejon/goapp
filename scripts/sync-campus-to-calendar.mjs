@@ -1,5 +1,5 @@
 /**
- * Standalone CLI helper to push evaluated Campus Sync tasks to Google Calendar in red (colorId: "11").
+ * Standalone CLI helper to push evaluated Campus Sync tasks to Google Calendar.
  * Usage:
  *   node scripts/sync-campus-to-calendar.mjs --uid <FIREBASE_UID> --google-token <OAUTH_ACCESS_TOKEN>
  */
@@ -63,7 +63,7 @@ async function main() {
     markSyncedFn: (taskKey, calInfo) => markEvaluatedTaskCalendarSynced(uid, taskKey, calInfo),
   });
 
-  console.log('Resultado Google Calendar (color rojo #11):', JSON.stringify(result, null, 2));
+  console.log('Resultado Google Calendar:', JSON.stringify(result, null, 2));
 }
 
 main().catch((err) => {

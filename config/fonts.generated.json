@@ -1,7 +1,7 @@
 {
   "source": "design.md",
   "note": "GENERADO por scripts/generate-fonts.mjs. No editar a mano: declara las fuentes en design.md.",
-  "googleFontsHref": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;700&family=Exo+2:ital,wght@0,400;0,700;1,400;1,700&family=Chivo:ital,wght@0,400;0,700;1,400;1,700&display=swap",
+  "googleFontsHref": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;700&family=Exo+2:ital,wght@0,400;0,700;1,400;1,700&family=Chivo:ital,wght@0,400;0,700;1,400;1,700&family=Google+Sans:ital,wght@0,400;0,700;1,400;1,700&display=swap",
   "fonts": [
     {
       "id": "pf:space-grotesk",
@@ -27,6 +27,15 @@
       "family": "Chivo",
       "css": "'Chivo', sans-serif",
       "role": "Subtítulos, Telemetría & Badges",
+      "hasBold": true,
+      "hasItalic": true
+    },
+    {
+      "id": "pf:google-sans",
+      "label": "Google Sans",
+      "family": "Google Sans",
+      "css": "'Google Sans', sans-serif",
+      "role": "Cuerpo de Texto, UI y Microtipografía",
       "hasBold": true,
       "hasItalic": true
     }

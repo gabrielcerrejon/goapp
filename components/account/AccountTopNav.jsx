@@ -17,6 +17,7 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
+import { BrandFlatDot } from "@/components/shared/Vector3DShapes";
 
 export default function AccountTopNav() {
   const pathname = usePathname();
@@ -172,13 +173,7 @@ export default function AccountTopNav() {
             style={{ transition: "transform 160ms var(--ease-out)" }}
             aria-label="Resumen de YOU GOT THIS"
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/assets/3d-cyan-sphere.png"
-              alt=""
-              className="w-4 h-4 sm:w-5 sm:h-5 object-contain shrink-0"
-              style={{ transition: "transform 220ms var(--ease-out)" }}
-            />
+            <BrandFlatDot size={18} className="w-4 h-4 sm:w-5 sm:h-5" />
             <span className="font-heading font-black text-base tracking-[-0.03em] uppercase text-neutral-950 dark:text-white">
               YOU GOT THIS
             </span>
@@ -295,12 +290,7 @@ export default function AccountTopNav() {
             className="flex items-center gap-2.5 pl-1 min-w-0 min-h-[44px] focus:outline-none active:scale-[0.98]"
             style={{ transition: "transform 160ms var(--ease-out)" }}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/assets/3d-cyan-sphere.png"
-              alt=""
-              className="w-4 h-4 object-contain shrink-0"
-            />
+            <BrandFlatDot size={16} className="w-4 h-4" />
             <span className="font-heading font-black text-sm tracking-tight uppercase text-neutral-950 dark:text-white truncate">
               {activeMobileTitle}
             </span>
@@ -386,17 +376,12 @@ export default function AccountTopNav() {
           {/* Identidad YOU GOT THIS + Usuario */}
           <div className="flex items-center justify-between pb-3 border-b border-neutral-200/70 dark:border-white/10">
             <div className="flex items-center gap-2.5">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/assets/3d-cyan-sphere.png"
-                alt=""
-                className="w-3.5 h-3.5 object-contain shrink-0"
-              />
+              <BrandFlatDot size={14} className="w-3.5 h-3.5" />
               <span className="font-heading font-black text-xs tracking-[-0.02em] uppercase text-neutral-950 dark:text-white">
                 YOU GOT THIS
               </span>
             </div>
-            <span className="text-[11px] font-mono text-neutral-500 truncate max-w-[140px]">
+            <span className="text-[11px] font-sans text-neutral-500 truncate max-w-[140px]">
               {userData?.firstName || user?.displayName || user?.email}
             </span>
           </div>

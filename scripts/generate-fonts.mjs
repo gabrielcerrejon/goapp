@@ -27,6 +27,7 @@ const BASIC_FAMILIES = new Set(['inter', 'georgia', 'times new roman', 'serif', 
  * Familias desconocidas: se asume regular + negrita y SIN cursiva real (carga segura).
  */
 const CAPABILITIES = {
+  'google sans': { bold: true, italic: true, generic: 'sans-serif' },
   'space grotesk': { bold: true, italic: false, generic: 'sans-serif' },
   'exo 2': { bold: true, italic: true, generic: 'sans-serif' },
   chivo: { bold: true, italic: true, generic: 'sans-serif' },

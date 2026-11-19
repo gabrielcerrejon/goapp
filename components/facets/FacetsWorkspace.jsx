@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useLayoutEffect, useCallback } from 'react';
 import useFacets from '@/hooks/useFacets';
 import useTasks from '@/hooks/useTasks';
+import CampusSyncPanel from '@/components/account/CampusSyncPanel';
 import {
   LevelShapeIcon,
   Cyan3DCylinderBar,
@@ -443,10 +444,10 @@ export default function FacetsWorkspace() {
         <div className="ygt-bezel-shell bg-neutral-100/80 dark:bg-white/[0.04] border border-neutral-200 dark:border-neutral-800">
           <div className="ygt-bezel-core p-8 bg-white dark:bg-neutral-900/95">
             <Layers className="w-10 h-10 mx-auto text-neutral-400 mb-3" />
-            <h2 className="text-base font-mono font-bold uppercase tracking-wider text-neutral-900 dark:text-white">
+            <h2 className="text-base font-heading font-bold uppercase tracking-wider text-neutral-900 dark:text-white">
               Autenticación Requerida
             </h2>
-            <p className="mt-2 text-xs font-mono text-neutral-500 max-w-md mx-auto">
+            <p className="mt-2 text-xs font-sans text-neutral-500 max-w-md mx-auto">
               Las dimensiones, tareas y métricas de compromiso son datos privados e intrínsecos de cada usuario en Firebase.
             </p>
           </div>
@@ -523,7 +524,7 @@ export default function FacetsWorkspace() {
                 type="button"
                 onClick={handleSyncCalendar}
                 disabled={isSyncingCalendar}
-                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full text-xs font-heading font-semibold uppercase tracking-wider border border-neutral-300/80 dark:border-white/15 bg-white/70 dark:bg-neutral-900/80 hover:bg-neutral-100 dark:hover:bg-neutral-800 active:scale-[0.98] transition-[transform,background-color] duration-150 disabled:opacity-50 cursor-pointer"
+                className="ygt-glass-btn flex-1 sm:flex-initial gap-2 px-4 py-2 text-xs font-heading font-semibold uppercase tracking-wider"
                 title="Sincronizar eventos de Google Calendar"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isSyncingCalendar ? 'animate-spin' : ''}`} />
@@ -551,7 +552,7 @@ export default function FacetsWorkspace() {
       {activeTab === 'facets' && (
         <>
           {isFacetsLoading && facets.length === 0 ? (
-            <div className="py-20 text-center font-mono text-xs text-neutral-500">
+            <div className="py-20 text-center font-sans text-xs text-neutral-500">
               Cargando dimensiones desde Firebase...
             </div>
           ) : (
@@ -576,10 +577,10 @@ export default function FacetsWorkspace() {
                       <LevelShapeIcon level={avgLvl} size={18} className="shrink-0" />
                       <span>{facet.name}</span>
                       <span
-                        className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full tabular-nums ${
+                        className={`text-[11px] font-sans font-semibold px-2 py-0.5 rounded-full tabular-nums ${
                           isSelected
                             ? 'bg-white/20 dark:bg-neutral-950/20 text-white dark:text-neutral-950'
-                            : 'bg-neutral-200 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300'
+                            : 'ygt-glass-pill'
                         }`}
                       >
                         {elementsCount}
@@ -643,7 +644,7 @@ export default function FacetsWorkspace() {
                                   <span className="font-heading font-bold text-xs uppercase tracking-tight text-neutral-950 dark:text-white truncate">
                                     {facet.name}
                                   </span>
-                                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-neutral-200/80 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 font-bold tabular-nums shrink-0">
+                                  <span className="ygt-glass-pill text-[11px] px-2 py-0.5 font-semibold tabular-nums shrink-0">
                                     {elementsCount}
                                   </span>
                                 </div>
@@ -701,7 +702,7 @@ export default function FacetsWorkspace() {
                                 className="shrink-0"
                               />
                               <div className="min-w-0">
-                                <span className="text-[10px] font-mono uppercase tracking-widest text-cyan-600 dark:text-cyan-400 tabular-nums">
+                                <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-cyan-600 dark:text-cyan-400 tabular-nums">
                                   Fase {selectedStageMeta.stage}: {selectedStageMeta.name} · LVL {selectedAvgLevel}
                                 </span>
                                 <h2 className="text-xl sm:text-2xl font-heading font-black uppercase text-neutral-950 dark:text-white truncate">
@@ -735,6 +736,10 @@ export default function FacetsWorkspace() {
                           />
                         </div>
                       </div>
+
+                      {/universidad|\buni\b|campus|facultad|grado|estudios/i.test(
+                        selectedFacet.name || ''
+                      ) && <CampusSyncPanel variant="university" />}
 
                       {/* Grid de Elementos */}
                       {(!selectedFacet.elements || selectedFacet.elements.length === 0) ? (
@@ -802,7 +807,7 @@ export default function FacetsWorkspace() {
                                       </div>
 
                                       {/* Badge de Nivel Touch Ergonómico */}
-                                      <div className="flex items-center rounded-xl border border-neutral-300/80 dark:border-white/15 overflow-hidden shrink-0 font-mono text-xs shadow-xs">
+                                      <div className="flex items-center rounded-xl border border-neutral-300/80 dark:border-white/15 overflow-hidden shrink-0 font-sans text-xs shadow-xs">
                                         <span className="px-2.5 py-1.5 bg-neutral-100 dark:bg-neutral-800 font-bold text-neutral-950 dark:text-white tabular-nums">
                                           LVL {elemLvl}
                                         </span>
@@ -836,7 +841,7 @@ export default function FacetsWorkspace() {
                                         {Object.entries(elem.characteristics).map(([key, val]) => (
                                           <span
                                             key={key}
-                                            className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 border border-neutral-200/80 dark:border-neutral-700/60"
+                                            className="ygt-glass-pill text-[11px] font-medium px-2.5 py-0.5"
                                           >
                                             {key}: {String(val)}
                                           </span>
@@ -1114,14 +1119,14 @@ export default function FacetsWorkspace() {
           {/* Feed de Tareas & Estados Interactivos */}
           {filteredTasks.length === 0 ? (
             <div className="py-16 rounded-3xl border border-dashed border-neutral-300 dark:border-neutral-800 text-center space-y-3">
-              <p className="text-xs font-mono text-neutral-500">
+              <p className="text-xs font-sans text-neutral-500">
                 No hay tareas en esta vista.
               </p>
               <div className="flex items-center justify-center gap-3">
                 <button
                   type="button"
                   onClick={handleSyncCalendar}
-                  className="text-xs font-mono font-bold uppercase underline underline-offset-4 text-neutral-900 dark:text-white cursor-pointer"
+                  className="text-xs font-sans font-bold uppercase underline underline-offset-4 text-neutral-900 dark:text-white cursor-pointer"
                 >
                   Sincronizar Google Calendar
                 </button>
@@ -1129,7 +1134,7 @@ export default function FacetsWorkspace() {
                 <button
                   type="button"
                   onClick={() => setIsTaskModalOpen(true)}
-                  className="text-xs font-mono font-bold uppercase underline underline-offset-4 text-neutral-900 dark:text-white cursor-pointer"
+                  className="text-xs font-sans font-bold uppercase underline underline-offset-4 text-neutral-900 dark:text-white cursor-pointer"
                 >
                   Añadir tarea manual
                 </button>
@@ -1155,7 +1160,7 @@ export default function FacetsWorkspace() {
                           </h3>
 
                           {/* Badge de Fuente */}
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full border border-neutral-200 dark:border-neutral-800 text-neutral-500 bg-neutral-50 dark:bg-neutral-900">
+                          <span className="ygt-glass-pill text-[11px] font-medium px-2.5 py-0.5">
                             {task.source === 'google_calendar' || task.source === 'calendar'
                               ? 'Google Calendar'
                               : 'Manual'}
@@ -1163,12 +1168,12 @@ export default function FacetsWorkspace() {
 
                           {/* Badge de Dimensión / Elemento Asignado */}
                           {task.facetName ? (
-                            <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 border border-neutral-200 dark:border-neutral-700 font-bold">
+                            <span className="ygt-glass-pill ygt-glass-pill-accent text-[11px] font-semibold px-2.5 py-0.5">
                               {task.facetName}
                               {task.elementName ? ` > ${task.elementName}` : ''}
                             </span>
                           ) : (
-                            <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full border border-dashed border-neutral-300 dark:border-neutral-700 text-neutral-400">
+                            <span className="ygt-glass-pill text-[11px] font-medium px-2.5 py-0.5 opacity-75">
                               Sin asignar a dimensión
                             </span>
                           )}
@@ -1187,7 +1192,7 @@ export default function FacetsWorkspace() {
                         <button
                           type="button"
                           onClick={() => handleSetTaskStatus(task, 'completed')}
-                          className={`flex items-center justify-center w-7 h-7 rounded-full font-mono font-bold text-xs transition-colors ${
+                          className={`flex items-center justify-center w-7 h-7 rounded-full font-sans font-bold text-xs transition-colors ${
                             task.status === 'completed'
                               ? 'bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 shadow-sm'
                               : 'text-neutral-400 hover:text-neutral-950 dark:hover:text-white'
@@ -1215,7 +1220,7 @@ export default function FacetsWorkspace() {
                         <button
                           type="button"
                           onClick={() => handleSetTaskStatus(task, 'missed')}
-                          className={`flex items-center justify-center w-7 h-7 rounded-full font-mono font-bold text-xs transition-colors ${
+                          className={`flex items-center justify-center w-7 h-7 rounded-full font-sans font-bold text-xs transition-colors ${
                             task.status === 'missed'
                               ? 'bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 shadow-sm'
                               : 'text-neutral-400 hover:text-neutral-950 dark:hover:text-white'
@@ -1228,7 +1233,7 @@ export default function FacetsWorkspace() {
                     </div>
 
                     {/* Fila Inferior: Análisis de Groq AI & Acciones */}
-                    <div className="pt-3 border-t border-neutral-100 dark:border-neutral-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-mono">
+                    <div className="pt-3 border-t border-neutral-100 dark:border-neutral-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-sans">
                       {/* Estado del Agente Groq AI */}
                       {task.groqOutputRaw ? (
                         <div className="flex-1 bg-neutral-100/70 dark:bg-neutral-900/50 p-3 rounded-xl border border-neutral-200/80 dark:border-neutral-800 space-y-1">
@@ -1238,32 +1243,32 @@ export default function FacetsWorkspace() {
                               Groq AI Asociación
                             </span>
                             {task.status === 'completed' && (
-                              <span className="text-[10px] px-2 py-0.2 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 font-bold">
+                              <span className="ygt-glass-pill ygt-glass-pill-success text-[10px] px-2 py-0.5 font-semibold">
                                 +1 Progreso
                               </span>
                             )}
                             {task.status === 'half' && (
-                              <span className="text-[10px] px-2 py-0.2 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800 font-bold">
+                              <span className="ygt-glass-pill ygt-glass-pill-warn text-[10px] px-2 py-0.5 font-semibold">
                                 0 Neutro
                               </span>
                             )}
                             {task.status === 'missed' && (
-                              <span className="text-[10px] px-2 py-0.2 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 font-bold">
+                              <span className="ygt-glass-pill ygt-glass-pill-danger text-[10px] px-2 py-0.5 font-semibold">
                                 -1 Caída
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] font-mono font-semibold text-neutral-900 dark:text-white">
+                          <p className="text-[11px] font-sans font-semibold text-neutral-900 dark:text-white">
                             {task.groqOutputRaw}
                           </p>
                         </div>
                       ) : !isGroqConnected || task.groqStatus === 'not_connected' ? (
-                        <div className="flex items-center gap-2 text-neutral-500 font-mono text-[11px] py-1">
+                        <div className="flex items-center gap-2 text-neutral-500 font-sans text-[11px] py-1">
                           <span className="w-1.5 h-1.5 rounded-full bg-neutral-400 dark:bg-neutral-600" />
                           <span>No se ha conectado el agente de IA.</span>
                         </div>
                       ) : (
-                        <div className="flex items-center gap-2 text-neutral-500 font-mono text-[11px] py-1">
+                        <div className="flex items-center gap-2 text-neutral-500 font-sans text-[11px] py-1">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
                           <span>Listo para asociar faceta y subfaceta con Groq AI.</span>
                         </div>
@@ -1275,7 +1280,7 @@ export default function FacetsWorkspace() {
                           type="button"
                           onClick={() => handleRunGroqAnalysis(task)}
                           disabled={isGroqRunning}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-heading font-bold uppercase tracking-wider border border-neutral-300/80 dark:border-white/15 hover:border-neutral-900 dark:hover:border-white bg-transparent transition-colors disabled:opacity-50 cursor-pointer"
+                          className="ygt-glass-btn gap-1.5 px-3.5 py-1.5 text-[11px] font-heading font-bold uppercase tracking-wider"
                         >
                           <Sparkles className={`w-3 h-3 ${isGroqRunning ? 'animate-spin' : ''}`} />
                           {isGroqRunning ? 'Analizando...' : 'Analizar con Groq AI'}
@@ -1314,13 +1319,13 @@ export default function FacetsWorkspace() {
                 <button
                   type="button"
                   onClick={() => setIsFacetModalOpen(false)}
-                  className="p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-400 hover:text-neutral-950 dark:hover:text-white transition-colors cursor-pointer"
+                  className="ygt-glass-icon-btn w-8 h-8 text-neutral-500 dark:text-neutral-300"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <form onSubmit={handleSaveFacet} className="space-y-4 font-mono text-xs">
+              <form onSubmit={handleSaveFacet} className="space-y-4 font-sans text-xs">
                 <div>
                   <label className="block text-neutral-500 uppercase tracking-wider mb-1.5">
                     Nombre de la Dimensión *
@@ -1353,7 +1358,7 @@ export default function FacetsWorkspace() {
                   <button
                     type="button"
                     onClick={() => setIsFacetModalOpen(false)}
-                    className="px-4 py-2 rounded-full border border-neutral-300 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 uppercase font-heading font-bold transition-colors cursor-pointer"
+                    className="ygt-glass-btn px-4 py-2 text-xs font-heading font-bold uppercase tracking-wider"
                   >
                     Cancelar
                   </button>
@@ -1385,13 +1390,13 @@ export default function FacetsWorkspace() {
                 <button
                   type="button"
                   onClick={() => setIsElementModalOpen(false)}
-                  className="p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-400 hover:text-neutral-950 dark:hover:text-white transition-colors cursor-pointer"
+                  className="ygt-glass-icon-btn w-8 h-8 text-neutral-500 dark:text-neutral-300"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <form onSubmit={handleSaveElement} className="space-y-4 font-mono text-xs">
+              <form onSubmit={handleSaveElement} className="space-y-4 font-sans text-xs">
                 <div>
                   <label className="block text-neutral-500 uppercase tracking-wider mb-1.5">
                     Nombre del Elemento *
@@ -1453,7 +1458,7 @@ export default function FacetsWorkspace() {
                   <button
                     type="button"
                     onClick={() => setIsElementModalOpen(false)}
-                    className="px-4 py-2 rounded-full border border-neutral-300 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 uppercase font-heading font-bold transition-colors cursor-pointer"
+                    className="ygt-glass-btn px-4 py-2 text-xs font-heading font-bold uppercase tracking-wider"
                   >
                     Cancelar
                   </button>
@@ -1485,13 +1490,13 @@ export default function FacetsWorkspace() {
                 <button
                   type="button"
                   onClick={() => setIsTaskModalOpen(false)}
-                  className="p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-400 hover:text-neutral-950 dark:hover:text-white transition-colors cursor-pointer"
+                  className="ygt-glass-icon-btn w-8 h-8 text-neutral-500 dark:text-neutral-300"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <form onSubmit={handleSaveTask} className="space-y-4 font-mono text-xs">
+              <form onSubmit={handleSaveTask} className="space-y-4 font-sans text-xs">
                 <div>
                   <label className="block text-neutral-500 uppercase tracking-wider mb-1.5">
                     Título de la Tarea *
@@ -1558,7 +1563,7 @@ export default function FacetsWorkspace() {
                   <button
                     type="button"
                     onClick={() => setIsTaskModalOpen(false)}
-                    className="px-4 py-2 rounded-full border border-neutral-300 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 uppercase font-heading font-bold transition-colors cursor-pointer"
+                    className="ygt-glass-btn px-4 py-2 text-xs font-heading font-bold uppercase tracking-wider"
                   >
                     Cancelar
                   </button>

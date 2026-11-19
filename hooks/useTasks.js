@@ -301,9 +301,51 @@ export default function useTasks() {
   }, [uid, getFirebaseAuthHeaders]);
 
   /**
-   * Añade o actualiza en Google Calendar (color rojo #11 - Universidad) las tareas evaluadas sin duplicar.
+   * Añade o actualiza en Google Calendar las tareas evaluadas sin duplicar.
    */
-  const pushCampusTasksToGoogleCalendar = useCallback(async () => {
+  const updateCampusSyncSettings = useCallback(
+    async (partialSettings = {}) => {
+      if (!uid) throw new Error('Usuario no autenticado.');
+      const headers = await getFirebaseAuthHeaders();
+      const res = await fetch('/api/campus/settings', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ uid, ...partialSettings }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'No se pudo guardar la configuración del campus');
+      }
+      campusStatusCacheRef.current = { uid: null, fetchedAt: 0, data: null };
+      return data.settings;
+    },
+    [uid, getFirebaseAuthHeaders]
+  );
+
+  const reevaluateCampusTasks = useCallback(
+    async (forceAll = false) => {
+      if (!uid) throw new Error('Usuario no autenticado.');
+      const headers = await getFirebaseAuthHeaders();
+      const res = await fetch('/api/campus/sync-status', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ uid, action: 'reevaluate', forceAll: Boolean(forceAll) }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'No se pudieron reevaluar las tareas con IA');
+      }
+      campusStatusCacheRef.current = {
+        uid,
+        fetchedAt: Date.now(),
+        data,
+      };
+      return data;
+    },
+    [uid, getFirebaseAuthHeaders]
+  );
+
+  const pushCampusTasksToGoogleCalendar = useCallback(async ({ silent = false } = {}) => {
     if (!uid) throw new Error('Usuario no autenticado.');
     setIsPushingCampusCalendar(true);
     try {
@@ -331,6 +373,9 @@ export default function useTasks() {
       };
 
       if (!accessToken && !isDevMode()) {
+        if (silent) {
+          return { ok: false, skipped: true, needsGoogleAuth: true };
+        }
         accessToken = await requestWriteToken();
       }
 
@@ -342,6 +387,9 @@ export default function useTasks() {
       });
 
       if ((res.status === 401 || res.status === 400) && !isDevMode()) {
+        if (silent) {
+          return { ok: false, skipped: true, needsGoogleAuth: true };
+        }
         const freshToken = await requestWriteToken();
         if (freshToken) {
           res = await fetch('/api/campus/push-calendar', {
@@ -464,6 +512,8 @@ export default function useTasks() {
     syncCalendarEvents,
     getCampusSyncStatus,
     generateCampusSyncToken,
+    updateCampusSyncSettings,
+    reevaluateCampusTasks,
     pushCampusTasksToGoogleCalendar,
   };
 }

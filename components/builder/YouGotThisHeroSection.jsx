@@ -165,7 +165,7 @@ export default function YouGotThisHeroSection({
           <a
             href={ctaSecondaryUrl}
             onClick={isEditMode ? (e) => e.preventDefault() : undefined}
-            className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full border border-neutral-300/80 dark:border-white/25 bg-white/75 dark:bg-white/[0.08] backdrop-blur-md text-xs sm:text-sm font-heading font-semibold uppercase tracking-wider text-neutral-900 dark:text-white hover:bg-neutral-100/90 dark:hover:bg-white/[0.15] transition-all duration-200"
+            className="ygt-glass-btn gap-2 px-7 py-3.5 text-xs sm:text-sm font-heading font-semibold uppercase tracking-wider"
           >
             <span>{ctaSecondaryText}</span>
           </a>

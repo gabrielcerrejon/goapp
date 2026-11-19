@@ -12,7 +12,7 @@ export default function Pagination({ currentPage, totalPages, onPageChange }) {
       >
         Anterior
       </button>
-      <span className="text-xs font-mono uppercase tracking-wider text-zinc-500 px-2">
+      <span className="text-xs font-sans font-medium uppercase tracking-wider text-zinc-500 px-2 tabular-nums">
         Pág. {currentPage} / {totalPages}
       </span>
       <button

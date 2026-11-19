@@ -29,7 +29,7 @@ export async function POST(request) {
         {
           ok: false,
           requiresGoogleToken: true,
-          error: 'Se requiere permiso de Google Calendar para añadir las entregas en rojo.',
+          error: 'Se requiere permiso de Google Calendar para añadir las entregas.',
         },
         { status: 400, headers: corsHeaders }
       );

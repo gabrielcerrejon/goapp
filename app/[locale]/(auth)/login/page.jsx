@@ -265,6 +265,38 @@ export default function LoginPage() {
       };
     }
 
+    if (code === 'auth/configuration-not-found' || code === 'auth/operation-not-allowed') {
+      return {
+        type: 'firebase-config',
+        title: currentLocale === 'es-ES'
+          ? 'Firebase Auth no habilitado en el proyecto'
+          : currentLocale === 'fr-FR'
+          ? 'Firebase Auth non activé sur le projet'
+          : 'Firebase Auth not enabled on project',
+        message: currentLocale === 'es-ES'
+          ? 'Activa Authentication (Email/Contraseña y Google) en Firebase Console para este proyecto antes de iniciar sesión.'
+          : currentLocale === 'fr-FR'
+          ? 'Activez Authentication (Email/Mot de passe et Google) dans Firebase Console pour ce projet.'
+          : 'Enable Authentication (Email/Password and Google) in Firebase Console for this project before signing in.',
+      };
+    }
+
+    if (code === 'auth/unauthorized-domain') {
+      return {
+        type: 'unauthorized-domain',
+        title: currentLocale === 'es-ES'
+          ? 'Dominio no autorizado en Firebase'
+          : currentLocale === 'fr-FR'
+          ? 'Domaine non autorisé dans Firebase'
+          : 'Unauthorized domain in Firebase',
+        message: currentLocale === 'es-ES'
+          ? 'Añade este dominio (por ejemplo localhost) en Firebase Console → Authentication → Settings → Authorized domains.'
+          : currentLocale === 'fr-FR'
+          ? 'Ajoutez ce domaine dans Firebase Console → Authentication → Settings → Authorized domains.'
+          : 'Add this domain (e.g. localhost) under Firebase Console → Authentication → Settings → Authorized domains.',
+      };
+    }
+
     // Fallback genérico sin exponer detalles técnicos ni stack traces
     return {
       type: 'generic',

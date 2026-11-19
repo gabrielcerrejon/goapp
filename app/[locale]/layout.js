@@ -219,11 +219,11 @@ export default async function RootLayout({ children, params }) {
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
-        {/* Google Fonts preconnect & preload for Space Grotesk, Chivo, Inter, Exo 2 */}
+        {/* Google Fonts preconnect & preload for Google Sans, Space Grotesk, Chivo, Inter, Exo 2 */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Chivo:ital,wght@0,400;0,700;0,900;1,700&family=Exo+2:ital,wght@0,600;0,700;0,800;0,900;1,700;1,800;1,900&family=Inter:ital,wght@0,300..900;1,300..900&family=Space+Grotesk:wght@500;600;700&display=swap" />
-        <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Chivo:ital,wght@0,400;0,700;0,900;1,700&family=Exo+2:ital,wght@0,600;0,700;0,800;0,900;1,700;1,800;1,900&family=Inter:ital,wght@0,300..900;1,300..900&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+        <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Chivo:ital,wght@0,400;0,700;0,900;1,700&family=Exo+2:ital,wght@0,600;0,700;0,800;0,900;1,700;1,800;1,900&family=Google+Sans:ital,wght@0,400..700;1,400..700&family=Inter:ital,wght@0,300..900;1,300..900&family=Space+Grotesk:wght@500;600;700&display=swap" />
+        <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Chivo:ital,wght@0,400;0,700;0,900;1,700&family=Exo+2:ital,wght@0,600;0,700;0,800;0,900;1,700;1,800;1,900&family=Google+Sans:ital,wght@0,400..700;1,400..700&family=Inter:ital,wght@0,300..900;1,300..900&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
         {PROJECT_FONTS_HREF ? <link href={PROJECT_FONTS_HREF} rel="stylesheet" /> : null}
         {/* Stripe.js early loading & preconnect to minimize latency and avoid render blocking */}
         <link rel="preconnect" href="https://js.stripe.com" />

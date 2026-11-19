@@ -11,13 +11,47 @@ import {
   ArrowRight,
   CalendarPlus,
   Check,
+  CheckCircle2,
+  Clock,
   Copy,
   Download,
   ExternalLink,
   GraduationCap,
   KeyRound,
+  Layers,
   RefreshCw,
 } from "lucide-react";
+
+const CAMPUS_UNIVERSITIES = [
+  { id: "urjc", label: "URJC — Universidad Rey Juan Carlos" },
+  { id: "upm", label: "UPM — Universidad Politécnica de Madrid" },
+  { id: "uam", label: "UAM — Universidad Autónoma de Madrid" },
+  { id: "uc3m", label: "UC3M — Aula Global (Carlos III)" },
+  { id: "ucm", label: "UCM — Campus Virtual (Complutense)" },
+  { id: "comillas", label: "Comillas — SIFO (Pontificia Comillas)" },
+  { id: "custom", label: "Otra universidad (Moodle)" },
+];
+
+function isDeliverableTask(task) {
+  if (!task) return false;
+  if (typeof task.deliverableProbability === "number") {
+    return (
+      task.deliverableProbability > 50 &&
+      task.itemKind !== "info_notification" &&
+      task.isDeliverable !== false
+    );
+  }
+  return task.isDeliverable !== false && task.itemKind !== "info_notification";
+}
+
+function isSubmittedTask(task) {
+  return Boolean(task?.isSubmitted || task?.status === "entregada");
+}
+
+function isPastUnsubmittedTask(task) {
+  if (!task || isSubmittedTask(task)) return false;
+  return Boolean(task.isPastDue || task.status === "vencida");
+}
 
 function formatShortTimestamp(iso) {
   if (!iso) return "Sin registros";
@@ -93,7 +127,7 @@ function CopyFieldButton({ value, label }) {
         type="button"
         onClick={handleCopy}
         aria-label={label}
-        className="min-w-[28px] min-h-[28px] px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-900 text-[11px] font-mono text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 active:scale-[0.98] transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] inline-flex items-center gap-1.5 cursor-pointer"
+        className="ygt-glass-btn min-w-[28px] min-h-[28px] px-3 py-1 text-[11px] font-sans font-semibold gap-1.5"
       >
         {copied ? (
           <Check className="w-3.5 h-3.5 text-emerald-500" aria-hidden="true" />
@@ -104,7 +138,7 @@ function CopyFieldButton({ value, label }) {
       </button>
       <span
         role="status"
-        className={`text-[10px] font-mono transition-opacity duration-150 ${
+        className={`text-[11px] font-sans font-medium transition-opacity duration-150 ${
           copied || failed ? "opacity-100" : "opacity-0 pointer-events-none w-0 overflow-hidden"
         } ${failed ? "text-red-500" : "text-emerald-600 dark:text-emerald-400"}`}
       >
@@ -122,14 +156,18 @@ export default function CampusSyncPanel({ variant = "full" }) {
   const {
     getCampusSyncStatus,
     generateCampusSyncToken,
+    updateCampusSyncSettings,
+    reevaluateCampusTasks,
     pushCampusTasksToGoogleCalendar,
     isPushingCampusCalendar,
   } = useTasks();
 
   const [campusData, setCampusData] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
   const [generatingToken, setGeneratingToken] = useState(false);
   const [freshToken, setFreshToken] = useState("");
+  const [setupOpen, setSetupOpen] = useState(false);
   const [appOrigin, setAppOrigin] = useState("http://localhost:3000");
 
   useEffect(() => {
@@ -140,13 +178,17 @@ export default function CampusSyncPanel({ variant = "full" }) {
 
   const loadStatus = useCallback(
     async (force = false) => {
-      if (!uid) return;
+      if (!uid) return null;
       setLoading(true);
       try {
         const res = await getCampusSyncStatus(force);
         if (res?.ok) setCampusData(res);
-      } catch {
-        // Keep silent on initial load if unconfigured
+        return res;
+      } catch (err) {
+        if (force) {
+          toast.error(err?.message || "No se pudo consultar el estado de Campus Sync.");
+        }
+        return null;
       } finally {
         setLoading(false);
       }
@@ -167,7 +209,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
         const res = await getCampusSyncStatus(false);
         if (active && res?.ok) setCampusData(res);
       } catch {
-        // Silent fallback
+        // Silent initial mount fallback
       }
     })();
     return () => {
@@ -181,7 +223,8 @@ export default function CampusSyncPanel({ variant = "full" }) {
       const res = await generateCampusSyncToken();
       if (res?.token) {
         setFreshToken(res.token);
-        toast.success("Token de vinculación generado. Pégalo en la extensión.");
+        setSetupOpen(true);
+        toast.success("Token generado. Pégalo en la extensión del navegador.");
         await loadStatus(true);
       }
     } catch (err) {
@@ -191,14 +234,110 @@ export default function CampusSyncPanel({ variant = "full" }) {
     }
   };
 
+  const handleSaveSettings = async (patch, successMessage) => {
+    if (!uid) {
+      toast.error("Inicia sesión para guardar la configuración.");
+      return;
+    }
+    setSavingSettings(true);
+    try {
+      const updated = await updateCampusSyncSettings(patch);
+      setCampusData((prev) =>
+        prev
+          ? { ...prev, settings: { ...(prev.settings || {}), ...(updated || patch) } }
+          : prev
+      );
+      if (successMessage) toast.success(successMessage);
+    } catch (err) {
+      toast.error(err?.message || "No se pudo guardar la configuración.");
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleRefresh = async () => {
+    if (!uid) {
+      toast.error("Inicia sesión para actualizar tus entregas universitarias.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const statusRes = await getCampusSyncStatus(true);
+      if (statusRes?.ok) setCampusData(statusRes);
+
+      const hasToken = Boolean(statusRes?.tokenMeta?.hasToken || freshToken);
+      const hasSnapshot = Boolean(
+        statusRes?.snapshotMeta?.syncedAt || statusRes?.syncStatus?.lastSuccessAt
+      );
+
+      if (!hasToken && !hasSnapshot) {
+        setSetupOpen(true);
+        toast(
+          "Aún no has vinculado tu token de extensión. Genéralo abajo y sincroniza desde el Aula Virtual."
+        );
+        return;
+      }
+
+      const reevalRes = await reevaluateCampusTasks(false);
+      let finalData = reevalRes?.ok ? reevalRes : statusRes;
+
+      const updatedEvaluated = Array.isArray(finalData?.evaluatedTasks)
+        ? finalData.evaluatedTasks
+        : [];
+      const pendingReady = updatedEvaluated.filter(
+        (t) => isDeliverableTask(t) && !isSubmittedTask(t) && !isPastUnsubmittedTask(t)
+      );
+
+      let pushedCount = 0;
+      if (
+        finalData?.settings?.autoAddToGoogleCalendar !== false &&
+        pendingReady.length > 0
+      ) {
+        const pushRes = await pushCampusTasksToGoogleCalendar({ silent: true });
+        if (pushRes?.ok && !pushRes?.skipped) {
+          pushedCount = (pushRes.created || 0) + (pushRes.updated || 0);
+          if (pushedCount > 0) {
+            const refreshed = await getCampusSyncStatus(true);
+            if (refreshed?.ok) finalData = refreshed;
+          }
+        }
+      }
+
+      if (finalData?.ok) setCampusData(finalData);
+
+      const reevaluated = reevalRes?.reevaluatedCount || 0;
+      if (pushedCount > 0) {
+        toast.success(
+          `Actualizado · ${pendingReady.length} pendientes (>50%) · +${pushedCount} en Google Calendar`
+        );
+      } else if (reevaluated > 0) {
+        toast.success(
+          `Groq AI evaluó ${reevaluated} elementos · ${pendingReady.length} entregas pendientes`
+        );
+      } else if (hasSnapshot) {
+        toast.success(
+          `Estado actualizado · ${pendingReady.length} entregas pendientes (>50%)`
+        );
+      } else {
+        toast.success(
+          "Token activo. Abre tu Aula Virtual y pulsa Sincronizar en la extensión."
+        );
+      }
+    } catch (err) {
+      toast.error(err?.message || "No se pudo refrescar Campus Sync.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handlePushCalendar = async () => {
     try {
       const res = await pushCampusTasksToGoogleCalendar();
       const total = (res?.created || 0) + (res?.updated || 0);
       toast.success(
         total > 0
-          ? `Google Calendar (Rojo): ${res.created} creadas, ${res.updated} actualizadas`
-          : "Todas las entregas ya estaban al día en Google Calendar (Rojo)"
+          ? `Google Calendar: ${res.created} creadas, ${res.updated} actualizadas`
+          : "Todas las entregas pendientes (>50%) ya estaban al día en Google Calendar"
       );
       await loadStatus(true);
     } catch (err) {
@@ -207,9 +346,37 @@ export default function CampusSyncPanel({ variant = "full" }) {
   };
 
   const syncStatus = campusData?.syncStatus || {};
+  const settings = {
+    autoAddToGoogleCalendar: true,
+    preferredUniversityId: "urjc",
+    deliverableThreshold: 50,
+    ...(campusData?.settings || {}),
+  };
   const snapshotMeta = campusData?.snapshotMeta || null;
   const evaluatedTasks = campusData?.evaluatedTasks || [];
-  const summary = campusData?.summary || { totalTasks: 0, pendingTasks: 0, syncedCalendarCount: 0 };
+  const summary = campusData?.summary || {
+    totalTasks: 0,
+    pendingTasks: 0,
+    submittedTasks: 0,
+    filteredInfoCount: 0,
+    filteredPastCount: 0,
+    syncedCalendarCount: 0,
+  };
+
+  const pendingDeliverables = evaluatedTasks.filter(
+    (t) => isDeliverableTask(t) && !isSubmittedTask(t) && !isPastUnsubmittedTask(t)
+  );
+  const submittedDeliverables = evaluatedTasks.filter(
+    (t) => isDeliverableTask(t) && isSubmittedTask(t)
+  );
+  const visibleDeliverables = [...pendingDeliverables, ...submittedDeliverables];
+  const filteredAuditItems = evaluatedTasks.filter(
+    (t) => !isDeliverableTask(t) || isPastUnsubmittedTask(t)
+  );
+  const filteredTotalCount =
+    filteredAuditItems.length > 0
+      ? filteredAuditItems.length
+      : (summary.filteredInfoCount || 0) + (summary.filteredPastCount || 0);
 
   const hasEverSynced = Boolean(snapshotMeta?.syncedAt || syncStatus?.lastSuccessAt);
   const showStaleAlert =
@@ -218,17 +385,20 @@ export default function CampusSyncPanel({ variant = "full" }) {
 
   const statusBadge = !hasEverSynced && syncStatus?.status !== "AUTH_REQUIRED"
     ? {
-        text: "Sin vincular",
-        cls: "bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 border-neutral-200 dark:border-white/10",
+        text: campusData?.tokenMeta?.hasToken ? "Token listo" : "Sin vincular",
+        cls: "ygt-glass-pill",
+        dot: campusData?.tokenMeta?.hasToken ? "bg-cyan-500" : "bg-neutral-400",
       }
     : syncStatus?.isStale
     ? {
         text: "Desactualizado",
-        cls: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30",
+        cls: "ygt-glass-pill ygt-glass-pill-warn",
+        dot: "bg-amber-500",
       }
     : {
         text: "Sincronizado",
-        cls: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+        cls: "ygt-glass-pill ygt-glass-pill-success",
+        dot: "bg-emerald-500",
       };
 
   // Compact banner for OverviewWorkspace
@@ -237,27 +407,28 @@ export default function CampusSyncPanel({ variant = "full" }) {
       <section className="ygt-enter ygt-stagger-1 ygt-bezel-shell bg-neutral-100/80 dark:bg-white/[0.04] border border-neutral-200/80 dark:border-white/10">
         <div className="ygt-bezel-core bg-white dark:bg-neutral-900/95 border border-neutral-200/70 dark:border-white/[0.08] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3 min-w-0">
-            <span className="w-9 h-9 rounded-xl bg-red-500/10 border border-red-500/25 flex items-center justify-center shrink-0 mt-0.5">
-              <GraduationCap className="w-4 h-4 text-red-600 dark:text-red-400" />
+            <span className="ygt-glass-icon-btn ygt-glass-pill-accent w-9 h-9 shrink-0 mt-0.5 pointer-events-none">
+              <GraduationCap className="w-4 h-4" />
             </span>
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
+                <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
                   Universidad · Campus Sync
                 </span>
-                <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full border ${statusBadge.cls}`}>
-                  {statusBadge.text}
+                <span className={`${statusBadge.cls} text-[11px] font-semibold px-2.5 py-0.5 gap-1.5`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${statusBadge.dot}`} aria-hidden="true" />
+                  <span>{statusBadge.text}</span>
                 </span>
               </div>
               {showStaleAlert ? (
-                <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                <p className="text-xs font-sans font-medium text-amber-700 dark:text-amber-300">
                   {syncStatus.reason}
                 </p>
               ) : (
-                <p className="text-xs sm:text-sm font-medium text-neutral-800 dark:text-neutral-200 tabular-nums">
+                <p className="text-xs sm:text-sm font-sans font-medium text-neutral-800 dark:text-neutral-200 tabular-nums">
                   {hasEverSynced
-                    ? `${summary.pendingTasks} pendientes · ${summary.syncedCalendarCount}/${summary.totalTasks} en Google Calendar (Rojo)`
-                    : "Conecta la extensión de Chrome, Edge u Opera para importar entregas automáticamente."}
+                    ? `${pendingDeliverables.length} pendientes (>50%) · ${submittedDeliverables.length} completadas · ${summary.syncedCalendarCount} en Google Calendar`
+                    : "Conecta la extensión de Chrome, Edge u Opera para importar entregas filtradas por Groq AI."}
                 </p>
               )}
             </div>
@@ -265,7 +436,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
 
           <Link
             href={`/${locale}/account/calendar#campus-sync`}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-neutral-950 text-xs font-heading font-bold uppercase tracking-wider text-neutral-900 dark:text-white hover:border-red-500/40 active:scale-[0.98] transition-[transform,border-color] duration-150 shrink-0 self-start sm:self-center"
+            className="ygt-glass-btn gap-2 px-4 py-2 text-xs font-heading font-bold uppercase tracking-wider shrink-0 self-start sm:self-center"
           >
             <span>Gestionar Campus</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -275,10 +446,12 @@ export default function CampusSyncPanel({ variant = "full" }) {
     );
   }
 
-  // Full section for CalendarWorkspace
+  const isUniversityView = variant === "university";
+
+  // Full / University section
   return (
     <section
-      id="campus-sync"
+      id={isUniversityView ? "campus-sync-university" : "campus-sync"}
       className="ygt-enter ygt-stagger-2 ygt-bezel-shell bg-neutral-100/80 dark:bg-white/[0.04] border border-neutral-200/80 dark:border-white/10"
     >
       <div className="ygt-bezel-core bg-white dark:bg-neutral-900/95 border border-neutral-200/70 dark:border-white/[0.08] p-5 sm:p-7 space-y-5">
@@ -286,46 +459,58 @@ export default function CampusSyncPanel({ variant = "full" }) {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.2em] text-red-600 dark:text-red-400 font-semibold">
-                <span className="w-2 h-2 rounded-full bg-red-500" aria-hidden="true" />
-                <span>Universidad · Color Rojo</span>
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-sans uppercase tracking-wider text-cyan-600 dark:text-cyan-400 font-semibold">
+                <span className="w-2 h-2 rounded-full bg-cyan-500" aria-hidden="true" />
+                <span>
+                  {isUniversityView ? "Extensión & Filtro IA" : "Universidad · Campus Sync"}
+                </span>
               </span>
-              <span className={`text-[10px] font-mono px-2.5 py-0.5 rounded-full border ${statusBadge.cls}`}>
-                {statusBadge.text}
+              <span className={`${statusBadge.cls} text-[11px] font-semibold px-2.5 py-0.5 gap-1.5`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${statusBadge.dot}`} aria-hidden="true" />
+                <span>{statusBadge.text}</span>
               </span>
+              {syncStatus.lastSuccessAt && (
+                <span className="text-[11px] font-sans text-neutral-400 tabular-nums">
+                  Sync: {formatShortTimestamp(syncStatus.lastSuccessAt)}
+                </span>
+              )}
               {snapshotMeta?.university?.name && (
-                <span className="text-[10px] font-mono text-neutral-400">
-                  {snapshotMeta.university.name}
+                <span className="text-[11px] font-sans text-neutral-400">
+                  · {snapshotMeta.university.name}
                 </span>
               )}
             </div>
             <h2 className="text-lg sm:text-xl font-heading font-black uppercase tracking-tight text-neutral-950 dark:text-white">
-              Aula Virtual &amp; Síntesis Groq
+              Aula Virtual &amp; Triaje Groq AI
             </h2>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400 max-w-2xl leading-relaxed">
-              Sincronización multi-equipo sin duplicados: Groq sintetiza tus entregas de Moodle y las envía en rojo (#11) a Google Calendar.
+            <p className="text-xs font-sans text-neutral-500 dark:text-neutral-400 max-w-2xl leading-relaxed">
+              Groq evalúa cada ítem del Aula Virtual: solo las entregas reales (&gt;50% probabilidad y plazo futuro) se sincronizan con Google Calendar usando el color de tu calendario; las completadas aparecen tachadas.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => loadStatus(true)}
+              onClick={handleRefresh}
               disabled={loading}
-              aria-label="Actualizar estado de Campus Sync"
-              className="min-h-[36px] px-3 py-2 rounded-full border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-neutral-950 text-xs font-heading font-bold uppercase tracking-wider text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 active:scale-[0.98] transition-[transform,background-color] duration-150 inline-flex items-center gap-1.5 cursor-pointer"
+              aria-label="Actualizar y evaluar entregas con Groq AI"
+              className="ygt-glass-btn min-h-[36px] px-4 py-2 text-xs font-sans font-semibold gap-1.5"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-              <span>Refrescar</span>
+              <span>{loading ? "Sincronizando..." : "Refrescar"}</span>
             </button>
 
-          <button
+            <button
               type="button"
               onClick={handlePushCalendar}
-              disabled={isPushingCampusCalendar || evaluatedTasks.length === 0}
-              className="min-h-[36px] pl-4 pr-3.5 py-2 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 text-xs font-heading font-bold uppercase tracking-wider hover:opacity-95 active:scale-[0.98] disabled:opacity-45 transition-[transform,opacity] duration-150 inline-flex items-center gap-2 cursor-pointer"
+              disabled={isPushingCampusCalendar || pendingDeliverables.length === 0}
+              title={
+                pendingDeliverables.length === 0
+                  ? "No hay entregas pendientes (>50% futuras) para enviar"
+                  : "Enviar entregas pendientes (>50%) a Google Calendar"
+              }
+              className="min-h-[36px] pl-4 pr-4 py-2 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 text-xs font-heading font-bold uppercase tracking-wider hover:opacity-95 active:scale-[0.98] disabled:opacity-45 transition-[transform,opacity] duration-150 inline-flex items-center gap-2 cursor-pointer"
             >
-              <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" aria-hidden="true" />
               <CalendarPlus className="w-3.5 h-3.5" />
               <span>
                 {isPushingCampusCalendar
@@ -343,14 +528,14 @@ export default function CampusSyncPanel({ variant = "full" }) {
             className="rounded-2xl border border-amber-500/35 bg-amber-500/[0.08] px-4 py-3 flex items-start gap-3"
           >
             <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-            <div className="space-y-0.5 text-xs">
+            <div className="space-y-0.5 text-xs font-sans">
               <p className="font-semibold text-amber-800 dark:text-amber-200">
                 Resultados desactualizados
               </p>
               <p className="text-amber-700/90 dark:text-amber-300/90">
                 {syncStatus.reason}{" "}
                 {syncStatus.lastSuccessAt && (
-                  <span className="font-mono">
+                  <span className="font-sans tabular-nums">
                     (Última válida: {formatShortTimestamp(syncStatus.lastSuccessAt)})
                   </span>
                 )}
@@ -359,82 +544,203 @@ export default function CampusSyncPanel({ variant = "full" }) {
           </div>
         )}
 
+        {/* Configuración de Extensión y Google Calendar Automático */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 rounded-2xl border border-neutral-200/80 dark:border-white/10 bg-neutral-50/85 dark:bg-neutral-950/60 p-4">
+          <div className="space-y-1.5">
+            <label
+              htmlFor={`campus-univ-${variant}`}
+              className="block text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400"
+            >
+              Universidad predeterminada
+            </label>
+            <select
+              id={`campus-univ-${variant}`}
+              value={settings.preferredUniversityId || "urjc"}
+              disabled={savingSettings}
+              onChange={(e) =>
+                handleSaveSettings(
+                  { preferredUniversityId: e.target.value },
+                  "Universidad guardada para la extensión."
+                )
+              }
+              className="w-full min-h-[38px] px-3 py-2 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-900 text-xs font-sans font-medium text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-neutral-900 dark:focus:ring-white disabled:opacity-60"
+            >
+              {CAMPUS_UNIVERSITIES.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.label}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] font-sans text-neutral-500 dark:text-neutral-400">
+              Criterio IA activo: &gt;{settings.deliverableThreshold || 50}% entregabilidad.
+            </p>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 md:border-l md:border-neutral-200/70 md:dark:border-white/10 md:pl-4">
+            <div className="space-y-1 font-sans">
+              <p className="text-xs font-semibold text-neutral-900 dark:text-white">
+                Auto-añadir entregas a Google Calendar
+              </p>
+              <p className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug">
+                Solo tareas futuras con &gt;50% de entregabilidad según Groq. Se omiten avisos y fechas vencidas.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.autoAddToGoogleCalendar !== false}
+              aria-label="Activar o desactivar envío automático a Google Calendar"
+              disabled={savingSettings}
+              onClick={() => {
+                const nextVal = !(settings.autoAddToGoogleCalendar !== false);
+                handleSaveSettings(
+                  { autoAddToGoogleCalendar: nextVal },
+                  nextVal
+                    ? "Auto-sincronización con Google Calendar activada."
+                    : "Auto-sincronización con Google Calendar pausada."
+                );
+              }}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors duration-200 cursor-pointer disabled:opacity-50 ${
+                settings.autoAddToGoogleCalendar !== false
+                  ? "bg-neutral-950 dark:bg-white border-neutral-950 dark:border-white"
+                  : "bg-neutral-200 dark:bg-neutral-800 border-neutral-300 dark:border-white/15"
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full transition-transform duration-200 ${
+                  settings.autoAddToGoogleCalendar !== false
+                    ? "translate-x-6 bg-white dark:bg-neutral-950"
+                    : "translate-x-1 bg-white dark:bg-neutral-300"
+                }`}
+              />
+            </button>
+          </div>
+        </div>
+
         {/* Metrics Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-sans">
           <div className="p-3.5 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/65 border border-neutral-200/70 dark:border-white/10">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-500">
-              Evaluadas
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+              Pendientes (&gt;50%)
             </span>
-            <p className="text-lg font-heading font-black text-neutral-950 dark:text-white tabular-nums mt-0.5">
-              {summary.totalTasks}
+            <p className="text-lg font-heading font-black text-cyan-600 dark:text-cyan-400 tabular-nums mt-0.5">
+              {pendingDeliverables.length}
             </p>
           </div>
           <div className="p-3.5 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/65 border border-neutral-200/70 dark:border-white/10">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-500">
-              Pendientes
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+              Entregadas
             </span>
-            <p className="text-lg font-heading font-black text-red-600 dark:text-red-400 tabular-nums mt-0.5">
-              {summary.pendingTasks}
+            <p className="text-lg font-heading font-black text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5">
+              {submittedDeliverables.length}
             </p>
           </div>
           <div className="p-3.5 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/65 border border-neutral-200/70 dark:border-white/10">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-500">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
               En Google Calendar
             </span>
             <p className="text-lg font-heading font-black text-neutral-950 dark:text-white tabular-nums mt-0.5">
-              {summary.syncedCalendarCount}
+              {summary.syncedCalendarCount || 0}
             </p>
           </div>
           <div className="p-3.5 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/65 border border-neutral-200/70 dark:border-white/10">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-500">
-              Última Sync
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+              Filtradas IA
             </span>
-            <p className="text-xs font-mono text-neutral-800 dark:text-neutral-200 tabular-nums mt-1.5">
-              {formatShortTimestamp(syncStatus.lastSuccessAt)}
+            <p className="text-lg font-heading font-black text-neutral-600 dark:text-neutral-300 tabular-nums mt-0.5">
+              {filteredTotalCount}
             </p>
           </div>
         </div>
 
-        {/* Evaluated Tasks List */}
-        {evaluatedTasks.length > 0 ? (
-          <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
-            {evaluatedTasks.slice(0, 12).map((t) => {
-              const prof = (t.teachers || []).map((p) => p.name).filter(Boolean).slice(0, 2).join(", ");
+        {/* Deliverables List: Only Pending (>50% future) & Submitted (strikethrough) */}
+        {visibleDeliverables.length > 0 ? (
+          <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
+            {visibleDeliverables.map((t) => {
+              const submitted = isSubmittedTask(t);
+              const prof = (t.teachers || [])
+                .map((p) => p.name)
+                .filter(Boolean)
+                .slice(0, 2)
+                .join(", ");
+              const prob =
+                typeof t.deliverableProbability === "number"
+                  ? Math.round(t.deliverableProbability)
+                  : null;
+              const reasonText = t.classificationReason || t.summaryNote || "";
+
               return (
                 <div
                   key={t.taskKey}
-                  className="p-3.5 rounded-2xl bg-neutral-50/80 dark:bg-neutral-950/60 border border-neutral-200/70 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                  className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-opacity ${
+                    submitted
+                      ? "bg-neutral-50/50 dark:bg-neutral-950/35 border-neutral-200/60 dark:border-white/[0.06] opacity-75"
+                      : "bg-neutral-50/85 dark:bg-neutral-950/65 border-neutral-200/80 dark:border-white/10"
+                  }`}
                 >
                   <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`w-2 h-2 rounded-full shrink-0 ${
-                          t.status === "entregada"
-                            ? "bg-emerald-500"
-                            : t.status === "vencida"
-                            ? "bg-amber-500"
-                            : "bg-red-500"
+                    <div className="flex flex-wrap items-center gap-2">
+                      {submitted ? (
+                        <CheckCircle2
+                          className="w-3.5 h-3.5 text-emerald-500 shrink-0"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <span
+                          className="w-2 h-2 rounded-full bg-cyan-500 shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <p
+                        className={`text-xs font-sans font-semibold truncate ${
+                          submitted
+                            ? "line-through text-neutral-400 dark:text-neutral-500"
+                            : "text-neutral-900 dark:text-white"
                         }`}
-                        aria-hidden="true"
-                      />
-                      <p className="text-xs font-semibold text-neutral-900 dark:text-white truncate">
+                      >
                         {t.calendarEvent?.summary || t.title}
                       </p>
+                      {prob !== null && (
+                        <span
+                          title={reasonText || "Probabilidad estimada de ser entrega evaluable"}
+                          className="ygt-glass-pill text-[11px] font-medium px-2.5 py-0.5 tabular-nums shrink-0"
+                        >
+                          {prob}% entregable
+                        </span>
+                      )}
+                      {submitted && (
+                        <span className="ygt-glass-pill ygt-glass-pill-success text-[11px] font-semibold px-2.5 py-0.5 shrink-0">
+                          Entregada
+                        </span>
+                      )}
                     </div>
-                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                    <p
+                      className={`text-[11px] font-sans truncate ${
+                        submitted
+                          ? "text-neutral-400 dark:text-neutral-500"
+                          : "text-neutral-500 dark:text-neutral-400"
+                      }`}
+                    >
                       {t.courseShort || t.courseName}
                       {prof ? ` · ${prof}` : ""}
-                      {t.summaryNote ? ` — ${t.summaryNote}` : ""}
+                      {reasonText ? ` — ${reasonText}` : ""}
                     </p>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[11px] font-mono text-neutral-600 dark:text-neutral-300 tabular-nums">
+                    <span
+                      className={`text-[11px] font-sans tabular-nums inline-flex items-center gap-1 ${
+                        submitted
+                          ? "line-through text-neutral-400 dark:text-neutral-500"
+                          : "text-neutral-600 dark:text-neutral-300"
+                      }`}
+                    >
+                      <Clock className="w-3 h-3 opacity-60" aria-hidden="true" />
                       {t.dueIso ? formatShortTimestamp(t.dueIso) : t.dueText || "Sin fecha"}
                     </span>
-                    {t.calendarEventId && (
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/25">
-                        GCal Rojo
+                    {!submitted && t.calendarEventId && (
+                      <span className="ygt-glass-pill ygt-glass-pill-accent text-[11px] font-semibold px-2.5 py-0.5">
+                        Google Calendar
                       </span>
                     )}
                     {t.url && (
@@ -443,7 +749,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label={`Abrir ${t.title} en Aula Virtual`}
-                        className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-900 dark:hover:text-white transition-colors"
+                        className="ygt-glass-icon-btn w-7 h-7 text-neutral-600 dark:text-neutral-300"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                       </a>
@@ -454,30 +760,73 @@ export default function CampusSyncPanel({ variant = "full" }) {
             })}
           </div>
         ) : (
-          <div className="rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-700 px-4 py-6 text-center space-y-1">
+          <div className="rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-700 px-4 py-6 text-center space-y-1 font-sans">
             <p className="text-xs font-medium text-neutral-600 dark:text-neutral-300">
-              Aún no hay entregas universitarias sincronizadas en este registro.
+              {evaluatedTasks.length > 0
+                ? "No quedan entregas pendientes (>50% y fecha futura); los avisos informativos o plazos vencidos han sido filtrados."
+                : "Aún no hay entregas universitarias pendientes en este registro."}
             </p>
             <p className="text-[11px] text-neutral-400">
-              Abre el desplegable inferior para obtener tu token y conectar la extensión en Chrome, Edge u Opera.
+              {campusData?.tokenMeta?.hasToken
+                ? "Pulsa Sincronizar en la extensión mientras tengas tu Aula Virtual abierta y luego Refrescar."
+                : "Abre el desplegable inferior para generar tu token y conectar la extensión en Chrome, Edge u Opera."}
             </p>
           </div>
         )}
 
-        {/* Secondary Setup behind Native Disclosure (content-first-noise-reduction) */}
-        <details className="rounded-2xl border border-neutral-200/80 dark:border-white/10 bg-neutral-50/70 dark:bg-neutral-950/55 px-4 py-3">
+        {/* Filter Audit Disclosure (info <=50% & past-due items excluded from agenda/calendar) */}
+        {filteredTotalCount > 0 && (
+          <details className="rounded-2xl border border-neutral-200/70 dark:border-white/[0.08] bg-neutral-50/60 dark:bg-neutral-950/45 px-4 py-2.5 font-sans">
+            <summary className="text-[11px] text-neutral-500 dark:text-neutral-400 cursor-pointer select-none flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>
+                  Ocultos por filtro Groq AI / plazo vencido ({filteredTotalCount})
+                </span>
+              </span>
+              <span className="text-[11px] font-medium">Ver detalle</span>
+            </summary>
+            {filteredAuditItems.length > 0 && (
+              <div className="pt-3 space-y-1.5 max-h-[180px] overflow-y-auto">
+                {filteredAuditItems.slice(0, 15).map((item) => (
+                  <div
+                    key={item.taskKey}
+                    className="flex items-center justify-between gap-2 text-[11px] text-neutral-500 dark:text-neutral-400 py-1 border-t border-neutral-200/50 dark:border-white/[0.05] first:border-t-0"
+                  >
+                    <span className="truncate">
+                      {item.title}
+                      {item.classificationReason ? ` — ${item.classificationReason}` : ""}
+                    </span>
+                    <span className="ygt-glass-pill px-2 py-0.5 text-[10px] font-medium shrink-0 tabular-nums">
+                      {!isDeliverableTask(item)
+                        ? `Aviso ${Math.round(item.deliverableProbability ?? 0)}%`
+                        : "Plazo vencido"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </details>
+        )}
+
+        {/* Secondary Setup behind Controlled Native Disclosure */}
+        <details
+          open={setupOpen}
+          onToggle={(e) => setSetupOpen(e.currentTarget.open)}
+          className="rounded-2xl border border-neutral-200/80 dark:border-white/10 bg-neutral-50/70 dark:bg-neutral-950/55 px-4 py-3"
+        >
           <summary className="text-xs font-heading font-bold uppercase tracking-wider text-neutral-800 dark:text-neutral-200 cursor-pointer select-none flex items-center justify-between gap-2">
             <span>Conectar extensión de navegador (Chrome · Edge · Opera)</span>
-            <span className="text-[10px] font-mono text-neutral-400 font-normal">
+            <span className="text-[11px] font-sans text-neutral-400 font-normal">
               URJC · UPM · UAM · UC3M · UCM · Comillas
             </span>
           </summary>
 
-          <div className="pt-4 space-y-4 text-xs text-neutral-600 dark:text-neutral-300">
+          <div className="pt-4 space-y-4 text-xs font-sans text-neutral-600 dark:text-neutral-300">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div className="p-3 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/70 dark:border-white/10 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-500">
+                  <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-500">
                     1. URL de tu instancia goapp
                   </span>
                   <CopyFieldButton value={appOrigin} label="Copiar URL de goapp" />
@@ -489,7 +838,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
 
               <div className="p-3 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/70 dark:border-white/10 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-500">
+                  <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-500">
                     2. Token de vinculación
                   </span>
                   <div className="flex items-center gap-1.5">
@@ -498,7 +847,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
                       type="button"
                       onClick={handleGenerateToken}
                       disabled={generatingToken}
-                      className="min-h-[28px] px-2.5 py-1 rounded-lg bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 text-[11px] font-heading font-bold uppercase tracking-wider active:scale-[0.98] disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-[28px] px-3 py-1 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 text-[11px] font-heading font-bold uppercase tracking-wider active:scale-[0.98] disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
                     >
                       <KeyRound className="w-3 h-3" />
                       <span>
@@ -529,7 +878,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
               <a
                 href="/downloads/campus-sync-extension.zip"
                 download="campus-sync-extension.zip"
-                className="min-h-[34px] px-3.5 py-1.5 rounded-full border border-neutral-300 dark:border-white/15 bg-white dark:bg-neutral-900 text-xs font-heading font-bold uppercase tracking-wider text-neutral-900 dark:text-white hover:border-neutral-950 dark:hover:border-white active:scale-[0.98] transition-[transform,border-color] duration-150 inline-flex items-center gap-1.5 shrink-0 self-start sm:self-center"
+                className="ygt-glass-btn min-h-[34px] px-4 py-1.5 text-xs font-sans font-semibold gap-1.5 shrink-0 self-start sm:self-center"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Descargar extensión (.zip)</span>

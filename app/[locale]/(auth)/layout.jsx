@@ -10,6 +10,7 @@ import { isParentProjectFootprintActive } from '@/config/store.config';
 
 import PuroResetLogo from '@/components/brand/PuroResetLogo';
 import NoxaLogo from '@/components/brand/NoxaLogo';
+import { BrandFlatDot } from '@/components/shared/Vector3DShapes';
 
 export default function AuthLayout({ children }) {
   const { user, isLoading } = useAuth();
@@ -32,17 +33,12 @@ export default function AuthLayout({ children }) {
       <div className="max-w-md w-full bg-white dark:bg-[#10141F] p-6 sm:p-8 rounded-2xl shadow-sm dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.75)] border border-neutral-200/80 dark:border-white/12 space-y-4 transition-colors">
         <div className="text-center pb-2 space-y-1">
           <Link href="/" className="inline-flex items-center justify-center gap-3 hover:opacity-90 transition-opacity">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/assets/3d-cyan-sphere.png"
-              alt=""
-              className="w-4 h-4 sm:w-5 sm:h-5 object-contain shrink-0"
-            />
+            <BrandFlatDot size={18} className="w-4 h-4 sm:w-5 sm:h-5" />
             <span className="font-heading font-black text-xl uppercase tracking-[-0.03em] text-neutral-950 dark:text-white">
               YOU GOT THIS
             </span>
           </Link>
-          <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-neutral-500 dark:text-neutral-400">
+          <p className="text-[11px] font-sans font-medium uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
             Acceso Privado &middot; Tu Vida en Tus Manos
           </p>
         </div>

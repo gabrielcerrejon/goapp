@@ -57,7 +57,7 @@ export default function AccountSidebar({ activeRoute }) {
           className="w-10 h-10 rounded-none object-cover border border-black/20 dark:border-white/25 shrink-0 bg-gray-100 dark:bg-neutral-800"
         />
         <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-mono text-gray-500 dark:text-neutral-400 uppercase tracking-[0.12em] font-bold mb-0.5 truncate">{userData?.firstName || t("Account.my_account", "Mi Cuenta")}</p>
+          <p className="text-[10px] font-sans text-gray-500 dark:text-neutral-400 uppercase tracking-[0.12em] font-bold mb-0.5 truncate">{userData?.firstName || t("Account.my_account", "Mi Cuenta")}</p>
           <p className="font-heading font-bold text-gray-900 dark:text-white truncate text-xs lg:text-sm">{user?.email}</p>
         </div>
       </div>

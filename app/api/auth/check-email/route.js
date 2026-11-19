@@ -41,6 +41,15 @@ export async function POST(req) {
           providers: [],
         });
       }
+      if (err.code === 'auth/configuration-not-found') {
+        return NextResponse.json(
+          {
+            error: 'Firebase Authentication no está configurado o habilitado en este proyecto.',
+            code: 'auth/configuration-not-found',
+          },
+          { status: 503 }
+        );
+      }
       return NextResponse.json({ error: 'No se pudo verificar el correo electrónico.' }, { status: 400 });
     }
   } catch (error) {

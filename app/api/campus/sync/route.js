@@ -9,6 +9,7 @@ import {
   saveCampusSnapshot,
   getEvaluatedTasksMap,
   getUserFacetsForCampus,
+  getCampusSyncSettings,
   upsertEvaluatedTasks,
   markEvaluatedTaskCalendarSynced,
 } from '@/lib/campus/storage';
@@ -55,9 +56,10 @@ export async function POST(request) {
     });
 
     // 2. Compare against persistent evaluatedTasks registry (zero duplicates across PCs)
-    const [evaluatedMap, userFacets] = await Promise.all([
+    const [evaluatedMap, userFacets, settings] = await Promise.all([
       getEvaluatedTasksMap(uid),
       getUserFacetsForCampus(uid),
+      getCampusSyncSettings(uid),
     ]);
 
     const { toCreate, toUpdate, unchanged } = diffAgainstEvaluatedRegistry(
@@ -68,18 +70,19 @@ export async function POST(request) {
     const candidates = [
       ...toCreate,
       ...toUpdate.map((u) => u.task),
-    ].slice(0, 25);
+    ].slice(0, 40);
 
-    // 3. Synthesize only NEW or UPDATED tasks with Groq AI (with deterministic fallback)
+    // 3. Synthesize only NEW or UPDATED tasks/notifications with Groq AI (>50% deliverable rule)
     const synthesized = await mapWithConcurrency(candidates, 2, (task) =>
       synthesizeTaskWithGroq(task, userFacets)
     );
 
     const savedEntries = await upsertEvaluatedTasks(uid, synthesized, evaluatedMap);
 
-    // 4. Optional immediate Google Calendar push if caller supplied an OAuth token
+    // 4. Optional immediate Google Calendar push if enabled & caller supplied an OAuth token
     let calendarResult = null;
-    if (body.googleAccessToken && savedEntries.length > 0) {
+    const autoAddEnabled = settings?.autoAddToGoogleCalendar !== false;
+    if (autoAddEnabled && body.googleAccessToken && savedEntries.length > 0) {
       calendarResult = await pushEvaluatedTasksToGoogleCalendar({
         accessToken: body.googleAccessToken,
         evaluatedTasks: savedEntries,
@@ -87,7 +90,22 @@ export async function POST(request) {
       });
     }
 
-    const pendingCount = normalized.tasks.filter((t) => t.status === 'pendiente').length;
+    const latestByKey = { ...evaluatedMap };
+    for (const s of savedEntries) {
+      latestByKey[s.taskKey] = s;
+    }
+    const allCurrent = normalized.tasks.map((t) => latestByKey[t.taskKey] || t);
+    const pendingCount = allCurrent.filter((t) => {
+      const isDeliverable =
+        typeof t.isDeliverable === 'boolean'
+          ? t.isDeliverable
+          : typeof t.deliverableProbability === 'number'
+          ? t.deliverableProbability > 50
+          : true;
+      const isSubmitted = t.status === 'entregada' || t.isSubmitted === true;
+      const isPast = Boolean(t.isPastDue || t.status === 'vencida');
+      return isDeliverable && !isSubmitted && !isPast;
+    }).length;
 
     return NextResponse.json(
       {

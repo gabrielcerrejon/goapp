@@ -433,12 +433,12 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
               Color Favorito de Identidad
             </h3>
           </div>
-          <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/25">
+          <span className="ygt-glass-pill ygt-glass-pill-accent text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5">
             {ACCENT_COLORS.find((c) => c.id === (accentColor || formData.accentColor))?.name || "Azul"}
           </span>
         </div>
-        <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-4">
-          Personaliza las barras 3D, las figuras de nivel, el logotipo esférico, el favicon y todos los acentos visuales del portal.
+        <p className="text-xs font-sans text-neutral-500 dark:text-neutral-400 mb-4">
+          Personaliza las barras, las figuras geométricas, el logotipo minimalista, el favicon y todos los acentos visuales del portal.
         </p>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
@@ -465,10 +465,7 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
                     aria-hidden="true"
                     className="w-5 h-5 rounded-full shrink-0 transition-transform duration-200 group-hover:scale-110"
                     style={{
-                      background: `radial-gradient(circle at 32% 28%, ${colorOpt.swatch[0]} 0%, ${colorOpt.swatch[1]} 36%, ${colorOpt.swatch[2]} 72%, ${colorOpt.swatch[3]} 100%)`,
-                      boxShadow: isSelected
-                        ? `0 2px 10px ${colorOpt.cyl.glow}`
-                        : "inset 0 1px 1px rgba(255,255,255,0.5), 0 1px 3px rgba(0,0,0,0.25)",
+                      backgroundColor: colorOpt.cyl.main,
                     }}
                   />
                   <div className="min-w-0">
@@ -477,9 +474,9 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
                     </span>
                     {colorOpt.tag && (
                       <span
-                        className={`block text-[9px] font-mono uppercase tracking-widest ${
+                        className={`block text-[10px] font-sans font-medium uppercase tracking-wider ${
                           isSelected
-                            ? "text-white/70 dark:text-neutral-950/65"
+                            ? "text-white/75 dark:text-neutral-950/70"
                             : "text-neutral-400 dark:text-neutral-500"
                         }`}
                       >
@@ -518,7 +515,7 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
                   {t("Account.newsletter_title", "Recordatorios de Objetivos & Hábitos")}
                 </span>
                 {formData.preferences?.newsletter && (
-                  <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 rounded-full">
+                  <span className="ygt-glass-pill ygt-glass-pill-success px-2.5 py-0.5 text-[11px] font-semibold">
                     {t("Common.active", "Activo")}
                   </span>
                 )}
@@ -552,7 +549,7 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
                   {t("Account.order_notifications_title", "Auditoría Semanal de Progreso")}
                 </span>
                 {formData.preferences?.notifications && (
-                  <span className="px-2 py-0.5 text-[10px] font-bold bg-cyan-100 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 rounded-full">
+                  <span className="ygt-glass-pill ygt-glass-pill-accent px-2.5 py-0.5 text-[11px] font-semibold">
                     {t("Common.active", "Activo")}
                   </span>
                 )}

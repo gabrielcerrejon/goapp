@@ -85,7 +85,7 @@ export default function FacetsDashboardSection({
                 {facet.name}
               </span>
             </div>
-            <span className="font-sans text-[11px] font-semibold px-2 py-0.5 rounded-full bg-cyan-500/10 dark:bg-cyan-400/15 text-cyan-600 dark:text-cyan-300">
+            <span className="ygt-glass-pill ygt-glass-pill-accent font-sans text-[11px] font-semibold px-2.5 py-0.5">
               {facet.level}
             </span>
           </div>

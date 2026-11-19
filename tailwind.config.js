@@ -10,6 +10,7 @@ module.exports = {
     extend: {
       fontFamily: {
         display: [
+          "'Google Sans'",
           "-apple-system",
           "BlinkMacSystemFont",
           "'SF Pro Display'",
@@ -20,6 +21,7 @@ module.exports = {
           "sans-serif"
         ],
         heading: [
+          "'Google Sans'",
           "-apple-system",
           "BlinkMacSystemFont",
           "'SF Pro Display'",
@@ -30,6 +32,7 @@ module.exports = {
           "sans-serif"
         ],
         accent: [
+          "'Google Sans'",
           "-apple-system",
           "BlinkMacSystemFont",
           "'SF Pro'",
@@ -37,6 +40,7 @@ module.exports = {
           "sans-serif"
         ],
         chivo: [
+          "'Google Sans'",
           "-apple-system",
           "BlinkMacSystemFont",
           "'SF Pro'",
@@ -44,6 +48,7 @@ module.exports = {
           "sans-serif"
         ],
         space: [
+          "'Google Sans'",
           "-apple-system",
           "BlinkMacSystemFont",
           "'SF Pro Display'",
@@ -52,6 +57,7 @@ module.exports = {
           "sans-serif"
         ],
         sans: [
+          "'Google Sans'",
           "-apple-system",
           "BlinkMacSystemFont",
           "'SF Pro Text'",

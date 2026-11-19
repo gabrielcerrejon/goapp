@@ -119,23 +119,14 @@ export function ThemeProvider({ children, initialTheme = "system" }) {
     // Actualizar favicons dinámicamente para reflejar la esfera en el color elegido
     try {
       const iconLinks = document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]');
-      const customHref = effectiveId === DEFAULT_ACCENT_COLOR ? null : buildAccentFaviconDataUri(effectiveId);
+      const customHref = buildAccentFaviconDataUri(effectiveId);
       iconLinks.forEach((link) => {
         if (!link.dataset.baseHref) {
           link.dataset.baseHref = link.getAttribute("href") || "";
         }
-        if (customHref) {
-          link.setAttribute("href", customHref);
-          if (link.rel !== "apple-touch-icon") {
-            link.setAttribute("type", "image/svg+xml");
-          }
-        } else if (link.dataset.baseHref) {
-          link.setAttribute("href", link.dataset.baseHref);
-          if (link.dataset.baseHref.endsWith(".png")) {
-            link.setAttribute("type", "image/png");
-          } else {
-            link.removeAttribute("type");
-          }
+        link.setAttribute("href", customHref);
+        if (link.rel !== "apple-touch-icon") {
+          link.setAttribute("type", "image/svg+xml");
         }
       });
     } catch (_) {}
