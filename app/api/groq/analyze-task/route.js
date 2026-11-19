@@ -7,7 +7,7 @@ import {
   matchAssociations,
   calculateProgressionDelta,
 } from '@/lib/groq/facetParser';
-import { db } from '@/lib/firebase/admin';
+import { adminDB as db, isFirebaseAdminConfigured } from '@/lib/firebase/admin';
 import { isDevMode } from '@/lib/dev/isDevMode';
 
 /**
@@ -65,7 +65,7 @@ export async function POST(request) {
     // Si no se enviaron las facetas visibles en el body pero tenemos el uid del usuario,
     // recuperarlas directamente de la colección privada del usuario en Firestore (`users/{uid}/facetas`)
     let facets = Array.isArray(bodyFacets) ? bodyFacets : [];
-    if (facets.length === 0 && uid && !isDevMode() && db) {
+    if (facets.length === 0 && uid && !isDevMode() && isFirebaseAdminConfigured()) {
       try {
         const snap = await db.collection('users').doc(uid).collection('facetas').limit(50).get();
         facets = snap.docs

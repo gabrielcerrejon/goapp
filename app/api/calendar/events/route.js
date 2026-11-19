@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import Groq from 'groq-sdk';
-import { db } from '@/lib/firebase/admin';
+import { adminDB as db, isFirebaseAdminConfigured } from '@/lib/firebase/admin';
 import * as devAdapter from '@/lib/dev/adapter';
 import { isDevMode } from '@/lib/dev/isDevMode';
 import {
@@ -185,7 +185,7 @@ export async function POST(request) {
 
     // Leer las facetas propias del usuario desde Firestore si no se enviaron en el body
     let facets = Array.isArray(bodyFacets) ? bodyFacets : [];
-    if (facets.length === 0 && !isDevMode() && db) {
+    if (facets.length === 0 && !isDevMode() && isFirebaseAdminConfigured()) {
       try {
         const fSnap = await db.collection('users').doc(uid).collection('facetas').limit(50).get();
         facets = fSnap.docs
@@ -285,7 +285,7 @@ export async function POST(request) {
     }
 
     // En Firestore producción:
-    if (db) {
+    if (isFirebaseAdminConfigured()) {
       const tasksColRef = db.collection('users').doc(uid).collection('tasks');
       const existingSnap = await tasksColRef.limit(50).get();
       const existingTitles = new Set(existingSnap.docs.map(d => (d.data()?.title || '').trim().toLowerCase()));
