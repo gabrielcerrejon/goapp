@@ -296,10 +296,10 @@ export default function SectionSnapScroll({ isEditMode = false }) {
             >
               {/* Tooltip Label que se expande al hacer hover */}
               <span
-                className={`font-mono text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full transition-all duration-200 pointer-events-none ${
+                className={`ygt-glass-pill font-sans text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5 transition-[opacity,transform] duration-200 pointer-events-none ${
                   isActive
-                    ? "opacity-100 bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 scale-100 shadow-sm"
-                    : "opacity-0 group-hover:opacity-100 bg-neutral-100 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200 translate-x-1 group-hover:translate-x-0"
+                    ? "opacity-100 scale-100"
+                    : "opacity-0 group-hover:opacity-100 translate-x-1 group-hover:translate-x-0"
                 }`}
               >
                 {item.short}
