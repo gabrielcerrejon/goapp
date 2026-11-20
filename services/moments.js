@@ -1,4 +1,4 @@
-import { db, storage } from '@/lib/firebase/client';
+import { db, storage, auth } from '@/lib/firebase/client';
 import {
   collection,
   doc,
@@ -198,23 +198,48 @@ const photoUrlCache = new Map();
 export async function getMomentPhotoObjectUrl(photoPath) {
   if (!photoPath) return '';
   if (photoUrlCache.has(photoPath)) return photoUrlCache.get(photoPath);
-  if (!storage) throw new Error('Firebase Storage no disponible.');
+  if (
+    photoPath.startsWith('http://') ||
+    photoPath.startsWith('https://') ||
+    photoPath.startsWith('/') ||
+    photoPath.startsWith('data:')
+  ) {
+    return photoPath;
+  }
 
-  const storageRef = ref(storage, photoPath);
   const promise = (async () => {
-    try {
-      // 1. Preferir URL de descarga directa autenticada (no sufre de bloqueos CORS en <img src>)
-      const downloadUrl = await getDownloadURL(storageRef);
-      if (downloadUrl) return downloadUrl;
-    } catch (dlErr) {
-      // 2. Fallback a getBlob si downloadURL falla
+    // 1. Si storage está disponible en el cliente, intentar getDownloadURL / getBlob
+    if (storage) {
+      const storageRef = ref(storage, photoPath);
       try {
-        const blob = await getBlob(storageRef);
-        return URL.createObjectURL(blob);
-      } catch (blobErr) {
-        throw new Error(dlErr?.message || blobErr?.message || 'No se pudo obtener la foto');
+        const downloadUrl = await getDownloadURL(storageRef);
+        if (downloadUrl) return downloadUrl;
+      } catch {
+        try {
+          const blob = await getBlob(storageRef);
+          return URL.createObjectURL(blob);
+        } catch {
+          /* continuar a API fallback */
+        }
       }
     }
+
+    // 2. Fallback autenticado vía API servidor /api/account/moments/photo
+    try {
+      const token = await auth?.currentUser?.getIdToken?.().catch(() => null);
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
+      const res = await fetch(`/api/account/moments/photo?path=${encodeURIComponent(photoPath)}`, {
+        headers,
+      });
+      if (res.ok) {
+        const blob = await res.blob();
+        return URL.createObjectURL(blob);
+      }
+    } catch {
+      /* noop */
+    }
+
+    throw new Error('No se pudo obtener la foto');
   })();
 
   photoUrlCache.set(photoPath, promise);
@@ -313,7 +338,6 @@ export async function createMoment(uid, momentData) {
 
   let photoPath = '';
   if (momentData.photoBlob) {
-    if (!storage) throw new Error('Firebase Storage no disponible.');
     photoPath = photoPathFor(uid, id);
     // Pre-cachear el Object URL en memoria inmediatamente para que la UI
     // muestre la foto al instante tras guardar, sin esperar descarga remota.
@@ -324,14 +348,55 @@ export async function createMoment(uid, momentData) {
       /* noop */
     }
 
-    await withTimeout(
-      uploadBytes(ref(storage, photoPath), momentData.photoBlob, {
-        contentType: 'image/jpeg',
-        cacheControl: 'private, max-age=0, no-store',
-      }),
-      25000,
-      'La subida de la foto tardó demasiado. Comprueba tu conexión e inténtalo de nuevo.'
-    );
+    let uploadSuccess = false;
+    if (storage) {
+      try {
+        await withTimeout(
+          uploadBytes(ref(storage, photoPath), momentData.photoBlob, {
+            contentType: 'image/jpeg',
+            cacheControl: 'private, max-age=0, no-store',
+          }),
+          8000,
+          'La subida directa tardó demasiado.'
+        );
+        uploadSuccess = true;
+      } catch (uploadErr) {
+        console.warn('[Moments Service] Subida directa falló, recurriendo a API de servidor:', uploadErr?.message);
+      }
+    }
+
+    // Fallback de subida mediante endpoint de servidor si la subida directa falló o Storage no está listo
+    if (!uploadSuccess) {
+      try {
+        const token = await auth?.currentUser?.getIdToken?.().catch(() => null);
+        if (!token) throw new Error('No se pudo verificar la sesión para subir la foto.');
+
+        const formData = new FormData();
+        formData.append('file', momentData.photoBlob, `${id}.jpg`);
+        formData.append('momentId', id);
+
+        const res = await withTimeout(
+          fetch('/api/account/moments/upload', {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            body: formData,
+          }),
+          12000,
+          'Tiempo de espera agotado al subir la foto al servidor.'
+        );
+
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || 'No se pudo guardar la foto en el servidor.');
+        }
+        uploadSuccess = true;
+      } catch (fallbackErr) {
+        console.error('[Moments Service] Fallback de subida falló:', fallbackErr?.message);
+        throw new Error(fallbackErr.message || 'No se pudo subir la foto. Comprueba tu conexión.');
+      }
+    }
   }
 
   const moment = { ...base, id, photoPath };
@@ -433,12 +498,18 @@ export async function migrateLegacyMoments(uid) {
       const id = slotId(monthKey, slot);
       let photoPath = '';
       if (typeof el.photoUrl === 'string' && el.photoUrl.startsWith('data:image/')) {
-        const blob = await (await fetch(el.photoUrl)).blob();
-        photoPath = photoPathFor(uid, id);
-        await uploadBytes(ref(storage, photoPath), blob, {
-          contentType: 'image/jpeg',
-          cacheControl: 'private, max-age=0, no-store',
-        });
+        try {
+          const blob = await (await fetch(el.photoUrl)).blob();
+          photoPath = photoPathFor(uid, id);
+          if (storage) {
+            await uploadBytes(ref(storage, photoPath), blob, {
+              contentType: 'image/jpeg',
+              cacheControl: 'private, max-age=0, no-store',
+            });
+          }
+        } catch {
+          /* continuar migración de metadatos */
+        }
       }
 
       await setDoc(doc(db, 'users', uid, 'moments', id), {

@@ -179,6 +179,7 @@ function MomentPhoto({ moment, alt, className }) {
         clearTimeout(safetyTimer);
         if (url) {
           setSrc(url);
+          setStatus("loaded");
         } else {
           setStatus("error");
         }
@@ -212,7 +213,7 @@ function MomentPhoto({ moment, alt, className }) {
     );
   }
 
-  if (!src || status === "loading") {
+  if (!src) {
     return <div className="w-full h-full animate-pulse bg-neutral-100 dark:bg-neutral-900" />;
   }
 

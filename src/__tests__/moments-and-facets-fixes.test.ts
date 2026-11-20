@@ -7,7 +7,7 @@ import {
   updateFacet,
 } from '@/services/facets';
 import { createTask, getDevTaskCol } from '@/services/tasks';
-import { createMoment, getMonthKey } from '@/services/moments';
+import { createMoment, getMonthKey, getMomentPhotoObjectUrl } from '@/services/moments';
 
 describe('Corrección: Galería de Recuerdos / Momentos y Edición de Colección/Elemento en Faceta', () => {
   const TEST_UID = 'test_user_fixes_123';
@@ -43,6 +43,19 @@ describe('Corrección: Galería de Recuerdos / Momentos y Edición de Colección
     it('getMonthKey extrae el prefijo YYYY-MM correcto', () => {
       expect(getMonthKey('2026-11-20')).toBe('2026-11');
       expect(getMonthKey(new Date(2026, 10, 20))).toBe('2026-11');
+    });
+
+    it('getMomentPhotoObjectUrl retorna inmediatamente si la ruta es data URL o ruta directa', async () => {
+      const dataUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+      const resolved = await getMomentPhotoObjectUrl(dataUrl);
+      expect(resolved).toBe(dataUrl);
+
+      const httpUrl = 'https://storage.googleapis.com/test-bucket/sample.jpg';
+      const resolvedHttp = await getMomentPhotoObjectUrl(httpUrl);
+      expect(resolvedHttp).toBe(httpUrl);
+
+      const empty = await getMomentPhotoObjectUrl('');
+      expect(empty).toBe('');
     });
   });
 
