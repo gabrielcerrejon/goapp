@@ -1,0 +1,18 @@
+@"
+node_modules/
+.next/
+.git/
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+tsconfig.tsbuildinfo
+public/
+*.mp4
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.svg
+*.mov
+"@ | Set-Content -Path ".clineignore" -Encoding UTF8components/admin/Inspector.jsx
