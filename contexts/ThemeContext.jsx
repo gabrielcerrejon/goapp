@@ -116,19 +116,34 @@ export function ThemeProvider({ children, initialTheme = "system" }) {
       root.style.setProperty(k, v);
     }
 
-    // Actualizar favicons dinámicamente para reflejar la esfera en el color elegido
+    // Actualizar favicons dinámicamente para reflejar el logo liso en el color elegido
     try {
-      const iconLinks = document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]');
       const customHref = buildAccentFaviconDataUri(effectiveId);
+      const iconLinks = document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"]');
       iconLinks.forEach((link) => {
         if (!link.dataset.baseHref) {
           link.dataset.baseHref = link.getAttribute("href") || "";
         }
+        link.setAttribute("type", "image/svg+xml");
+        link.setAttribute("sizes", "any");
         link.setAttribute("href", customHref);
-        if (link.rel !== "apple-touch-icon") {
-          link.setAttribute("type", "image/svg+xml");
-        }
       });
+
+      const head = document.head;
+      if (head) {
+        const existingDynamic = document.getElementById("ygt-dynamic-favicon");
+        if (existingDynamic) {
+          existingDynamic.setAttribute("href", customHref);
+        } else {
+          const dynLink = document.createElement("link");
+          dynLink.id = "ygt-dynamic-favicon";
+          dynLink.rel = "icon";
+          dynLink.type = "image/svg+xml";
+          dynLink.sizes = "any";
+          dynLink.href = customHref;
+          head.appendChild(dynLink);
+        }
+      }
     } catch (_) {}
   }, [pathname]);
 

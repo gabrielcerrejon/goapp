@@ -75,7 +75,7 @@ export default function YouGotThisHeroSection({
     >
       {/* ─── 3D ORGANIC ELEMENT (FLOATING IN BACKGROUND ACROSS MOBILE, TABLET & DESKTOP) ─── */}
       <div
-        className="block absolute -right-24 sm:-right-36 md:-right-48 lg:-right-60 xl:-right-72 top-1/2 -translate-y-1/2 w-[480px] sm:w-[780px] md:w-[900px] lg:w-[1050px] xl:w-[1200px] aspect-square pointer-events-none select-none z-0 opacity-50 sm:opacity-75 md:opacity-100"
+        className="block absolute -right-60 sm:-right-36 md:-right-48 lg:-right-60 xl:-right-72 top-1/2 -translate-y-1/2 w-[480px] sm:w-[780px] md:w-[900px] lg:w-[1050px] xl:w-[1200px] aspect-square pointer-events-none select-none z-0 opacity-50 sm:opacity-75 md:opacity-100"
         aria-hidden="true"
       >
         <div className="relative w-full h-full animate-float-3d">

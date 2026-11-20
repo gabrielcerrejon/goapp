@@ -102,6 +102,7 @@ export async function generateMetadata({ params }) {
     description: descByLocale[locale] || descByLocale['es-ES'],
     icons: {
       icon: [
+        { url: '/icon.svg', type: 'image/svg+xml', sizes: 'any' },
         { url: '/favicon.ico', sizes: 'any' },
         { url: '/favicon-48x48.png', sizes: '48x48', type: 'image/png' },
         { url: '/favicon-96x96.png', sizes: '96x96', type: 'image/png' },
@@ -207,7 +208,8 @@ export default async function RootLayout({ children, params }) {
   return (
     <html lang={locale} className={`w-full ${isDarkInitial ? 'dark' : ''}`} suppressHydrationWarning>
       <head>
-        {/* Google Search Favicon Official Specifications */}
+        {/* Google Search Favicon & Logo Liso Specifications */}
+        <link rel="icon" type="image/svg+xml" sizes="any" href="/icon.svg" />
         <link rel="shortcut icon" href="/favicon.ico" />
         <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
         <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
@@ -285,9 +287,29 @@ export default async function RootLayout({ children, params }) {
                     gold: 'hue-rotate(-152deg) saturate(1.08) brightness(1.06)',
                     mono: 'grayscale(1) contrast(1.08) brightness(1.02)'
                   };
+                  var accentMains = {
+                    blue: '#0ea5e9',
+                    emerald: '#10b981',
+                    violet: '#8b5cf6',
+                    rose: '#f43f5e',
+                    gold: '#eab308',
+                    mono: '#71717a'
+                  };
                   if (storedAccent && accentFilters[storedAccent]) {
                     document.documentElement.dataset.accent = storedAccent;
                     document.documentElement.style.setProperty('--ygt-asset-filter', accentFilters[storedAccent]);
+                    var mainHex = accentMains[storedAccent];
+                    if (mainHex) {
+                      document.documentElement.style.setProperty('--ygt-cyl-main', mainHex);
+                      var svgFav = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" fill="' + mainHex + '"/></svg>';
+                      var favHref = 'data:image/svg+xml,' + encodeURIComponent(svgFav);
+                      var links = document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"]');
+                      for (var i = 0; i < links.length; i++) {
+                        links[i].setAttribute('type', 'image/svg+xml');
+                        links[i].setAttribute('sizes', 'any');
+                        links[i].setAttribute('href', favHref);
+                      }
+                    }
                   }
                 } catch(e) {}
               })();
