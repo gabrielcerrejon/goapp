@@ -51,25 +51,58 @@ function shiftMonth(monthKey, delta) {
 const MAX_PHOTO_DIMENSION = 1280;
 const MAX_SOURCE_FILE_BYTES = 25 * 1024 * 1024;
 
+const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|heic|heif|avif|bmp)$/i;
+
+function isSupportedImageFile(file) {
+  if (!file) return false;
+  if (file.type?.startsWith("image/")) return true;
+  if (!file.type && IMAGE_EXT_RE.test(file.name || "")) return true;
+  return false;
+}
+
 /**
  * Redimensiona y recomprime la foto a JPEG en el navegador.
  * Al redibujarla en un canvas se eliminan todos los metadatos EXIF (GPS, cámara, fecha).
  */
 async function compressImageFile(file) {
-  if (!file.type?.startsWith("image/")) throw new Error("Formato no soportado");
+  if (!isSupportedImageFile(file)) throw new Error("Formato no soportado");
   if (file.size > MAX_SOURCE_FILE_BYTES) throw new Error("Imagen demasiado grande");
 
-  const objectUrl = URL.createObjectURL(file);
-  try {
-    const img = await new Promise((resolve, reject) => {
-      const image = new Image();
-      image.onload = () => resolve(image);
-      image.onerror = reject;
-      image.src = objectUrl;
-    });
+  let bitmap = null;
+  let img = null;
+  let objectUrl = "";
 
-    let w = img.width;
-    let h = img.height;
+  try {
+    if (typeof createImageBitmap === "function") {
+      try {
+        bitmap = await createImageBitmap(file);
+      } catch {
+        bitmap = null;
+      }
+    }
+
+    if (!bitmap) {
+      objectUrl = URL.createObjectURL(file);
+      img = await new Promise((resolve, reject) => {
+        const image = new Image();
+        const timer = setTimeout(() => reject(new Error("Tiempo de espera agotado al leer la imagen")), 15000);
+        image.onload = () => {
+          clearTimeout(timer);
+          resolve(image);
+        };
+        image.onerror = () => {
+          clearTimeout(timer);
+          reject(new Error("No se pudo abrir la imagen"));
+        };
+        image.src = objectUrl;
+      });
+    }
+
+    const source = bitmap || img;
+    let w = source.width;
+    let h = source.height;
+    if (!w || !h) throw new Error("Dimensiones de imagen inválidas");
+
     if (w > MAX_PHOTO_DIMENSION || h > MAX_PHOTO_DIMENSION) {
       if (w > h) {
         h = Math.round((h * MAX_PHOTO_DIMENSION) / w);
@@ -84,17 +117,26 @@ async function compressImageFile(file) {
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext("2d");
-    ctx.drawImage(img, 0, 0, w, h);
+    if (!ctx) throw new Error("Canvas no disponible");
+    ctx.drawImage(source, 0, 0, w, h);
 
-    return await new Promise((resolve, reject) => {
+    const blob = await new Promise((resolve, reject) => {
       canvas.toBlob(
-        (blob) => (blob ? resolve(blob) : reject(new Error("No se pudo comprimir"))),
+        (b) => (b ? resolve(b) : reject(new Error("No se pudo comprimir"))),
         "image/jpeg",
         0.8
       );
     });
+    canvas.width = 0;
+    canvas.height = 0;
+    return blob;
   } finally {
-    URL.revokeObjectURL(objectUrl);
+    if (bitmap && typeof bitmap.close === "function") {
+      try {
+        bitmap.close();
+      } catch {}
+    }
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
   }
 }
 
@@ -193,22 +235,28 @@ export default function MomentsGalleryWorkspace() {
       const compressed = await compressImageFile(file);
       setPendingBlob(compressed);
       setCaption("");
-      setPendingPreview(URL.createObjectURL(compressed));
+      setPendingPreview((prev) => {
+        if (prev && prev.startsWith("blob:")) URL.revokeObjectURL(prev);
+        return URL.createObjectURL(compressed);
+      });
     } catch (err) {
-      toast.error("No se pudo procesar la imagen. Usa JPG, PNG o WEBP.");
+      toast.error(err?.message || "No se pudo procesar la imagen. Usa JPG, PNG o WEBP.");
     }
   };
 
   const closePending = () => {
     if (submitting) return;
     setPendingBlob(null);
-    setPendingPreview("");
+    setPendingPreview((prev) => {
+      if (prev && prev.startsWith("blob:")) URL.revokeObjectURL(prev);
+      return "";
+    });
     setCaption("");
   };
 
   const handleSave = async (e) => {
     e.preventDefault();
-    if (!pendingBlob) return;
+    if (!pendingBlob || submitting) return;
 
     const todayStr = new Date().toISOString().slice(0, 10);
     const date = todayStr.startsWith(selectedMonth) ? todayStr : `${selectedMonth}-01`;
@@ -223,7 +271,10 @@ export default function MomentsGalleryWorkspace() {
         photoBlob: pendingBlob,
       });
       setPendingBlob(null);
-      setPendingPreview("");
+      setPendingPreview((prev) => {
+        if (prev && prev.startsWith("blob:")) URL.revokeObjectURL(prev);
+        return "";
+      });
       setCaption("");
       toast.success("Foto guardada.");
     } catch (err) {

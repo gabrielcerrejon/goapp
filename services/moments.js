@@ -271,8 +271,16 @@ export async function createMoment(uid, momentData) {
 
   if (!db) throw new Error('Base de datos no disponible.');
 
-  const existing = await getDocs(
-    query(momentsCollection(uid), where('monthKey', '==', monthKey), limit(MAX_MOMENTS_PER_MONTH))
+  const withTimeout = (promise, ms, msg) =>
+    Promise.race([
+      promise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error(msg)), ms)),
+    ]);
+
+  const existing = await withTimeout(
+    getDocs(query(momentsCollection(uid), where('monthKey', '==', monthKey), limit(MAX_MOMENTS_PER_MONTH))),
+    15000,
+    'Tiempo de espera agotado al comprobar el cupo mensual.'
   );
   const id = pickFreeSlotId(monthKey, new Set(existing.docs.map((d) => d.id)));
   if (!id) throw limitError;
@@ -281,15 +289,23 @@ export async function createMoment(uid, momentData) {
   if (momentData.photoBlob) {
     if (!storage) throw new Error('Firebase Storage no disponible.');
     photoPath = photoPathFor(uid, id);
-    await uploadBytes(ref(storage, photoPath), momentData.photoBlob, {
-      contentType: 'image/jpeg',
-      cacheControl: 'private, max-age=0, no-store',
-    });
+    await withTimeout(
+      uploadBytes(ref(storage, photoPath), momentData.photoBlob, {
+        contentType: 'image/jpeg',
+        cacheControl: 'private, max-age=0, no-store',
+      }),
+      25000,
+      'La subida de la foto tardó demasiado. Comprueba tu conexión e inténtalo de nuevo.'
+    );
   }
 
   const moment = { ...base, id, photoPath };
   try {
-    await setDoc(doc(db, 'users', uid, 'moments', id), moment);
+    await withTimeout(
+      setDoc(doc(db, 'users', uid, 'moments', id), moment),
+      15000,
+      'No se pudo guardar el registro de la foto.'
+    );
   } catch (err) {
     if (photoPath) await deletePhotoObject(photoPath);
     throw err;
