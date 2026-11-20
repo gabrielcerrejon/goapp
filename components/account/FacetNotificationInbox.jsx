@@ -241,12 +241,12 @@ export default function FacetNotificationInbox() {
                   </h3>
                   {count > 0 && (
                     <span className="ygt-glass-pill ygt-glass-pill-warn text-[10px] font-semibold px-2 py-0.5 tabular-nums">
-                      {count} pendiente{count === 1 ? "" : "s"}
+                      {count} por leer
                     </span>
                   )}
                 </div>
                 <p className="text-[11px] font-sans text-neutral-500 dark:text-neutral-400 leading-snug">
-                  Tareas evaluadas sin colección coincidente. Crea la colección sugerida o rebusca si ya la creaste.
+                  Tareas sin subfaceta asignada (no prioritarias, quedan por leer). Crea la colección sugerida o rebusca si ya la creaste.
                 </p>
               </div>
               <button

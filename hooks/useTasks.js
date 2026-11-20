@@ -346,6 +346,7 @@ export default function useTasks() {
           elementId: String(resolvedElementId || ''),
           elementName: String(resolvedElementName || ''),
           needsFacetInbox: false,
+          readState: 'leido',
           facetSuggestion: null,
         };
 
@@ -396,6 +397,7 @@ export default function useTasks() {
         elementId: '',
         elementName: '',
         needsFacetInbox: Boolean(needsFacetInbox || true),
+        readState: 'por_leer',
         facetSuggestion: cleanSuggestion,
       };
 
@@ -1069,7 +1071,7 @@ export default function useTasks() {
   }, [tasks]);
 
   const facetInboxTasks = useMemo(
-    () => tasks.filter((t) => Boolean(t.needsFacetInbox) && !t.facetId),
+    () => tasks.filter((t) => Boolean(t.needsFacetInbox) && (!t.facetId || !t.elementId)),
     [tasks]
   );
 

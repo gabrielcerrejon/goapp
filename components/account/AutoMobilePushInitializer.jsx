@@ -91,6 +91,10 @@ export default function AutoMobilePushInitializer() {
           });
           const statusData = await statusRes.json().catch(() => ({}));
           if (!statusRes.ok || !statusData?.ok || !statusData?.vapidPublicKey) return;
+          if (statusData?.settings?.enabled === false) {
+            localStorage.setItem(`ygt_push_disabled_${uid}`, "1");
+            return;
+          }
 
           const registration = await navigator.serviceWorker.register("/sw.js", {
             scope: "/",
@@ -142,6 +146,7 @@ export default function AutoMobilePushInitializer() {
 
     const promptOnceAndSync = async () => {
       if (cancelled) return;
+      if (localStorage.getItem(`ygt_push_disabled_${uid}`) === "1") return;
       if (Notification.permission === "granted") {
         localStorage.setItem(`ygt_push_prompted_${uid}`, "granted");
         await syncDeviceSubscriptionForUser();

@@ -113,6 +113,11 @@ export async function generateMetadata({ params }) {
         { url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
       ],
     },
+    appleWebApp: {
+      capable: true,
+      title,
+      statusBarStyle: 'default',
+    },
     manifest: '/site.webmanifest',
     openGraph: {
       title: title,
@@ -217,6 +222,10 @@ export default async function RootLayout({ children, params }) {
         <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png" />
         <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png" />
         <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="apple-mobile-web-app-title" content={title} />
 
         {/* Structured Data (Schema.org JSON-LD for Google & GEO) */}
         <script

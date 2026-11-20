@@ -10,6 +10,7 @@ import { compressImageToSquare } from "@/services/avatars";
 import { ACCENT_COLORS, DEFAULT_ACCENT_COLOR } from "@/lib/constants/accentColors";
 import { Camera, Trash2, RotateCcw, Download, ShieldCheck, AlertTriangle, Sun, Moon, Monitor, Globe, Palette, Check, User } from "lucide-react";
 import toast from "react-hot-toast";
+import ProfilePushAndOutlookSection from "@/components/account/ProfilePushAndOutlookSection";
 
 export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
   const { user: authUser, claimAdminRole } = useAuth();
@@ -642,6 +643,8 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
             </button>
           </div>
         </div>
+
+        <ProfilePushAndOutlookSection />
       </div>
 
       {/* ─── DERECHOS RGPD Y GESTIÓN DE PRIVACIDAD (ART. 17 Y 20 RGPD) ─── */}

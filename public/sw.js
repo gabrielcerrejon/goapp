@@ -35,8 +35,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: "/favicon-192x192.png",
-      badge: "/favicon-96x96.png",
+      icon: payload.icon || "/favicon-192x192.png",
+      badge: payload.badge || "/favicon-96x96.png",
       tag: payload.tag || "ygt-important-task",
       renotify: true,
       data: {
