@@ -15,6 +15,7 @@ import {
 } from 'firebase/firestore';
 import * as devAdapter from '@/lib/dev/adapter';
 import { isDevMode } from '@/lib/dev/isDevMode';
+import { computeNextSubfacetStats } from '@/lib/lockin/stats';
 
 export { isDevMode };
 
@@ -673,3 +674,64 @@ export async function applyProgressionToUserFacets(uid, associations = [], delta
 export const addElementToFaceta = addElementToFacet;
 export const updateElementInFaceta = updateElementInFacet;
 export const removeElementFromFaceta = removeElementFromFacet;
+
+/**
+ * Registra una sesión completada de Lock in (Crono, Tempo o Pomodoro) en la subfaceta elegida,
+ * acumulando tiempo invertido y la autoevaluación de productividad (0..100).
+ */
+export async function recordSubfacetLockInSession(
+  uid,
+  { facetId, elementId, mode = 'crono', durationMs = 0, productivity = 50, elementSnapshot = null } = {}
+) {
+  if (!uid || !facetId || !elementId) {
+    throw new Error('Se requiere una faceta y subfaceta válidas para registrar la sesión.');
+  }
+
+  let currentElement = elementSnapshot;
+
+  if (!currentElement) {
+    if (isDevMode()) {
+      const facet = devAdapter.getDoc(getDevFacetCol(uid), facetId);
+      currentElement = Array.isArray(facet?.elements)
+        ? facet.elements.find((e) => e.id === elementId) || {}
+        : {};
+    } else {
+      const shared = facetsListenerPool.get(`${uid}:50`);
+      if (shared?.hasData) {
+        const foundFacet = shared.lastData.find((f) => f.id === facetId);
+        currentElement = Array.isArray(foundFacet?.elements)
+          ? foundFacet.elements.find((e) => e.id === elementId) || null
+          : null;
+      }
+      if (!currentElement && db) {
+        try {
+          const snap = await getDoc(doc(db, 'users', uid, 'facetas', facetId));
+          if (snap.exists()) {
+            const elems = Array.isArray(snap.data()?.elements) ? snap.data().elements : [];
+            currentElement = elems.find((e) => e.id === elementId) || {};
+          }
+        } catch {
+          currentElement = {};
+        }
+      }
+    }
+  }
+
+  const next = computeNextSubfacetStats(currentElement || {}, {
+    mode,
+    durationMs,
+    productivity,
+    recordedAt: new Date().toISOString(),
+  });
+
+  const updated = await updateElementInFacet(uid, facetId, elementId, {
+    lockInStats: next.lockInStats,
+    lockInSessions: next.lockInSessions,
+  });
+
+  return {
+    element: updated,
+    lockInStats: next.lockInStats,
+    sessionEntry: next.sessionEntry,
+  };
+}

@@ -72,6 +72,42 @@ export function LockInCronoProvider({ children }) {
   const resolvedThemeRef = useRef(resolvedTheme);
 
   // ── Detached Mini-Player State ('none' | 'document-pip' | 'video-pip' | 'floating') ──
+  const [sessionTarget, setSessionTargetState] = useState(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = window.sessionStorage.getItem("ygt_lockin_target");
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed?.facetId && parsed?.elementId ? parsed : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const setSessionTarget = useCallback((nextTarget) => {
+    const normalized =
+      nextTarget && nextTarget.facetId && nextTarget.elementId
+        ? {
+            facetId: String(nextTarget.facetId),
+            facetName: String(nextTarget.facetName || "Faceta"),
+            elementId: String(nextTarget.elementId),
+            elementName: String(nextTarget.elementName || "Subfaceta"),
+          }
+        : null;
+    setSessionTargetState(normalized);
+    if (typeof window !== "undefined") {
+      try {
+        if (normalized) {
+          window.sessionStorage.setItem("ygt_lockin_target", JSON.stringify(normalized));
+        } else {
+          window.sessionStorage.removeItem("ygt_lockin_target");
+        }
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+  }, []);
+
   const [detachedMode, setDetachedMode] = useState("none");
   const [detachNotice, setDetachNotice] = useState("");
   const [pipCapabilities, setPipCapabilities] = useState(() => ({
@@ -751,6 +787,8 @@ export function LockInCronoProvider({ children }) {
       laps,
       cronoFullscreenOpen,
       setCronoFullscreenOpen,
+      sessionTarget,
+      setSessionTarget,
       startStopwatch,
       pauseStopwatch,
       togglePlayPause,
@@ -770,6 +808,8 @@ export function LockInCronoProvider({ children }) {
       swParts,
       laps,
       cronoFullscreenOpen,
+      sessionTarget,
+      setSessionTarget,
       startStopwatch,
       pauseStopwatch,
       togglePlayPause,

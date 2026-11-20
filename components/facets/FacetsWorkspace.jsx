@@ -25,8 +25,15 @@ import {
   RefreshCw,
   Activity,
   Sliders,
-  ArrowRight
+  ArrowRight,
+  Clock
 } from 'lucide-react';
+import {
+  formatInvestedTime,
+  getProductivityBarGradient,
+  getProductivityBlueColor,
+  aggregateFacetLockInStats,
+} from '@/lib/lockin/stats';
 import toast from 'react-hot-toast';
 import useI18n from '@/hooks/useI18n';
 
@@ -744,6 +751,34 @@ export default function FacetsWorkspace() {
                                     {selectedFacet.description}
                                   </p>
                                 )}
+                                {(() => {
+                                  const folderStats = aggregateFacetLockInStats(selectedFacet);
+                                  if (!folderStats.sessionCount && !folderStats.totalMs) return null;
+                                  return (
+                                    <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                                      <span className="inline-flex items-center gap-1 rounded-full border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/70 px-2.5 py-0.5 text-neutral-700 dark:text-neutral-200">
+                                        <Clock className="w-3 h-3 text-sky-600 dark:text-sky-400" />
+                                        <span>{formatInvestedTime(folderStats.totalMs)}</span>
+                                      </span>
+                                      <span className="rounded-full border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/70 px-2.5 py-0.5 text-neutral-600 dark:text-neutral-300">
+                                        {folderStats.sessionCount}{" "}
+                                        {folderStats.sessionCount === 1 ? "sesión" : "sesiones"}
+                                      </span>
+                                      {folderStats.avgProductivity !== null && (
+                                        <span
+                                          className="rounded-full px-2.5 py-0.5 font-semibold text-white"
+                                          style={{
+                                            backgroundColor: getProductivityBlueColor(
+                                              folderStats.avgProductivity
+                                            ),
+                                          }}
+                                        >
+                                          {folderStats.avgProductivity}% prod.
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                               </div>
                             </div>
 
@@ -882,6 +917,116 @@ export default function FacetsWorkspace() {
                                   </div>
 
                                   <div className="space-y-3 pt-1">
+                                    {(() => {
+                                      const lStats = elem?.lockInStats || null;
+                                      const lSessions = Array.isArray(elem?.lockInSessions)
+                                        ? elem.lockInSessions
+                                        : [];
+                                      const totalMs = Number(lStats?.totalMs) || 0;
+                                      const sessionCount = Number(lStats?.sessionCount) || 0;
+                                      const avgProd = Number(lStats?.avgProductivity) || 0;
+                                      const lastProd = lStats?.lastProductivity ?? null;
+                                      const bestProd = lStats?.bestProductivity ?? null;
+                                      const byMode = lStats?.byMode || {};
+                                      const recentSessions = lSessions.slice(0, 3);
+
+                                      return (
+                                        <div
+                                          data-testid={`subfacet-lockin-stats-${elem.id}`}
+                                          className="rounded-xl border border-neutral-200/80 dark:border-neutral-800 bg-neutral-50/75 dark:bg-neutral-950/50 p-3 space-y-2.5"
+                                        >
+                                          <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                                            <span className="inline-flex items-center gap-1.5 text-neutral-500 dark:text-neutral-400">
+                                              <Clock className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                                              <span>Tiempo invertido</span>
+                                            </span>
+                                            <span className="font-semibold text-neutral-900 dark:text-neutral-100 tabular-nums">
+                                              {formatInvestedTime(totalMs)}
+                                            </span>
+                                          </div>
+
+                                          {sessionCount > 0 ? (
+                                            <>
+                                              <div className="space-y-1">
+                                                <div className="flex items-center justify-between text-[11px] font-mono">
+                                                  <span className="text-neutral-500 dark:text-neutral-400">
+                                                    Productividad media ({sessionCount}{" "}
+                                                    {sessionCount === 1 ? "ses." : "ses."})
+                                                  </span>
+                                                  <span
+                                                    className="font-bold tabular-nums"
+                                                    style={{
+                                                      color: getProductivityBlueColor(avgProd),
+                                                    }}
+                                                  >
+                                                    {avgProd}%
+                                                  </span>
+                                                </div>
+                                                <div className="h-2 w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
+                                                  <div
+                                                    className="h-full rounded-full"
+                                                    style={{
+                                                      width: `${Math.max(4, Math.min(100, avgProd))}%`,
+                                                      background: getProductivityBarGradient(avgProd),
+                                                      transition: "none",
+                                                    }}
+                                                  />
+                                                </div>
+                                              </div>
+
+                                              <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] font-mono text-neutral-500 dark:text-neutral-400">
+                                                <span>
+                                                  {lastProd !== null ? `Última: ${lastProd}%` : ""}
+                                                  {lastProd !== null && bestProd !== null ? " · " : ""}
+                                                  {bestProd !== null ? `Máx: ${bestProd}%` : ""}
+                                                </span>
+                                                <span className="flex items-center gap-1.5">
+                                                  {byMode.cronoMs > 0 && (
+                                                    <span>Crono {formatInvestedTime(byMode.cronoMs)}</span>
+                                                  )}
+                                                  {byMode.tempoMs > 0 && (
+                                                    <span>Tempo {formatInvestedTime(byMode.tempoMs)}</span>
+                                                  )}
+                                                  {byMode.pomoMs > 0 && (
+                                                    <span>Pomo {formatInvestedTime(byMode.pomoMs)}</span>
+                                                  )}
+                                                </span>
+                                              </div>
+
+                                              {recentSessions.length > 0 && (
+                                                <div className="pt-1.5 border-t border-neutral-200/70 dark:border-neutral-800/80 space-y-1">
+                                                  {recentSessions.map((sess) => (
+                                                    <div
+                                                      key={sess.id}
+                                                      className="flex items-center justify-between text-[10px] font-mono text-neutral-500 dark:text-neutral-400"
+                                                    >
+                                                      <span className="uppercase tracking-wider">
+                                                        {sess.mode} · {formatInvestedTime(sess.durationMs)}
+                                                      </span>
+                                                      <span
+                                                        className="font-semibold tabular-nums"
+                                                        style={{
+                                                          color: getProductivityBlueColor(
+                                                            sess.productivity
+                                                          ),
+                                                        }}
+                                                      >
+                                                        {sess.productivity}%
+                                                      </span>
+                                                    </div>
+                                                  ))}
+                                                </div>
+                                              )}
+                                            </>
+                                          ) : (
+                                            <p className="text-[10px] font-mono text-neutral-400 dark:text-neutral-500">
+                                              Sin sesiones de Lock in registradas aún.
+                                            </p>
+                                          )}
+                                        </div>
+                                      );
+                                    })()}
+
                                     <Cyan3DCylinderBar
                                       progress={elemPct}
                                       level={`LVL ${elemLvl}`}

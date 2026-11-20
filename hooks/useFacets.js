@@ -10,6 +10,7 @@ import {
   addElementToFacet as apiAddElement, 
   updateElementInFacet as apiUpdateElement, 
   removeElementFromFacet as apiRemoveElement,
+  recordSubfacetLockInSession as apiRecordSubfacetLockInSession,
   isDevMode
 } from '@/services/facets';
 import { DEV_USERS } from '@/lib/dev/adapter';
@@ -87,6 +88,18 @@ export default function useFacets() {
     return apiRemoveElement(uid, facetId, elementId);
   }, [uid]);
 
+  const recordLockInSession = useCallback(async (payload) => {
+    if (!uid) throw new Error('Debes iniciar sesión para guardar el tiempo de Lock in.');
+    const targetFacet = facets.find((f) => f.id === payload?.facetId);
+    const elementSnapshot = Array.isArray(targetFacet?.elements)
+      ? targetFacet.elements.find((e) => e.id === payload?.elementId) || null
+      : null;
+    return apiRecordSubfacetLockInSession(uid, {
+      ...payload,
+      elementSnapshot: payload?.elementSnapshot || elementSnapshot,
+    });
+  }, [uid, facets]);
+
   return {
     uid,
     facets,
@@ -98,5 +111,6 @@ export default function useFacets() {
     addElement,
     updateElement,
     removeElement,
+    recordLockInSession,
   };
 }

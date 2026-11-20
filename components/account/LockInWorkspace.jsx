@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Flag, Minus, Pause, PictureInPicture2, Play, Plus, RotateCcw, X } from "lucide-react";
+import { Check, Flag, Minus, Pause, PictureInPicture2, Play, Plus, RotateCcw, X } from "lucide-react";
+import toast from "react-hot-toast";
 import {
   FlatStopwatchIcon,
   MinimalHourglassMark,
@@ -16,6 +17,12 @@ import {
   formatStopwatchParts,
 } from "@/lib/lockin/timers";
 import { LockInCronoProvider, useLockInCrono } from "@/contexts/LockInCronoContext";
+import useFacets from "@/hooks/useFacets";
+import LockInTargetSelector, {
+  LockInTargetGateModal,
+  resolveLockInTarget,
+} from "@/components/account/LockInTargetSelector";
+import ProductivityEvalBarModal from "@/components/account/ProductivityEvalBarModal";
 
 const TEMPO_PRESETS_MIN = [15, 25, 45, 60];
 const POMO_CYCLE_CHOICES = [1, 2, 3, 4, 6, 8];
@@ -214,10 +221,8 @@ function CronoFullscreenOverlay({
   }, []);
 
   const triggerExit = useCallback(() => {
-    setExiting(true);
-    setTimeout(() => {
-      onClose();
-    }, 320);
+    setExiting(false);
+    onClose();
   }, [onClose]);
 
   useEffect(() => {
@@ -340,6 +345,7 @@ function TempoFullscreenOverlay({ durationMinutes, onClose }) {
 
   const endAtRef = useRef(Date.now() + durationMs);
   const pausedRemainingRef = useRef(durationMs);
+  const priorElapsedMsRef = useRef(0);
   const finishedRef = useRef(false);
 
   useEffect(() => {
@@ -350,15 +356,22 @@ function TempoFullscreenOverlay({ durationMinutes, onClose }) {
     };
   }, []);
 
+  const getElapsedMs = useCallback(() => {
+    const currentLeft = isRunning
+      ? Math.max(0, endAtRef.current - Date.now())
+      : pausedRemainingRef.current;
+    const currentElapsed = Math.max(0, durationMs - currentLeft);
+    return Math.max(0, priorElapsedMsRef.current + currentElapsed);
+  }, [durationMs, isRunning]);
+
   const triggerExit = useCallback(() => {
-    setExiting(true);
-    setTimeout(() => {
-      onClose();
-    }, 320);
-  }, [onClose]);
+    setExiting(false);
+    onClose(getElapsedMs());
+  }, [onClose, getElapsedMs]);
 
   const handleTogglePlay = useCallback(() => {
     if (remainingMs <= 0) {
+      priorElapsedMsRef.current += durationMs;
       endAtRef.current = Date.now() + durationMs;
       pausedRemainingRef.current = durationMs;
       finishedRef.current = false;
@@ -380,12 +393,16 @@ function TempoFullscreenOverlay({ durationMinutes, onClose }) {
   }, [durationMs, remainingMs]);
 
   const handleRestart = useCallback(() => {
+    const left = isRunning
+      ? Math.max(0, endAtRef.current - Date.now())
+      : pausedRemainingRef.current;
+    priorElapsedMsRef.current += Math.max(0, durationMs - left);
     endAtRef.current = Date.now() + durationMs;
     pausedRemainingRef.current = durationMs;
     finishedRef.current = false;
     setRemainingMs(durationMs);
     setIsRunning(true);
-  }, [durationMs]);
+  }, [durationMs, isRunning]);
 
   useEffect(() => {
     if (!isRunning) return undefined;
@@ -510,6 +527,8 @@ function PomoFullscreenOverlay({
 
   const endAtRef = useRef(Date.now() + initialFocusMs);
   const pausedRemainingRef = useRef(initialFocusMs);
+  const focusAccumulatedMsRef = useRef(0);
+  const focusSegmentStartedAtRef = useRef(Date.now());
 
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
@@ -519,14 +538,34 @@ function PomoFullscreenOverlay({
     };
   }, []);
 
+  const flushFocusSegment = useCallback(() => {
+    if (focusSegmentStartedAtRef.current != null) {
+      focusAccumulatedMsRef.current += Math.max(
+        0,
+        Date.now() - focusSegmentStartedAtRef.current
+      );
+      focusSegmentStartedAtRef.current = null;
+    }
+  }, []);
+
+  const getTotalFocusElapsedMs = useCallback(() => {
+    const live =
+      focusSegmentStartedAtRef.current != null
+        ? Math.max(0, Date.now() - focusSegmentStartedAtRef.current)
+        : 0;
+    return Math.max(0, focusAccumulatedMsRef.current + live);
+  }, []);
+
   const triggerExit = useCallback(() => {
-    setExiting(true);
-    setTimeout(() => {
-      onClose();
-    }, 320);
-  }, [onClose]);
+    const totalFocusMs = getTotalFocusElapsedMs();
+    flushFocusSegment();
+    setExiting(false);
+    onClose(totalFocusMs);
+  }, [onClose, getTotalFocusElapsedMs, flushFocusSegment]);
 
   const handleRestart = useCallback(() => {
+    flushFocusSegment();
+    focusSegmentStartedAtRef.current = Date.now();
     setPhase("focus");
     setCurrentCycle(1);
     setPhaseDurationMs(initialFocusMs);
@@ -534,7 +573,7 @@ function PomoFullscreenOverlay({
     pausedRemainingRef.current = initialFocusMs;
     setRemainingMs(initialFocusMs);
     setIsRunning(true);
-  }, [initialFocusMs]);
+  }, [initialFocusMs, flushFocusSegment]);
 
   const handleTogglePlay = useCallback(() => {
     if (phase === "completed") {
@@ -544,15 +583,19 @@ function PomoFullscreenOverlay({
 
     setIsRunning((prev) => {
       if (prev) {
+        flushFocusSegment();
         const left = Math.max(0, endAtRef.current - Date.now());
         pausedRemainingRef.current = left;
         setRemainingMs(left);
         return false;
       }
+      if (phase === "focus") {
+        focusSegmentStartedAtRef.current = Date.now();
+      }
       endAtRef.current = Date.now() + pausedRemainingRef.current;
       return true;
     });
-  }, [phase, handleRestart]);
+  }, [phase, handleRestart, flushFocusSegment]);
 
   useEffect(() => {
     if (!isRunning || phase === "completed") return undefined;
@@ -569,6 +612,9 @@ function PomoFullscreenOverlay({
       setRemainingMs(left);
 
       if (left <= 0) {
+        if (phase === "focus") {
+          flushFocusSegment();
+        }
         const next = advancePomodoroPhase({
           phase,
           currentCycle,
@@ -581,6 +627,7 @@ function PomoFullscreenOverlay({
         playSoftTone(phase === "focus" ? "focus_end" : "break_end");
 
         if (next.completed) {
+          flushFocusSegment();
           setPhase("completed");
           setCurrentCycle(next.currentCycle);
           setPhaseDurationMs(0);
@@ -589,6 +636,12 @@ function PomoFullscreenOverlay({
           setIsRunning(false);
           setControlsVisible(true);
           return;
+        }
+
+        if (next.phase === "focus") {
+          focusSegmentStartedAtRef.current = Date.now();
+        } else {
+          flushFocusSegment();
         }
 
         setPhase(next.phase);
@@ -605,7 +658,7 @@ function PomoFullscreenOverlay({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [isRunning, phase, currentCycle, totalCycles, focusMinutes, restMinutes, phaseDurationMs]);
+  }, [isRunning, phase, currentCycle, totalCycles, focusMinutes, restMinutes, phaseDurationMs, flushFocusSegment]);
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -724,6 +777,15 @@ function PomoFullscreenOverlay({
 function LockInWorkspaceContent() {
   const [selectedSection, setSelectedSection] = useState("stopwatch");
 
+  // ── 0. Facet > Subfacet Target & Evaluation State ──
+  const {
+    facets,
+    isLoading: isLoadingFacets,
+    createFacet,
+    addElement,
+    recordLockInSession,
+  } = useFacets();
+
   // ── 1. Precision Crono state (shared via LockInCronoContext for PiP & cross-route persistence) ──
   const {
     swRunning,
@@ -732,7 +794,10 @@ function LockInWorkspaceContent() {
     laps,
     cronoFullscreenOpen,
     setCronoFullscreenOpen,
+    sessionTarget,
+    setSessionTarget,
     startStopwatch,
+    pauseStopwatch,
     togglePlayPause: handleStopwatchPlayPause,
     resetStopwatch: handleStopwatchReset,
     recordLap: handleStopwatchLap,
@@ -753,7 +818,56 @@ function LockInWorkspaceContent() {
   const [pomoRestMin, setPomoRestMin] = useState(5);
   const [pomoFullscreenOpen, setPomoFullscreenOpen] = useState(false);
 
-  const launchCrono = useCallback(
+  // ── 4. Mandatory Subfacet Gate & Productivity Self-Evaluation State ──
+  const [targetGateOpen, setTargetGateOpen] = useState(false);
+  const pendingLaunchRef = useRef(null);
+  const [pendingEval, setPendingEval] = useState(null);
+  const [isSavingEval, setIsSavingEval] = useState(false);
+
+  const activeTarget = useMemo(
+    () => resolveLockInTarget(sessionTarget, facets),
+    [sessionTarget, facets]
+  );
+
+  // Sync resolved facet/element names if user renamed them in FacetsWorkspace
+  useEffect(() => {
+    if (
+      activeTarget &&
+      (activeTarget.facetName !== sessionTarget?.facetName ||
+        activeTarget.elementName !== sessionTarget?.elementName)
+    ) {
+      setSessionTarget(activeTarget);
+    }
+  }, [activeTarget, sessionTarget?.facetName, sessionTarget?.elementName, setSessionTarget]);
+
+  const requireTargetThen = useCallback(
+    (actionFn) => {
+      const resolved = resolveLockInTarget(sessionTarget, facets);
+      if (resolved) {
+        actionFn(resolved);
+        return;
+      }
+      pendingLaunchRef.current = actionFn;
+      setTargetGateOpen(true);
+    },
+    [sessionTarget, facets]
+  );
+
+  const handleConfirmTargetGate = useCallback(
+    (resolvedTarget) => {
+      if (!resolvedTarget?.facetId || !resolvedTarget?.elementId) return;
+      setSessionTarget(resolvedTarget);
+      setTargetGateOpen(false);
+      const pending = pendingLaunchRef.current;
+      pendingLaunchRef.current = null;
+      if (typeof pending === "function") {
+        pending(resolvedTarget);
+      }
+    },
+    [setSessionTarget]
+  );
+
+  const launchCronoDirect = useCallback(
     (forceStart = false) => {
       setSelectedSection("stopwatch");
       if (!swRunning && (forceStart || swElapsedMs === 0)) {
@@ -764,21 +878,93 @@ function LockInWorkspaceContent() {
     [swElapsedMs, swRunning, startStopwatch, setCronoFullscreenOpen]
   );
 
-  const launchTempo = useCallback((mins) => {
-    if (typeof mins === "number") setTempoMinutes(mins);
-    setSelectedSection("tempo");
-    setTempoFullscreenOpen(true);
-  }, []);
+  const launchCrono = useCallback(
+    (forceStart = false) => {
+      requireTargetThen(() => {
+        launchCronoDirect(forceStart);
+      });
+    },
+    [requireTargetThen, launchCronoDirect]
+  );
+
+  const launchTempo = useCallback(
+    (mins) => {
+      requireTargetThen(() => {
+        if (typeof mins === "number") setTempoMinutes(mins);
+        setSelectedSection("tempo");
+        setTempoFullscreenOpen(true);
+      });
+    },
+    [requireTargetThen]
+  );
 
   const openPomoPicker = useCallback(() => {
-    setSelectedSection("pomo");
-    setPomoPickerOpen(true);
-  }, []);
+    requireTargetThen(() => {
+      setSelectedSection("pomo");
+      setPomoPickerOpen(true);
+    });
+  }, [requireTargetThen]);
 
   const launchPomoFromOk = useCallback(() => {
-    setPomoPickerOpen(false);
-    setPomoFullscreenOpen(true);
+    requireTargetThen(() => {
+      setPomoPickerOpen(false);
+      setPomoFullscreenOpen(true);
+    });
+  }, [requireTargetThen]);
+
+  const handleSaveProductivityEval = useCallback(
+    async (productivity) => {
+      if (!pendingEval?.target?.facetId || !pendingEval?.target?.elementId) {
+        setPendingEval(null);
+        return;
+      }
+      setIsSavingEval(true);
+      try {
+        const facet = facets.find((f) => f.id === pendingEval.target.facetId);
+        const elem = facet?.elements?.find(
+          (el) => el.id === pendingEval.target.elementId
+        );
+        await recordLockInSession({
+          facetId: pendingEval.target.facetId,
+          elementId: pendingEval.target.elementId,
+          mode: pendingEval.mode,
+          durationMs: pendingEval.durationMs,
+          productivity,
+          elementSnapshot: elem || null,
+        });
+        if (pendingEval.mode === "crono") {
+          handleStopwatchReset();
+        }
+        toast.success(
+          `Sesión guardada en "${pendingEval.target.elementName}" (${productivity}% productividad).`
+        );
+        setPendingEval(null);
+      } catch (err) {
+        toast.error(err?.message || "No se pudo guardar la sesión de Lock in.");
+      } finally {
+        setIsSavingEval(false);
+      }
+    },
+    [pendingEval, facets, recordLockInSession, handleStopwatchReset]
+  );
+
+  const handleDiscardProductivityEval = useCallback(() => {
+    setPendingEval(null);
   }, []);
+
+  const handleFinishCronoForEval = useCallback(() => {
+    if (swElapsedMs < 1000) return;
+    if (swRunning) {
+      pauseStopwatch();
+    }
+    requireTargetThen((resolved) => {
+      setPendingEval({
+        mode: "crono",
+        durationMs: swElapsedMs,
+        target: resolved,
+      });
+    });
+  }, [swElapsedMs, swRunning, pauseStopwatch, requireTargetThen]);
 
   return (
     <div className="space-y-6 sm:space-y-8">
@@ -796,6 +982,16 @@ function LockInWorkspaceContent() {
           </p>
         </div>
       </header>
+
+      {/* ─── SELECTOR OBLIGATORIO DE FACETA (CARPETA) Y SUBFACETA ─── */}
+      <LockInTargetSelector
+        facets={facets}
+        target={activeTarget || sessionTarget}
+        isLoadingFacets={isLoadingFacets}
+        onSelectTarget={setSessionTarget}
+        onCreateFacet={createFacet}
+        onAddElement={addElement}
+      />
 
       {/* ─── 3 SELECTORES DE MODO (CRONO · TEMPO · POMO) ─── */}
       <section
@@ -1022,9 +1218,19 @@ function LockInWorkspaceContent() {
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
-              onClick={() =>
-                swRunning || isDetached ? handleStopwatchPlayPause() : launchCrono(true)
-              }
+              onClick={() => {
+                if (swRunning) {
+                  handleStopwatchPlayPause();
+                  return;
+                }
+                requireTargetThen(() => {
+                  if (isDetached) {
+                    handleStopwatchPlayPause();
+                  } else {
+                    launchCronoDirect(true);
+                  }
+                });
+              }}
               data-testid="stopwatch-play-btn"
               className="ygt-btn-bounce min-h-[46px] px-7 py-2.5 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 font-heading font-bold text-xs uppercase tracking-wider inline-flex items-center gap-2.5 cursor-pointer"
             >
@@ -1063,7 +1269,13 @@ function LockInWorkspaceContent() {
 
             <button
               type="button"
-              onClick={() => (isDetached ? dockStopwatch() : detachStopwatch())}
+              onClick={() => {
+                if (isDetached) {
+                  dockStopwatch();
+                } else {
+                  requireTargetThen(() => detachStopwatch());
+                }
+              }}
               data-testid="stopwatch-detach-btn"
               aria-pressed={isDetached}
               title={
@@ -1076,6 +1288,18 @@ function LockInWorkspaceContent() {
               <PictureInPicture2 className="w-3.5 h-3.5" strokeWidth={1.85} aria-hidden="true" />
               <span>{isDetached ? "Reacoplar" : "Desacoplar"}</span>
             </button>
+
+            {swElapsedMs >= 1000 && (
+              <button
+                type="button"
+                onClick={handleFinishCronoForEval}
+                data-testid="stopwatch-finish-eval-btn"
+                className="min-h-[46px] px-5 py-2.5 rounded-full bg-sky-600 hover:bg-sky-700 text-white text-xs font-heading font-bold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5" strokeWidth={2.2} aria-hidden="true" />
+                <span>Finalizar y evaluar</span>
+              </button>
+            )}
           </div>
 
           {isDetached && (
@@ -1257,14 +1481,41 @@ function LockInWorkspaceContent() {
           onTogglePlay={handleStopwatchPlayPause}
           onRestart={handleStopwatchReset}
           onDetach={() => detachStopwatch()}
-          onClose={() => setCronoFullscreenOpen(false)}
+          onClose={() => {
+            setCronoFullscreenOpen(false);
+            if (swElapsedMs >= 1000) {
+              if (swRunning) {
+                pauseStopwatch();
+              }
+              const resolved = resolveLockInTarget(sessionTarget, facets) || sessionTarget;
+              if (resolved?.facetId && resolved?.elementId) {
+                setPendingEval({
+                  mode: "crono",
+                  durationMs: swElapsedMs,
+                  target: resolved,
+                });
+              }
+            }
+          }}
         />
       )}
 
       {tempoFullscreenOpen && (
         <TempoFullscreenOverlay
           durationMinutes={tempoMinutes}
-          onClose={() => setTempoFullscreenOpen(false)}
+          onClose={(elapsedMs) => {
+            setTempoFullscreenOpen(false);
+            if (elapsedMs >= 1000) {
+              const resolved = resolveLockInTarget(sessionTarget, facets) || sessionTarget;
+              if (resolved?.facetId && resolved?.elementId) {
+                setPendingEval({
+                  mode: "tempo",
+                  durationMs: elapsedMs,
+                  target: resolved,
+                });
+              }
+            }
+          }}
         />
       )}
 
@@ -1273,9 +1524,48 @@ function LockInWorkspaceContent() {
           totalCycles={pomoCycles}
           focusMinutes={pomoFocusMin}
           restMinutes={pomoRestMin}
-          onClose={() => setPomoFullscreenOpen(false)}
+          onClose={(elapsedFocusMs) => {
+            setPomoFullscreenOpen(false);
+            if (elapsedFocusMs >= 1000) {
+              const resolved = resolveLockInTarget(sessionTarget, facets) || sessionTarget;
+              if (resolved?.facetId && resolved?.elementId) {
+                setPendingEval({
+                  mode: "pomo",
+                  durationMs: elapsedFocusMs,
+                  target: resolved,
+                });
+              }
+            }
+          }}
         />
       )}
+
+      {/* ─── GATE MODAL PARA ELEGIR FACETA / SUBFACETA ANTES DE INICIAR ─── */}
+      <LockInTargetGateModal
+        open={targetGateOpen}
+        facets={facets}
+        target={activeTarget || sessionTarget}
+        isLoadingFacets={isLoadingFacets}
+        onSelectTarget={setSessionTarget}
+        onCreateFacet={createFacet}
+        onAddElement={addElement}
+        onConfirm={handleConfirmTargetGate}
+        onClose={() => {
+          setTargetGateOpen(false);
+          pendingLaunchRef.current = null;
+        }}
+      />
+
+      {/* ─── BARRA INSTANTÁNEA DE PRODUCTIVIDAD (CERO ANIMACIONES) ─── */}
+      <ProductivityEvalBarModal
+        open={Boolean(pendingEval)}
+        mode={pendingEval?.mode}
+        durationMs={pendingEval?.durationMs || 0}
+        target={pendingEval?.target || activeTarget}
+        isSaving={isSavingEval}
+        onSave={handleSaveProductivityEval}
+        onDiscard={handleDiscardProductivityEval}
+      />
     </div>
   );
 }
