@@ -279,6 +279,59 @@ export default function DashboardAssistantChat({ displayName = "" }) {
 
         if (initializedUidRef.current !== uid) return;
 
+        const executedActions = Array.isArray(data.actions) ? data.actions : [];
+        if (executedActions.length > 0 && typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("tasks_updated"));
+          if (executedActions.some((a) => Array.isArray(a.appliedChanges) && a.appliedChanges.length > 0)) {
+            window.dispatchEvent(new CustomEvent("facetas_updated"));
+          }
+
+          for (const act of executedActions) {
+            if (act.type === "create_task" && act.task) {
+              if (act.matchedFacet && act.facetName) {
+                toast.success(
+                  `Tarea "${act.task.title}" añadida · ${act.facetName}${
+                    act.elementName ? ` > ${act.elementName}` : ""
+                  }`
+                );
+              } else {
+                toast(
+                  `Tarea "${act.task.title}" añadida · Enviada al Buzón IA ("${
+                    act.suggestion?.name || "Nueva colección"
+                  }")`
+                );
+              }
+
+              // Reflejar también en Google Calendar si el usuario tiene sesión OAuth activa
+              try {
+                const gcalToken =
+                  window.localStorage.getItem(`ygt_google_calendar_token_${uid}`) ||
+                  window.localStorage.getItem("ygt_google_calendar_token");
+                if (gcalToken) {
+                  fetch("/api/calendar/events", {
+                    method: "POST",
+                    headers,
+                    body: JSON.stringify({
+                      uid,
+                      action: "upsert_event",
+                      accessToken: gcalToken,
+                      task: act.task,
+                    }),
+                  }).catch(() => {});
+                }
+              } catch {
+                // Non-blocking mirror
+              }
+            } else if (act.type === "update_task_status" && act.task) {
+              toast.success(
+                `Estado actualizado en "${act.task.title}"${
+                  act.facetName ? ` · ${act.facetName}` : ""
+                }`
+              );
+            }
+          }
+        }
+
         setMessages((prev) => [
           ...prev,
           {
@@ -286,6 +339,7 @@ export default function DashboardAssistantChat({ displayName = "" }) {
             role: "assistant",
             content: data.reply,
             deliverables: Array.isArray(data.deliverables) ? data.deliverables : [],
+            actions: executedActions,
           },
         ]);
       } catch (err) {
@@ -425,6 +479,39 @@ export default function DashboardAssistantChat({ displayName = "" }) {
               <div key={msg.id} className="flex justify-start">
                 <div className="max-w-[94%] sm:max-w-[86%] rounded-2xl px-4 py-3 bg-white dark:bg-white/[0.04] border border-neutral-200/75 dark:border-white/[0.08] space-y-3">
                   <FormattedAssistantReply content={msg.content} />
+
+                  {Array.isArray(msg.actions) && msg.actions.length > 0 && (
+                    <div className="pt-2 border-t border-neutral-200/70 dark:border-white/[0.08] flex flex-wrap items-center gap-2">
+                      {msg.actions.map((act, aIdx) =>
+                        act.matchedFacet && act.facetName ? (
+                          <span
+                            key={`${msg.id}_act_${aIdx}`}
+                            className="ygt-glass-pill ygt-glass-pill-success text-[11px] font-semibold px-2.5 py-1 inline-flex items-center gap-1.5"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>
+                              {act.task?.title}: asociada a {act.facetName}
+                              {act.elementName ? ` > ${act.elementName}` : ""}
+                            </span>
+                          </span>
+                        ) : (
+                          <button
+                            key={`${msg.id}_act_${aIdx}`}
+                            type="button"
+                            onClick={() =>
+                              window.dispatchEvent(new CustomEvent("ygt:open-facet-inbox"))
+                            }
+                            className="ygt-glass-pill ygt-glass-pill-warn text-[11px] font-semibold px-2.5 py-1 inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Inbox className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>
+                              {act.task?.title}: sin faceta → Abrir Buzón IA
+                            </span>
+                          </button>
+                        )
+                      )}
+                    </div>
+                  )}
 
                   {Array.isArray(msg.deliverables) && msg.deliverables.length > 0 && (
                     <div className="pt-2 border-t border-neutral-200/70 dark:border-white/[0.08] space-y-2">

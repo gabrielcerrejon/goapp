@@ -235,4 +235,77 @@ describe('Dashboard Corporate Assistant & Zero-Leakage Per-User Isolation', () =
     expect(prompt).toContain('NUNCA reveles');
     expect(prompt).not.toContain('Universidad Alpha');
   });
+
+  it('ejecuta realmente create_task desde el chat, asocia la faceta o envía al Buzón IA y limpia el tag', async () => {
+    // 1. Caso coincidente con Universidad Alpha
+    const mockCreateMatched = vi.fn().mockResolvedValue({
+      choices: [
+        {
+          message: {
+            content:
+              '**Aerodinámica** — 20/11, 16:00–22:00\n<YGT_ACTION>{"type":"create_task","title":"Aerodinámica","description":"Toda la tarde","dueDate":"2026-11-20","startTime":"16:00","endTime":"22:00","status":"pending","matchedFacetName":"Universidad Alpha","matchedSubfacetName":"Álgebra Lineal"}</YGT_ACTION>',
+          },
+        },
+      ],
+    });
+
+    const resMatched = await askDashboardAssistant({
+      uid: UID_ALPHA,
+      message: 'añademe a hoy una tarea de toda la tarde llamada aerodinamica desde las 4 hasta las 10',
+      useAdmin: false,
+      now: new Date('2026-11-20T12:00:00+01:00'),
+      groqClient: { chat: { completions: { create: mockCreateMatched } } },
+    });
+
+    expect(resMatched.reply).not.toContain('<YGT_ACTION>');
+    expect(resMatched.actions).toHaveLength(1);
+    expect(resMatched.actions[0].matchedFacet).toBe(true);
+    expect(resMatched.actions[0].facetName).toBe('Universidad Alpha');
+
+    const storedAlphaTasks = devAdapter.getCollectionArray(`tasks_${UID_ALPHA}`);
+    const aeroTask = storedAlphaTasks.find((t) => t.title === 'Aerodinámica');
+    expect(aeroTask).toBeDefined();
+    expect(aeroTask.dueDate).toBe('2026-11-20');
+    expect(aeroTask.startIso).toBe('2026-11-20T16:00:00');
+    expect(aeroTask.endIso).toBe('2026-11-20T22:00:00');
+    expect(aeroTask.facetId).toBe('fac_alpha_1');
+    expect(aeroTask.source).toBe('manual');
+
+    // 2. Caso sin faceta compatible + salvaguarda si el modelo olvidó el tag
+    const mockFallbackUnmatched = vi
+      .fn()
+      .mockResolvedValueOnce({
+        choices: [{ message: { content: 'Tarea anotada para hoy por la tarde.' } }],
+      })
+      .mockResolvedValueOnce({
+        choices: [
+          {
+            message: {
+              content:
+                '{"type":"create_task","title":"Natación Libre","dueDate":"2026-11-20","startTime":"18:00","endTime":"19:00","status":"pending","matchedFacetName":"","matchedSubfacetName":"","suggestedNewFacet":"Deporte y Salud","suggestedNewSubfacet":"Natación","reason":"No hay colección deportiva."}',
+            },
+          },
+        ],
+      });
+
+    const resInbox = await askDashboardAssistant({
+      uid: UID_ALPHA,
+      message: 'añademe hoy natación de 6 a 7',
+      useAdmin: false,
+      now: new Date('2026-11-20T12:00:00+01:00'),
+      groqClient: { chat: { completions: { create: mockFallbackUnmatched } } },
+    });
+
+    expect(resInbox.actions).toHaveLength(1);
+    expect(resInbox.actions[0].matchedFacet).toBe(false);
+    expect(resInbox.actions[0].needsFacetInbox).toBe(true);
+    expect(resInbox.actions[0].suggestion?.name).toBe('Deporte y Salud');
+
+    const swimTask = devAdapter
+      .getCollectionArray(`tasks_${UID_ALPHA}`)
+      .find((t) => t.title === 'Natación Libre');
+    expect(swimTask).toBeDefined();
+    expect(swimTask.needsFacetInbox).toBe(true);
+    expect(swimTask.facetSuggestion?.name).toBe('Deporte y Salud');
+  });
 });
