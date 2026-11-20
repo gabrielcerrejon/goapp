@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Flag, Minus, Pause, Play, Plus, RotateCcw, X } from "lucide-react";
+import { Flag, Minus, Pause, PictureInPicture2, Play, Plus, RotateCcw, X } from "lucide-react";
 import {
   FlatStopwatchIcon,
   MinimalHourglassMark,
@@ -15,6 +15,7 @@ import {
   formatCountdownMMSS,
   formatStopwatchParts,
 } from "@/lib/lockin/timers";
+import { LockInCronoProvider, useLockInCrono } from "@/contexts/LockInCronoContext";
 
 const TEMPO_PRESETS_MIN = [15, 25, 45, 60];
 const POMO_CYCLE_CHOICES = [1, 2, 3, 4, 6, 8];
@@ -93,9 +94,16 @@ function PomodoroCounterDisplay({ formattedMMSS, isBreak }) {
 }
 
 /**
- * Minimalist 3-button floating action dock revealed on click/tap inside Tempo & Pomo fullscreen modes.
+ * Minimalist floating action dock revealed on click/tap inside fullscreen modes.
  */
-function MinimalFullscreenControls({ visible, isRunning, onTogglePlay, onRestart, onExit }) {
+function MinimalFullscreenControls({
+  visible,
+  isRunning,
+  onTogglePlay,
+  onRestart,
+  onDetach = null,
+  onExit,
+}) {
   return (
     <div
       onClick={(e) => e.stopPropagation()}
@@ -104,7 +112,7 @@ function MinimalFullscreenControls({ visible, isRunning, onTogglePlay, onRestart
       }`}
       aria-hidden={!visible}
     >
-      <div className="pointer-events-auto inline-flex items-center gap-2.5 p-2 rounded-full bg-white/10 backdrop-blur-xl border border-white/15">
+      <div className="pointer-events-auto inline-flex items-center gap-2 sm:gap-2.5 p-2 rounded-full bg-white/10 backdrop-blur-xl border border-white/15">
         <button
           type="button"
           onClick={onTogglePlay}
@@ -135,6 +143,21 @@ function MinimalFullscreenControls({ visible, isRunning, onTogglePlay, onRestart
           <RotateCcw className="w-4 h-4" strokeWidth={1.85} aria-hidden="true" />
           <span className="hidden sm:inline">Restart</span>
         </button>
+
+        {typeof onDetach === "function" && (
+          <button
+            type="button"
+            onClick={onDetach}
+            tabIndex={visible ? 0 : -1}
+            data-testid="crono-fullscreen-detach-btn"
+            aria-label="Desacoplar en reproductor minimizado"
+            title="Desacoplar reproductor minimizado (P)"
+            className="min-w-[48px] min-h-[48px] px-4 rounded-full bg-white/10 hover:bg-white/20 text-white font-heading font-bold text-xs uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer transition-[transform,background-color] duration-150 active:scale-[0.95]"
+          >
+            <PictureInPicture2 className="w-4 h-4" strokeWidth={1.85} aria-hidden="true" />
+            <span className="hidden sm:inline">Desacoplar</span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -175,6 +198,7 @@ function CronoFullscreenOverlay({
   parts,
   onTogglePlay,
   onRestart,
+  onDetach,
   onClose,
 }) {
   const [controlsVisible, setControlsVisible] = useState(false);
@@ -203,11 +227,14 @@ function CronoFullscreenOverlay({
       } else if (e.key === " ") {
         e.preventDefault();
         onTogglePlay();
+      } else if ((e.key === "p" || e.key === "P") && typeof onDetach === "function") {
+        e.preventDefault();
+        onDetach();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onTogglePlay, triggerExit]);
+  }, [onTogglePlay, onDetach, triggerExit]);
 
   return createPortal(
     <div
@@ -292,6 +319,7 @@ function CronoFullscreenOverlay({
         isRunning={isRunning}
         onTogglePlay={onTogglePlay}
         onRestart={onRestart}
+        onDetach={onDetach}
         onExit={triggerExit}
       />
     </div>,
@@ -693,72 +721,26 @@ function PomoFullscreenOverlay({
 /**
  * Main Lock in workspace combining Stopwatch, Tempo (dark fullscreen), and Pomo (maroon/green tomato zero).
  */
-export default function LockInWorkspace() {
+function LockInWorkspaceContent() {
   const [selectedSection, setSelectedSection] = useState("stopwatch");
 
-  // ── 1. Precision Crono state (static tabular digits + ms) ──
-  const [swRunning, setSwRunning] = useState(false);
-  const [swElapsedMs, setSwElapsedMs] = useState(0);
-  const [laps, setLaps] = useState([]);
-  const [cronoFullscreenOpen, setCronoFullscreenOpen] = useState(false);
-  const swStartPerfRef = useRef(0);
-  const swAccumulatedRef = useRef(0);
-
-  useEffect(() => {
-    if (!swRunning) return undefined;
-    let rafId = 0;
-
-    const frame = (now) => {
-      setSwElapsedMs(swAccumulatedRef.current + (now - swStartPerfRef.current));
-      rafId = window.requestAnimationFrame(frame);
-    };
-
-    swStartPerfRef.current = performance.now();
-    rafId = window.requestAnimationFrame(frame);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [swRunning]);
-
-  const handleStopwatchPlayPause = useCallback(() => {
-    setSwRunning((prev) => {
-      if (prev) {
-        const delta = performance.now() - swStartPerfRef.current;
-        swAccumulatedRef.current += delta;
-        setSwElapsedMs(swAccumulatedRef.current);
-        return false;
-      }
-      swStartPerfRef.current = performance.now();
-      return true;
-    });
-  }, []);
-
-  const handleStopwatchReset = useCallback(() => {
-    setSwRunning(false);
-    swAccumulatedRef.current = 0;
-    setSwElapsedMs(0);
-    setLaps([]);
-  }, []);
-
-  const handleStopwatchLap = useCallback(() => {
-    const currentTotal = swRunning
-      ? swAccumulatedRef.current + (performance.now() - swStartPerfRef.current)
-      : swAccumulatedRef.current;
-    if (currentTotal <= 0) return;
-
-    setLaps((prev) => {
-      const prevTotal = prev[0]?.totalMs || 0;
-      const splitMs = Math.max(0, currentTotal - prevTotal);
-      return [
-        {
-          index: prev.length + 1,
-          totalMs: currentTotal,
-          splitMs,
-        },
-        ...prev,
-      ].slice(0, 40);
-    });
-  }, [swRunning]);
-
-  const swParts = useMemo(() => formatStopwatchParts(swElapsedMs), [swElapsedMs]);
+  // ── 1. Precision Crono state (shared via LockInCronoContext for PiP & cross-route persistence) ──
+  const {
+    swRunning,
+    swElapsedMs,
+    swParts,
+    laps,
+    cronoFullscreenOpen,
+    setCronoFullscreenOpen,
+    startStopwatch,
+    togglePlayPause: handleStopwatchPlayPause,
+    resetStopwatch: handleStopwatchReset,
+    recordLap: handleStopwatchLap,
+    detachedMode,
+    isDetached,
+    detachStopwatch,
+    dockStopwatch,
+  } = useLockInCrono();
 
   // ── 2. Tempo overlay state ──
   const [tempoMinutes, setTempoMinutes] = useState(25);
@@ -775,12 +757,11 @@ export default function LockInWorkspace() {
     (forceStart = false) => {
       setSelectedSection("stopwatch");
       if (!swRunning && (forceStart || swElapsedMs === 0)) {
-        swStartPerfRef.current = performance.now();
-        setSwRunning(true);
+        startStopwatch();
       }
       setCronoFullscreenOpen(true);
     },
-    [swElapsedMs, swRunning]
+    [swElapsedMs, swRunning, startStopwatch, setCronoFullscreenOpen]
   );
 
   const launchTempo = useCallback((mins) => {
@@ -961,9 +942,26 @@ export default function LockInWorkspace() {
                 Crono de Precisión · 1/1000 s
               </span>
             </div>
-            <span className="text-[11px] font-rounded font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500 tabular-nums">
-              {swRunning ? "Capturando en tiempo real" : swElapsedMs > 0 ? "En pausa" : "En reposo"}
-            </span>
+            <div className="flex items-center gap-2.5">
+              {isDetached && (
+                <span
+                  data-testid="stopwatch-detached-badge"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-500/10 dark:bg-cyan-400/15 border border-cyan-500/25 dark:border-cyan-400/25 text-[10px] font-rounded font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-500 dark:bg-cyan-400" aria-hidden="true" />
+                  <span>
+                    {detachedMode === "document-pip"
+                      ? "Ventana flotante"
+                      : detachedMode === "video-pip"
+                      ? "Picture-in-Picture"
+                      : "Mini reproductor"}
+                  </span>
+                </span>
+              )}
+              <span className="text-[11px] font-rounded font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500 tabular-nums">
+                {swRunning ? "Capturando en tiempo real" : swElapsedMs > 0 ? "En pausa" : "En reposo"}
+              </span>
+            </div>
           </div>
 
           {/* Display Estático (ch-anchored) con milisegundos vertiginosos */}
@@ -1024,7 +1022,9 @@ export default function LockInWorkspace() {
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
-              onClick={() => (swRunning ? handleStopwatchPlayPause() : launchCrono(true))}
+              onClick={() =>
+                swRunning || isDetached ? handleStopwatchPlayPause() : launchCrono(true)
+              }
               data-testid="stopwatch-play-btn"
               className="ygt-btn-bounce min-h-[46px] px-7 py-2.5 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 font-heading font-bold text-xs uppercase tracking-wider inline-flex items-center gap-2.5 cursor-pointer"
             >
@@ -1060,7 +1060,35 @@ export default function LockInWorkspace() {
               <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.8} aria-hidden="true" />
               <span>Reiniciar</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => (isDetached ? dockStopwatch() : detachStopwatch())}
+              data-testid="stopwatch-detach-btn"
+              aria-pressed={isDetached}
+              title={
+                isDetached
+                  ? "Reacoplar el reproductor minimizado"
+                  : "Desacoplar como reproductor minimizado flotante"
+              }
+              className="ygt-glass-btn min-h-[46px] px-5 py-2.5 text-xs font-heading font-bold uppercase tracking-wider gap-2"
+            >
+              <PictureInPicture2 className="w-3.5 h-3.5" strokeWidth={1.85} aria-hidden="true" />
+              <span>{isDetached ? "Reacoplar" : "Desacoplar"}</span>
+            </button>
           </div>
+
+          {isDetached && (
+            <div className="flex flex-wrap items-center justify-center gap-2 text-center text-xs font-rounded text-neutral-500 dark:text-neutral-400">
+              <span>
+                {detachedMode === "document-pip"
+                  ? "Crono desacoplado en ventana independiente sobre otras aplicaciones."
+                  : detachedMode === "video-pip"
+                  ? "Crono activo en Picture-in-Picture (puedes pausar o reanudar desde el reproductor)."
+                  : "Crono activo en reproductor minimizado arrastrable dentro de la app."}
+              </span>
+            </div>
+          )}
 
           {/* Registro de Vueltas */}
           {laps.length > 0 && (
@@ -1228,6 +1256,7 @@ export default function LockInWorkspace() {
           parts={swParts}
           onTogglePlay={handleStopwatchPlayPause}
           onRestart={handleStopwatchReset}
+          onDetach={() => detachStopwatch()}
           onClose={() => setCronoFullscreenOpen(false)}
         />
       )}
@@ -1248,5 +1277,17 @@ export default function LockInWorkspace() {
         />
       )}
     </div>
+  );
+}
+
+export default function LockInWorkspace() {
+  const existingCtx = useLockInCrono();
+  if (existingCtx) {
+    return <LockInWorkspaceContent />;
+  }
+  return (
+    <LockInCronoProvider>
+      <LockInWorkspaceContent />
+    </LockInCronoProvider>
   );
 }

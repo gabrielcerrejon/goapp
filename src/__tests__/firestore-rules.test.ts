@@ -108,5 +108,12 @@ describe('Firestore Security Rules (/firestore.rules)', () => {
       expect(rulesContent).toContain('match /products/{productId}');
       expect(rulesContent).toMatch(/match\s+\/products\/\{productId\}\s*\{[\s\S]*?allow write:\s*if (isAdmin\(\)|false);/);
     });
+
+    it('debe pasar userId explícitamente a isValidFacetDoc y isValidTaskDoc para evitar permission-denied por variable no definida', () => {
+      expect(rulesContent).toMatch(/function\s+isValidFacetDoc\s*\(\s*data\s*,\s*userId\s*\)/);
+      expect(rulesContent).toMatch(/function\s+isValidTaskDoc\s*\(\s*data\s*,\s*userId\s*\)/);
+      expect(rulesContent).toContain('isValidFacetDoc(request.resource.data, userId)');
+      expect(rulesContent).toContain('isValidTaskDoc(request.resource.data, userId)');
+    });
   });
 });

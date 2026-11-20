@@ -140,7 +140,7 @@ service cloud.firestore {
         (!('firstName' in data) || (data.firstName is string && data.firstName.size() <= 100)) &&
         (!('lastName' in data) || (data.lastName is string && data.lastName.size() <= 100)) &&
         (!('phone' in data) || (data.phone is string && data.phone.size() <= 50)) &&
-        (!('avatarUrl' in data) || data.avatarUrl == null || (data.avatarUrl is string && data.avatarUrl.size() <= 2048));
+        (!('avatarUrl' in data) || data.avatarUrl == null || (data.avatarUrl is string && data.avatarUrl.size() <= 150000));
     }
 
     // Comprueba si el usuario autenticado es el propietario legítimo de un documento `orders/{orderId}`
@@ -185,7 +185,7 @@ service cloud.firestore {
     }
 
     // Valida la estructura, tipos y límites para documentos de facetas personalizadas del usuario
-    function isValidFacetDoc(data) {
+    function isValidFacetDoc(data, userId) {
       return data is map &&
         data.keys().size() <= 30 &&
         data.name is string &&
@@ -229,7 +229,7 @@ service cloud.firestore {
     }
 
     // Valida la estructura, tipos y límites para documentos de tareas del usuario
-    function isValidTaskDoc(data) {
+    function isValidTaskDoc(data, userId) {
       return data is map &&
         data.keys().size() <= 40 &&
         data.title is string &&
@@ -344,8 +344,8 @@ service cloud.firestore {
       match /facetas/{facetId} {
         allow get: if isOwner(userId) || (isAdmin() && facetId != '__moments_gallery__');
         allow list: if isOwner(userId);
-        allow create: if (isOwner(userId) || (isAdmin() && facetId != '__moments_gallery__')) && isValidFacetDoc(request.resource.data);
-        allow update: if (isOwner(userId) || (isAdmin() && facetId != '__moments_gallery__')) && isValidFacetDoc(request.resource.data);
+        allow create: if (isOwner(userId) || (isAdmin() && facetId != '__moments_gallery__')) && isValidFacetDoc(request.resource.data, userId);
+        allow update: if (isOwner(userId) || (isAdmin() && facetId != '__moments_gallery__')) && isValidFacetDoc(request.resource.data, userId);
         allow delete: if isOwner(userId) || (isAdmin() && facetId != '__moments_gallery__');
       }
 
@@ -366,8 +366,8 @@ service cloud.firestore {
       // Tareas y compromisos de seguimiento del usuario
       match /tasks/{taskId} {
         allow get, list: if isOwner(userId) || isAdmin();
-        allow create: if (isOwner(userId) || isAdmin()) && isValidTaskDoc(request.resource.data);
-        allow update: if (isOwner(userId) || isAdmin()) && isValidTaskDoc(request.resource.data);
+        allow create: if (isOwner(userId) || isAdmin()) && isValidTaskDoc(request.resource.data, userId);
+        allow update: if (isOwner(userId) || isAdmin()) && isValidTaskDoc(request.resource.data, userId);
         allow delete: if isOwner(userId) || isAdmin();
       }
     }

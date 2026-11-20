@@ -75,10 +75,26 @@ export async function POST(request) {
       );
     }
 
-    const message = err?.message || 'No se pudo procesar tu consulta.';
-    const status = /escribe una consulta/i.test(message) ? 400 : 500;
+    const rawMessage = String(err?.message || '');
+    const isValidation = /escribe una consulta/i.test(rawMessage);
+    const isInternalInfraError =
+      /DECODER routines|Getting metadata from plugin|UNKNOWN:|ECONNREFUSED|UNAVAILABLE|DEADLINE_EXCEEDED/i.test(
+        rawMessage
+      );
+
+    if (!isValidation) {
+      console.error('[Account Assistant API] Error:', rawMessage || err);
+    }
+
+    const safeMessage = isValidation
+      ? rawMessage
+      : isInternalInfraError
+      ? 'No se pudo conectar con los datos de tu cuenta en este momento. Inténtalo de nuevo en unos segundos.'
+      : rawMessage || 'No se pudo procesar tu consulta.';
+
+    const status = isValidation ? 400 : 500;
     return NextResponse.json(
-      { ok: false, error: message },
+      { ok: false, error: safeMessage },
       { status, headers: PRIVATE_NO_STORE_HEADERS }
     );
   }

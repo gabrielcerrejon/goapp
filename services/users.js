@@ -253,10 +253,40 @@ export async function updateUserProfile(uid, data, user) {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ uid, data: safeData }),
-  });
+  }).catch(() => null);
 
-  if (!res.ok) {
-    const errJson = await res.json().catch(() => ({}));
+  if (!res || !res.ok) {
+    const errJson = res ? await res.json().catch(() => ({})) : {};
+    const status = res?.status || 500;
+    // Si el servidor devuelve 5xx o hay fallo transitorio, intentar guardado directo como propietario en Firestore cliente
+    if (status >= 500 && authUser.uid === uid) {
+      try {
+        const { db } = await import('@/lib/firebase/client');
+        if (db) {
+          const { doc, setDoc, serverTimestamp } = await import('firebase/firestore');
+          const clientSafe = { ...safeData };
+          delete clientSafe.permissions;
+          delete clientSafe.customClaims;
+          if (clientSafe.firstName || clientSafe.lastName) {
+            clientSafe.displayName = `${clientSafe.firstName || ''} ${clientSafe.lastName || ''}`.trim();
+          }
+          await setDoc(
+            doc(db, 'users', uid),
+            { ...clientSafe, updatedAt: serverTimestamp() },
+            { merge: true }
+          );
+          const existingCached = userProfileCacheByUid.get(uid)?.data || {};
+          userProfileCacheByUid.set(uid, {
+            data: { ...existingCached, ...clientSafe },
+            timestamp: Date.now(),
+          });
+          notifyUserProfileUpdated(uid);
+          return clientSafe;
+        }
+      } catch (clientFallbackErr) {
+        console.warn('[Users Service] Client Firestore fallback failed:', clientFallbackErr?.message);
+      }
+    }
     throw new Error(errJson.error || 'Error al guardar el perfil en el servidor');
   }
 

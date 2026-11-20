@@ -1,4 +1,4 @@
-import { db } from '@/lib/firebase/client';
+import { auth, db } from '@/lib/firebase/client';
 import { 
   collection, 
   query, 
@@ -32,6 +32,38 @@ function notifyFacetsUpdated() {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('facetas_updated'));
   }
+}
+
+function isPermissionDeniedError(err) {
+  const code = String(err?.code || '').toLowerCase();
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    code.includes('permission-denied') ||
+    msg.includes('missing or insufficient permissions') ||
+    msg.includes('permission_denied')
+  );
+}
+
+async function callFacetsServerApi(method, payload = null) {
+  const currentUser = typeof window !== 'undefined' ? auth?.currentUser : null;
+  if (!currentUser || typeof currentUser.getIdToken !== 'function') {
+    throw new Error('Debes iniciar sesión para gestionar tus dimensiones.');
+  }
+  const token = await currentUser.getIdToken();
+  const res = await fetch('/api/account/facets', {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(payload ? { 'Content-Type': 'application/json' } : {}),
+    },
+    cache: 'no-store',
+    ...(payload ? { body: JSON.stringify(payload) } : {}),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(json.error || 'No se pudo completar la operación en dimensiones.');
+  }
+  return json;
 }
 
 /**
@@ -70,12 +102,38 @@ export function getFacetsRealtime(uid, callback, onError, limitCount = 50) {
     return () => {};
   }
 
+  let active = true;
+  let usingApiFallback = false;
+
+  const fetchViaServerApi = () => {
+    callFacetsServerApi('GET')
+      .then((json) => {
+        if (!active) return;
+        const list = Array.isArray(json.facets) ? json.facets.slice(0, boundedLimit) : [];
+        if (typeof callback === 'function') callback(list);
+      })
+      .catch((apiErr) => {
+        if (active && typeof onError === 'function') onError(apiErr);
+      });
+  };
+
+  const handleUpdatedEvent = () => {
+    if (active && usingApiFallback) {
+      fetchViaServerApi();
+    }
+  };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('facetas_updated', handleUpdatedEvent);
+  }
+
   const facetsColRef = collection(db, 'users', uid, 'facetas');
   const q = query(facetsColRef, orderBy('order', 'asc'), limit(boundedLimit));
 
   const unsubscribe = onSnapshot(
     q,
     (snapshot) => {
+      if (!active) return;
       const facets = snapshot.docs.map((docSnap) => ({
         id: docSnap.id,
         ...docSnap.data(),
@@ -84,25 +142,40 @@ export function getFacetsRealtime(uid, callback, onError, limitCount = 50) {
     },
     (error) => {
       console.warn('[Facets Service] onSnapshot error:', error.message);
+      if (isPermissionDeniedError(error)) {
+        usingApiFallback = true;
+        fetchViaServerApi();
+        return;
+      }
       // Fallback a getDocs sin orderBy si falta índice compuesto
       if (error?.code === 'failed-precondition' || String(error?.message).includes('index')) {
         const fallbackQ = query(facetsColRef, limit(boundedLimit));
         getDocs(fallbackQ)
           .then((fallbackSnap) => {
+            if (!active) return;
             const fallbackList = fallbackSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
             fallbackList.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
             if (typeof callback === 'function') callback(fallbackList);
           })
           .catch((e) => {
-            if (typeof onError === 'function') onError(e);
+            if (isPermissionDeniedError(e)) {
+              usingApiFallback = true;
+              fetchViaServerApi();
+            } else if (active && typeof onError === 'function') {
+              onError(e);
+            }
           });
-      } else if (typeof onError === 'function') {
+      } else if (active && typeof onError === 'function') {
         onError(error);
       }
     }
   );
 
   return () => {
+    active = false;
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('facetas_updated', handleUpdatedEvent);
+    }
     if (typeof unsubscribe === 'function') unsubscribe();
   };
 }
@@ -123,12 +196,20 @@ export async function getUserFacets(uid, limitCount = 50) {
 
   if (!db) return [];
 
-  const facetsColRef = collection(db, 'users', uid, 'facetas');
-  const q = query(facetsColRef, limit(boundedLimit));
-  const snap = await getDocs(q);
-  const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-  return list;
+  try {
+    const facetsColRef = collection(db, 'users', uid, 'facetas');
+    const q = query(facetsColRef, limit(boundedLimit));
+    const snap = await getDocs(q);
+    const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    return list;
+  } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      const json = await callFacetsServerApi('GET');
+      return Array.isArray(json.facets) ? json.facets.slice(0, boundedLimit) : [];
+    }
+    throw err;
+  }
 }
 
 /**
@@ -160,14 +241,30 @@ export async function createFacet(uid, { name, description = '', order = 0, elem
 
   if (!db) throw new Error('Firestore is not initialized.');
 
-  const docRef = doc(db, 'users', uid, 'facetas', facetId);
-  await setDoc(docRef, {
-    ...facetDoc,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-  notifyFacetsUpdated();
-  return facetDoc;
+  try {
+    const docRef = doc(db, 'users', uid, 'facetas', facetId);
+    await setDoc(docRef, {
+      ...facetDoc,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    notifyFacetsUpdated();
+    return facetDoc;
+  } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      const json = await callFacetsServerApi('POST', {
+        action: 'create_facet',
+        id: facetId,
+        name: facetDoc.name,
+        description: facetDoc.description,
+        order: facetDoc.order,
+        elements: facetDoc.elements,
+      });
+      notifyFacetsUpdated();
+      return json.facet || facetDoc;
+    }
+    throw err;
+  }
 }
 
 /**
@@ -192,13 +289,26 @@ export async function updateFacet(uid, facetId, updateData) {
 
   if (!db) throw new Error('Firestore is not initialized.');
 
-  const docRef = doc(db, 'users', uid, 'facetas', facetId);
-  await updateDoc(docRef, {
-    ...cleanUpdate,
-    updatedAt: serverTimestamp(),
-  });
-  notifyFacetsUpdated();
-  return { id: facetId, ...cleanUpdate };
+  try {
+    const docRef = doc(db, 'users', uid, 'facetas', facetId);
+    await updateDoc(docRef, {
+      ...cleanUpdate,
+      updatedAt: serverTimestamp(),
+    });
+    notifyFacetsUpdated();
+    return { id: facetId, ...cleanUpdate };
+  } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      const json = await callFacetsServerApi('PUT', {
+        action: 'update_facet',
+        facetId,
+        updateData: cleanUpdate,
+      });
+      notifyFacetsUpdated();
+      return json.facet || { id: facetId, ...cleanUpdate };
+    }
+    throw err;
+  }
 }
 
 /**
@@ -216,10 +326,19 @@ export async function deleteFacet(uid, facetId) {
 
   if (!db) throw new Error('Firestore is not initialized.');
 
-  const docRef = doc(db, 'users', uid, 'facetas', facetId);
-  await deleteDoc(docRef);
-  notifyFacetsUpdated();
-  return true;
+  try {
+    const docRef = doc(db, 'users', uid, 'facetas', facetId);
+    await deleteDoc(docRef);
+    notifyFacetsUpdated();
+    return true;
+  } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      await callFacetsServerApi('DELETE', { facetId });
+      notifyFacetsUpdated();
+      return true;
+    }
+    throw err;
+  }
 }
 
 /**
@@ -260,19 +379,32 @@ export async function addElementToFacet(uid, facetId, elementData) {
 
   if (!db) throw new Error('Firestore is not initialized.');
 
-  const docRef = doc(db, 'users', uid, 'facetas', facetId);
-  const snap = await getDoc(docRef);
-  if (!snap.exists()) throw new Error(`Facet ${facetId} not found.`);
-  const data = snap.data();
-  const currentElements = Array.isArray(data.elements) ? data.elements : [];
-  const nextElements = [...currentElements, newElement];
+  try {
+    const docRef = doc(db, 'users', uid, 'facetas', facetId);
+    const snap = await getDoc(docRef);
+    if (!snap.exists()) throw new Error(`Facet ${facetId} not found.`);
+    const data = snap.data();
+    const currentElements = Array.isArray(data.elements) ? data.elements : [];
+    const nextElements = [...currentElements, newElement];
 
-  await updateDoc(docRef, {
-    elements: nextElements,
-    updatedAt: serverTimestamp(),
-  });
-  notifyFacetsUpdated();
-  return newElement;
+    await updateDoc(docRef, {
+      elements: nextElements,
+      updatedAt: serverTimestamp(),
+    });
+    notifyFacetsUpdated();
+    return newElement;
+  } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      const json = await callFacetsServerApi('POST', {
+        action: 'add_element',
+        facetId,
+        elementData: newElement,
+      });
+      notifyFacetsUpdated();
+      return json.element || newElement;
+    }
+    throw err;
+  }
 }
 
 /**
@@ -308,27 +440,41 @@ export async function updateElementInFacet(uid, facetId, elementId, updatedField
 
   if (!db) throw new Error('Firestore is not initialized.');
 
-  const docRef = doc(db, 'users', uid, 'facetas', facetId);
-  const snap = await getDoc(docRef);
-  if (!snap.exists()) throw new Error(`Facet ${facetId} not found.`);
-  const data = snap.data();
-  const elements = Array.isArray(data.elements) ? [...data.elements] : [];
-  const idx = elements.findIndex((el) => el.id === elementId);
-  if (idx === -1) throw new Error(`Element ${elementId} not found in facet.`);
+  try {
+    const docRef = doc(db, 'users', uid, 'facetas', facetId);
+    const snap = await getDoc(docRef);
+    if (!snap.exists()) throw new Error(`Facet ${facetId} not found.`);
+    const data = snap.data();
+    const elements = Array.isArray(data.elements) ? [...data.elements] : [];
+    const idx = elements.findIndex((el) => el.id === elementId);
+    if (idx === -1) throw new Error(`Element ${elementId} not found in facet.`);
 
-  elements[idx] = {
-    ...elements[idx],
-    ...updatedFields,
-    id: elementId,
-    updatedAt: now,
-  };
+    elements[idx] = {
+      ...elements[idx],
+      ...updatedFields,
+      id: elementId,
+      updatedAt: now,
+    };
 
-  await updateDoc(docRef, {
-    elements,
-    updatedAt: serverTimestamp(),
-  });
-  notifyFacetsUpdated();
-  return elements[idx];
+    await updateDoc(docRef, {
+      elements,
+      updatedAt: serverTimestamp(),
+    });
+    notifyFacetsUpdated();
+    return elements[idx];
+  } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      const json = await callFacetsServerApi('PUT', {
+        action: 'update_element',
+        facetId,
+        elementId,
+        updatedFields,
+      });
+      notifyFacetsUpdated();
+      return json.element || { id: elementId, ...updatedFields };
+    }
+    throw err;
+  }
 }
 
 /**
@@ -354,18 +500,27 @@ export async function removeElementFromFacet(uid, facetId, elementId) {
 
   if (!db) throw new Error('Firestore is not initialized.');
 
-  const docRef = doc(db, 'users', uid, 'facetas', facetId);
-  const snap = await getDoc(docRef);
-  if (!snap.exists()) throw new Error(`Facet ${facetId} not found.`);
-  const data = snap.data();
-  const elements = (data.elements || []).filter((el) => el.id !== elementId);
+  try {
+    const docRef = doc(db, 'users', uid, 'facetas', facetId);
+    const snap = await getDoc(docRef);
+    if (!snap.exists()) throw new Error(`Facet ${facetId} not found.`);
+    const data = snap.data();
+    const elements = (data.elements || []).filter((el) => el.id !== elementId);
 
-  await updateDoc(docRef, {
-    elements,
-    updatedAt: serverTimestamp(),
-  });
-  notifyFacetsUpdated();
-  return true;
+    await updateDoc(docRef, {
+      elements,
+      updatedAt: serverTimestamp(),
+    });
+    notifyFacetsUpdated();
+    return true;
+  } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      await callFacetsServerApi('DELETE', { facetId, elementId });
+      notifyFacetsUpdated();
+      return true;
+    }
+    throw err;
+  }
 }
 
 // Aliases en español para máxima compatibilidad

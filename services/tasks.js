@@ -1,4 +1,4 @@
-import { db } from '@/lib/firebase/client';
+import { auth, db } from '@/lib/firebase/client';
 import { 
   collection, 
   query, 
@@ -32,6 +32,38 @@ function notifyTasksUpdated() {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('tasks_updated'));
   }
+}
+
+function isPermissionDeniedError(err) {
+  const code = String(err?.code || '').toLowerCase();
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    code.includes('permission-denied') ||
+    msg.includes('missing or insufficient permissions') ||
+    msg.includes('permission_denied')
+  );
+}
+
+async function callTasksServerApi(method, payload = null) {
+  const currentUser = typeof window !== 'undefined' ? auth?.currentUser : null;
+  if (!currentUser || typeof currentUser.getIdToken !== 'function') {
+    throw new Error('Debes iniciar sesión para gestionar tus tareas.');
+  }
+  const token = await currentUser.getIdToken();
+  const res = await fetch('/api/account/tasks', {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(payload ? { 'Content-Type': 'application/json' } : {}),
+    },
+    cache: 'no-store',
+    ...(payload ? { body: JSON.stringify(payload) } : {}),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(json.error || 'No se pudo completar la operación en tareas.');
+  }
+  return json;
 }
 
 /**
@@ -70,12 +102,38 @@ export function getTasksRealtime(uid, callback, onError, limitCount = 50) {
     return () => {};
   }
 
+  let active = true;
+  let usingApiFallback = false;
+
+  const fetchViaServerApi = () => {
+    callTasksServerApi('GET')
+      .then((json) => {
+        if (!active) return;
+        const list = Array.isArray(json.tasks) ? json.tasks.slice(0, boundedLimit) : [];
+        if (typeof callback === 'function') callback(list);
+      })
+      .catch((apiErr) => {
+        if (active && typeof onError === 'function') onError(apiErr);
+      });
+  };
+
+  const handleUpdatedEvent = () => {
+    if (active && usingApiFallback) {
+      fetchViaServerApi();
+    }
+  };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('tasks_updated', handleUpdatedEvent);
+  }
+
   const tasksColRef = collection(db, 'users', uid, 'tasks');
   const q = query(tasksColRef, limit(boundedLimit));
 
   const unsubscribe = onSnapshot(
     q,
     (snapshot) => {
+      if (!active) return;
       const tasks = snapshot.docs.map((docSnap) => ({
         id: docSnap.id,
         ...docSnap.data(),
@@ -85,11 +143,20 @@ export function getTasksRealtime(uid, callback, onError, limitCount = 50) {
     },
     (error) => {
       console.warn('[Tasks Service] onSnapshot error:', error.message);
-      if (typeof onError === 'function') onError(error);
+      if (isPermissionDeniedError(error)) {
+        usingApiFallback = true;
+        fetchViaServerApi();
+        return;
+      }
+      if (active && typeof onError === 'function') onError(error);
     }
   );
 
   return () => {
+    active = false;
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('tasks_updated', handleUpdatedEvent);
+    }
     if (typeof unsubscribe === 'function') unsubscribe();
   };
 }
@@ -137,14 +204,23 @@ export async function createTask(uid, taskData) {
 
   if (!db) throw new Error('Firestore is not initialized.');
 
-  const docRef = doc(db, 'users', uid, 'tasks', taskId);
-  await setDoc(docRef, {
-    ...taskDoc,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-  notifyTasksUpdated();
-  return taskDoc;
+  try {
+    const docRef = doc(db, 'users', uid, 'tasks', taskId);
+    await setDoc(docRef, {
+      ...taskDoc,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    notifyTasksUpdated();
+    return taskDoc;
+  } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      const json = await callTasksServerApi('POST', taskDoc);
+      notifyTasksUpdated();
+      return json.task || taskDoc;
+    }
+    throw err;
+  }
 }
 
 /**
@@ -193,13 +269,22 @@ export async function updateTask(uid, taskId, updateData) {
 
   if (!db) throw new Error('Firestore is not initialized.');
 
-  const docRef = doc(db, 'users', uid, 'tasks', taskId);
-  await updateDoc(docRef, {
-    ...cleanUpdate,
-    updatedAt: serverTimestamp(),
-  });
-  notifyTasksUpdated();
-  return { id: taskId, ...cleanUpdate };
+  try {
+    const docRef = doc(db, 'users', uid, 'tasks', taskId);
+    await updateDoc(docRef, {
+      ...cleanUpdate,
+      updatedAt: serverTimestamp(),
+    });
+    notifyTasksUpdated();
+    return { id: taskId, ...cleanUpdate };
+  } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      const json = await callTasksServerApi('PUT', { taskId, updateData: cleanUpdate });
+      notifyTasksUpdated();
+      return json.task || { id: taskId, ...cleanUpdate };
+    }
+    throw err;
+  }
 }
 
 /**
@@ -217,8 +302,17 @@ export async function deleteTask(uid, taskId) {
 
   if (!db) throw new Error('Firestore is not initialized.');
 
-  const docRef = doc(db, 'users', uid, 'tasks', taskId);
-  await deleteDoc(docRef);
-  notifyTasksUpdated();
-  return true;
+  try {
+    const docRef = doc(db, 'users', uid, 'tasks', taskId);
+    await deleteDoc(docRef);
+    notifyTasksUpdated();
+    return true;
+  } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      await callTasksServerApi('DELETE', { taskId });
+      notifyTasksUpdated();
+      return true;
+    }
+    throw err;
+  }
 }
