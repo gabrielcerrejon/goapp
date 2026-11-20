@@ -944,7 +944,8 @@ export default function AdminSettingsPage() {
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        {/* ─── TARJETA DESTACADA: EMPRESAS DE ENVÍO Y ETIQUETAS SENDCLOUD (PLAN BÁSICO) ─── */}
+        {/* ─── TARJETA DESTACADA: EMPRESAS DE ENVÍO Y ETIQUETAS SENDCLOUD (DESACTIVADA) ─── */}
+        {false && (
         <div
           id="transportistas-sendcloud"
           className={`bg-white rounded-2xl border transition-all duration-200 shadow-xs overflow-hidden ${
@@ -1155,6 +1156,7 @@ export default function AdminSettingsPage() {
             </div>
           )}
         </div>
+        )}
 
         {/* ─── TARJETA 1: IDENTIDAD Y CARACTERÍSTICAS DEL SITIO ─── */}
         <div
@@ -2770,7 +2772,8 @@ export default function AdminSettingsPage() {
       )}
     </div>
 
-        {/* ─── TARJETA 4: POLÍTICA OFICIAL DE DEVOLUCIONES Y DESISTIMIENTO (TRLGDCU) ──── */}
+        {/* ─── TARJETA 4: POLÍTICA OFICIAL DE DEVOLUCIONES Y DESISTIMIENTO (DESACTIVADA) ──── */}
+        {false && (
         <div
           id="politica-devoluciones"
           className={`bg-white rounded-2xl border transition-all duration-200 shadow-xs overflow-hidden ${
@@ -2988,6 +2991,7 @@ export default function AdminSettingsPage() {
             </div>
           )}
         </div>
+        )}
 
         {/* ─── TARJETA 5: GESTIÓN DE AVATARES Y FOTOS DE PERFIL ───────────────── */}
         <div

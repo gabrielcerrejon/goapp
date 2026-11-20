@@ -45,8 +45,13 @@ export default function MobileCardCarousel({
     if (slideOneByOne) {
       return el.clientWidth;
     }
-    const firstChild = el.firstElementChild?.firstElementChild || el.firstElementChild;
-    return firstChild ? firstChild.clientWidth + 16 : el.clientWidth * 0.85;
+    const slides = el.children;
+    if (slides && slides.length >= 2) {
+      const step = slides[1].offsetLeft - slides[0].offsetLeft;
+      if (step > 0) return step;
+    }
+    const firstChild = el.firstElementChild;
+    return firstChild ? firstChild.clientWidth + 12 : el.clientWidth;
   }, [slideOneByOne]);
 
   const updateScrollState = useCallback(() => {
@@ -171,7 +176,7 @@ export default function MobileCardCarousel({
         className={`w-full flex overflow-x-auto snap-x snap-mandatory ${
           slideOneByOne
             ? "gap-0 snap-always px-0 mx-0 w-full"
-            : "gap-3 pb-3 pt-1 px-4 -mx-4 w-[calc(100%+2rem)]"
+            : "gap-3 pb-3 pt-1 px-0.5 scroll-pl-0.5 w-full"
         } no-scrollbar scroll-smooth cursor-grab active:cursor-grabbing`}
         style={{
           WebkitOverflowScrolling: "touch",
@@ -186,7 +191,7 @@ export default function MobileCardCarousel({
               slideOneByOne
                 ? "w-full min-w-full max-w-full snap-start"
                 : peek
-                ? "w-[88%] max-w-[340px] snap-start"
+                ? "w-[calc(100%-1.5rem)] max-w-[380px] snap-start"
                 : "w-full min-w-full max-w-full snap-start"
             } transition-opacity duration-300 ${slideClassName}`}
           >

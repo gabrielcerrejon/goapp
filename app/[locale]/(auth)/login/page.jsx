@@ -438,13 +438,14 @@ export default function LoginPage() {
     const flowId = authLogger.start('GoogleSignIn', { locale });
     const provider = new GoogleAuthProvider();
 
-    // Requisito crítico: Permisos para leer y sincronizar tareas de Google Calendar
-    provider.addScope('https://www.googleapis.com/auth/calendar.events.readonly');
+    // Requisito crítico: Permisos de lectura y escritura para sincronizar y crear entregas en Google Calendar
+    provider.addScope('https://www.googleapis.com/auth/calendar.events');
     provider.addScope('https://www.googleapis.com/auth/calendar.readonly');
 
-    // Requisito: forzar el selector de cuentas para permitir cambiar de cuenta de Google
+    // Requisito: forzar el selector de cuentas e incluir permisos concedidos
     provider.setCustomParameters({
-      prompt: 'select_account'
+      prompt: 'select_account',
+      include_granted_scopes: 'true',
     });
 
     let timeoutTimer = null;
@@ -473,8 +474,11 @@ export default function LoginPage() {
 
         if (accessToken && typeof window !== 'undefined') {
           try {
+            const meta = JSON.stringify({ hasWriteScope: true, grantedAt: Date.now() });
             localStorage.setItem(`ygt_google_calendar_token_${result.user.uid}`, accessToken);
             localStorage.setItem('ygt_google_calendar_token', accessToken);
+            localStorage.setItem(`ygt_google_calendar_token_meta_${result.user.uid}`, meta);
+            localStorage.setItem('ygt_google_calendar_token_meta', meta);
           } catch (storageErr) {}
         }
 

@@ -6,7 +6,8 @@ import { useState, useEffect } from "react";
 import useI18n from "@/hooks/useI18n";
 import useUser from "@/hooks/useUser";
 import PuroResetLogo from "@/components/brand/PuroResetLogo";
-import { DEFAULT_AVATAR_URL, resolveAvatarUrl } from "@/lib/constants/avatars";
+import { resolveAvatarUrl } from "@/lib/constants/avatars";
+import { User } from "lucide-react";
 
 export default function AccountSidebar({ activeRoute }) {
   const { user, logout } = useAuth();
@@ -33,11 +34,7 @@ export default function AccountSidebar({ activeRoute }) {
   const links = [
     { name: t("Account.facets_progress", "Niveles & Progreso"), path: `/${locale}/account/facets`, rawPath: "/account/facets", icon: "M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" },
     { name: t("Account.my_profile", "Mi Perfil"), path: `/${locale}/account/profile`, rawPath: "/account/profile", icon: "M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" },
-    { name: t("Account.orders", "Mis Pedidos"), path: `/${locale}/account/orders`, rawPath: "/account/orders", icon: "M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" },
-    { name: t("Account.custom_orders", "Mis Encargos"), path: `/${locale}/account/custom-orders`, rawPath: "/account/custom-orders", icon: "M14.121 14.121L19 19m-7-7l7-7m-7 7l-2.879 2.879a3 3 0 11-4.242-4.242L9.879 9.879m0 0L7 7m2.879 2.879L12 12m0 0l-2.879-2.879" },
-    { name: t("Account.addresses", "Mis Direcciones"), path: `/${locale}/account/addresses`, rawPath: "/account/addresses", icon: "M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.242-4.243a8 8 0 1111.314 0z" },
     { name: t("Account.payment_methods", "Métodos de Pago"), path: `/${locale}/account/payment-methods`, rawPath: "/account/payment-methods", icon: "M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" },
-    { name: t("Account.wishlist", "Lista de Deseos"), path: `/${locale}/account/wishlist`, rawPath: "/account/wishlist", icon: "M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" },
   ];
 
   const isLinkActive = (item) => {
@@ -47,15 +44,17 @@ export default function AccountSidebar({ activeRoute }) {
   const NavLinks = () => (
     <>
       <div className="mb-4 pb-3 border-b border-black/10 dark:border-white/15 flex items-center gap-3">
-        <img
-          src={avatarUrl}
-          alt="Avatar del usuario"
-          onError={(e) => {
-            e.currentTarget.onerror = null;
-            e.currentTarget.src = DEFAULT_AVATAR_URL;
-          }}
-          className="w-10 h-10 rounded-none object-cover border border-black/20 dark:border-white/25 shrink-0 bg-gray-100 dark:bg-neutral-800"
-        />
+        {avatarUrl ? (
+          <img
+            src={avatarUrl}
+            alt="Foto de perfil"
+            className="w-10 h-10 rounded-full object-cover border border-black/20 dark:border-white/25 shrink-0 bg-gray-100 dark:bg-neutral-800"
+          />
+        ) : (
+          <span className="w-10 h-10 rounded-full border border-black/15 dark:border-white/20 shrink-0 bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-600 dark:text-neutral-300">
+            <User className="w-5 h-5" />
+          </span>
+        )}
         <div className="min-w-0 flex-1">
           <p className="text-[10px] font-sans text-gray-500 dark:text-neutral-400 uppercase tracking-[0.12em] font-bold mb-0.5 truncate">{userData?.firstName || t("Account.my_account", "Mi Cuenta")}</p>
           <p className="font-heading font-bold text-gray-900 dark:text-white truncate text-xs lg:text-sm">{user?.email}</p>

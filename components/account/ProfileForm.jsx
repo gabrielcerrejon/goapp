@@ -1,17 +1,15 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import dynamic from "next/dynamic";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import useI18n from "@/hooks/useI18n";
 import useTheme from "@/hooks/useTheme";
 import { useAuth } from "@/contexts/AuthContext";
-import { PRESET_AVATARS, DEFAULT_AVATAR, DEFAULT_AVATAR_ID, DEFAULT_AVATAR_URL, resolveAvatarUrl, resolveAvatarId } from "@/lib/constants/avatars";
+import { resolveAvatarUrl, resolveAvatarId } from "@/lib/constants/avatars";
+import { compressImageToSquare } from "@/services/avatars";
 import { ACCENT_COLORS, DEFAULT_ACCENT_COLOR } from "@/lib/constants/accentColors";
-import { Camera, Sparkles, Trash2, RotateCcw, Download, ShieldCheck, AlertTriangle, Sun, Moon, Monitor, Globe, Palette, Check } from "lucide-react";
+import { Camera, Trash2, RotateCcw, Download, ShieldCheck, AlertTriangle, Sun, Moon, Monitor, Globe, Palette, Check, User } from "lucide-react";
 import toast from "react-hot-toast";
-
-const AvatarSelectorModal = dynamic(() => import("./AvatarSelectorModal"), { ssr: false });
 
 export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
   const { user: authUser, claimAdminRole } = useAuth();
@@ -41,7 +39,8 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
 
   const [isSaving, setIsSaving] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
-  const [showAvatarModal, setShowAvatarModal] = useState(false);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const photoInputRef = useRef(null);
   const [showAdminModal, setShowAdminModal] = useState(false);
   const [adminCodes, setAdminCodes] = useState(["", "", "", ""]);
   const [showSecretWords, setShowSecretWords] = useState(false);
@@ -169,12 +168,12 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
         lastName: user.displayName?.split(" ").slice(1).join(" ") || "",
         currency: currency || "EUR",
         language: locale || "es-ES",
-        avatarUrl: DEFAULT_AVATAR_URL,
-        avatarId: DEFAULT_AVATAR_ID,
+        avatarUrl: "",
+        avatarId: "",
       }));
       setIsInitialized(true);
     }
-  }, [initialData, user, isInitialized, currency, locale]);
+  }, [initialData, user, isInitialized, currency, locale, accentColor]);
 
   const handleSaveAvatar = async (url, id) => {
     const updated = {
@@ -188,9 +187,23 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
     }
   };
 
-  const handleResetAvatar = async () => {
-    const defaultAvatar = DEFAULT_AVATAR;
-    await handleSaveAvatar(defaultAvatar.url, defaultAvatar.id);
+  const handlePhotoFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingPhoto(true);
+    try {
+      const compressedDataUrl = await compressImageToSquare(file, 256, 0.85);
+      await handleSaveAvatar(compressedDataUrl, "custom-upload");
+    } catch (err) {
+      toast.error(err?.message || "No se pudo procesar la foto de perfil.");
+    } finally {
+      setIsUploadingPhoto(false);
+      if (e.target) e.target.value = "";
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    await handleSaveAvatar("", "");
   };
 
   const handleChange = (e) => {
@@ -234,62 +247,86 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
   return (
     <>
       <form onSubmit={handleSubmitInternal} className="max-w-xl space-y-6">
-        {/* Sección: Avatar de Perfil */}
-        <div className="p-4 sm:p-5 rounded-none bg-black/[0.02] dark:bg-white/[0.03] backdrop-blur-xl border border-black/[0.06] dark:border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-4">
+        {/* Sección: Foto de Perfil */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-black/[0.02] dark:bg-white/[0.03] backdrop-blur-xl border border-black/[0.06] dark:border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-4 font-sans">
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handlePhotoFileChange}
+            disabled={isUploadingPhoto}
+            className="hidden"
+            aria-label="Seleccionar foto de perfil desde tu dispositivo"
+          />
           <div className="flex items-center gap-4">
             <button
               type="button"
-              onClick={() => setShowAvatarModal(true)}
-              className="relative group shrink-0 focus:outline-hidden cursor-pointer"
-              title="Haz clic para cambiar tu avatar de perfil"
+              onClick={() => photoInputRef.current?.click()}
+              disabled={isUploadingPhoto}
+              className="relative group shrink-0 focus:outline-hidden cursor-pointer rounded-full"
+              title="Haz clic para subir o cambiar tu foto de perfil"
             >
-              <img
-                src={formData.avatarUrl || DEFAULT_AVATAR_URL}
-                alt="Avatar del usuario"
-                className="w-16 h-16 rounded-none object-cover border border-black/15 dark:border-white/20 transition-transform group-hover:scale-105 bg-white"
-              />
-              <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+              {formData.avatarUrl ? (
+                <img
+                  src={formData.avatarUrl}
+                  alt="Foto de perfil"
+                  className="w-16 h-16 rounded-full object-cover border border-black/15 dark:border-white/20 transition-transform group-hover:scale-105 bg-white dark:bg-neutral-900"
+                />
+              ) : (
+                <div className="w-16 h-16 rounded-full bg-neutral-100 dark:bg-neutral-800 border border-neutral-200/80 dark:border-white/15 flex items-center justify-center text-neutral-500 dark:text-neutral-300 transition-transform group-hover:scale-105">
+                  <User className="w-7 h-7" strokeWidth={1.6} />
+                </div>
+              )}
+              <div className="absolute inset-0 rounded-full bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
                 <Camera className="w-5 h-5 drop-shadow-sm" />
               </div>
-              <span className="absolute -bottom-1 -right-1 bg-neutral-950 text-white p-1 shadow-xs">
+              <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 p-1 shadow-xs">
                 <Camera className="w-3 h-3" />
               </span>
             </button>
 
             <div>
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2.5 flex-wrap">
                 <span className="text-xs font-bold text-neutral-900 dark:text-white">
                   {formData.firstName || user?.displayName || "Tu Cuenta"}
                 </span>
-                <span className="border-l border-black/25 dark:border-white/25 pl-2 text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                  Avatar Activo
+                <span className="ygt-glass-pill text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5">
+                  {formData.avatarUrl ? "Foto de perfil" : "Sin foto"}
                 </span>
               </div>
               <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                {user?.email || "avatar@tienda.com"}
+                {user?.email || ""}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-4 w-full sm:w-auto justify-end">
-            {formData.avatarUrl && formData.avatarUrl !== DEFAULT_AVATAR_URL && (
+          <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
+            {formData.avatarUrl && (
               <button
                 type="button"
-                onClick={handleResetAvatar}
-                className="py-1 border-b border-transparent hover:border-neutral-950 dark:hover:border-white text-neutral-600 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                title="Eliminar foto o avatar personalizado y volver al avatar inicial"
+                onClick={handleRemovePhoto}
+                disabled={isUploadingPhoto}
+                className="ygt-glass-btn min-h-[34px] px-3 py-1.5 text-xs font-sans font-semibold text-neutral-600 dark:text-neutral-300 gap-1.5"
+                title="Quitar tu foto de perfil"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Quitar avatar</span>
+                <span>Quitar foto</span>
               </button>
             )}
             <button
               type="button"
-              onClick={() => setShowAvatarModal(true)}
-              className="py-1 border-b border-black/25 dark:border-white/25 hover:border-neutral-950 dark:hover:border-white text-neutral-900 dark:text-white text-xs font-heading uppercase tracking-wider font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              onClick={() => photoInputRef.current?.click()}
+              disabled={isUploadingPhoto}
+              className="ygt-glass-btn min-h-[34px] px-3.5 py-1.5 text-xs font-heading uppercase tracking-wider font-bold gap-1.5"
             >
-              <Sparkles className="w-3.5 h-3.5 opacity-70" />
-              <span>Cambiar Avatar</span>
+              <Camera className="w-3.5 h-3.5 opacity-80" />
+              <span>
+                {isUploadingPhoto
+                  ? "Procesando..."
+                  : formData.avatarUrl
+                  ? "Cambiar foto"
+                  : "Subir foto"}
+              </span>
             </button>
           </div>
         </div>
@@ -578,16 +615,62 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
       </div>
 
       {/* ─── DERECHOS RGPD Y GESTIÓN DE PRIVACIDAD (ART. 17 Y 20 RGPD) ─── */}
-      <div className="pt-6 border-t border-gray-200/90 space-y-4">
+      <div id="privacidad" className="pt-6 border-t border-gray-200/90 space-y-4 scroll-mt-24">
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-emerald-600" />
           <h3 className="text-sm font-bold text-gray-900">
-            Privacidad y Derechos RGPD
+            Seguridad, Privacidad y Derechos RGPD
           </h3>
         </div>
         <p className="text-xs text-gray-500 leading-relaxed">
-          Conforme al Reglamento General de Protección de Datos (RGPD) y la LOPDGDD, puedes descargar una copia estructurada de tus datos personales o solicitar la supresión de tu cuenta en cualquier momento.
+          Conforme al Reglamento General de Protección de Datos (RGPD UE 2016/679) y la LOPDGDD 3/2018, puedes descargar una copia estructurada de tus datos personales, consultar el certificado oficial de adecuación o solicitar la supresión de tu cuenta en cualquier momento.
         </p>
+
+        {/* Medidas técnicas y de seguridad de la Galería de Momentos y Perfil */}
+        <div className="p-3.5 bg-neutral-50 rounded-xl border border-neutral-200/80 text-[11px] text-neutral-600 space-y-2">
+          <p className="font-semibold text-neutral-800">
+            🔒 Protección técnica de tus datos y fotos (Galería de Momentos):
+          </p>
+          <ul className="list-disc pl-4 space-y-1 text-neutral-600">
+            <li>
+              <strong>Almacenamiento privado aislado:</strong> Tus fotos personales se guardan en un contenedor privado con reglas de acceso estricto vinculadas a tu identificador (<code className="font-mono">uid</code>). No existen enlaces públicos ni acceso para administradores.
+            </li>
+            <li>
+              <strong>Eliminación automática de metadatos EXIF:</strong> Antes de subirse, cada imagen se procesa en tu navegador eliminando coordenadas GPS, modelo de cámara y metadatos ocultos.
+            </li>
+            <li>
+              <strong>Cifrado y supresión inmediata:</strong> Los datos identificativos sensibles del perfil se cifran con AES-256-GCM y cualquier foto o cuenta eliminada se borra de forma definitiva.
+            </li>
+          </ul>
+        </div>
+
+        {/* Certificado oficial de adecuación LOPD / RGPD (protecciondatosPuroReset) */}
+        <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <p className="text-xs font-bold text-emerald-950">
+              📄 Certificado Oficial de Adecuación a la LOPD y al RGPD
+            </p>
+            <p className="text-[11px] text-emerald-800 leading-relaxed">
+              Emitido por <strong>Consulpyme</strong> (CIF B95273116) conforme al Documento de Seguridad y Registro de Actividades de Tratamiento (R.A.T.).
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <a
+              href="/api/legal-documents/certificado"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-950 text-white text-[11px] font-bold transition-colors"
+            >
+              Ver Certificado PDF
+            </a>
+            <a
+              href="/api/legal-documents/certificado?download=1"
+              className="px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-semibold transition-colors"
+            >
+              Descargar
+            </a>
+          </div>
+        </div>
 
         <div className="p-3 bg-neutral-50 rounded-xl border border-neutral-200/80 text-[11px] text-neutral-600 space-y-1">
           <p className="font-semibold text-neutral-800">
@@ -769,16 +852,6 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
           </div>
         </div>
       )}
-
-      {/* Modal para selección de avatares */}
-      <AvatarSelectorModal
-        isOpen={showAvatarModal}
-        onClose={() => setShowAvatarModal(false)}
-        currentAvatarUrl={formData.avatarUrl || DEFAULT_AVATAR_URL}
-        currentAvatarId={formData.avatarId || DEFAULT_AVATAR_ID}
-        onSaveAvatar={handleSaveAvatar}
-        userName={formData.firstName || user?.displayName || "Usuario"}
-      />
 
       {/* Modal de confirmación de borrado de cuenta (Art. 17 RGPD) */}
       {showDeleteModal && (

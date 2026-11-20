@@ -15,7 +15,7 @@ export default function StorefrontLayout({ children }) {
   }, [storeConfig?.storeName]);
 
   return (
-    <div className="flex flex-col w-full min-w-full min-h-screen bg-background text-foreground transition-colors duration-300">
+    <div className="ygt-interactive-typography flex flex-col w-full min-w-full min-h-screen bg-background text-foreground transition-colors duration-300">
       <Header />
       <main className="w-full flex-grow flex flex-col bg-background text-foreground transition-colors duration-300">
         {children}

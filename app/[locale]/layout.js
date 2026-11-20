@@ -32,6 +32,7 @@ import FlyToCartOverlay from "@/components/motion/FlyToCartOverlay";
 import AdminCartBlockedModal from "@/components/admin/AdminCartBlockedModal";
 import NavigationProgressBar from "@/components/shared/NavigationProgressBar";
 import VariableFontReactiveController from "@/components/motion/VariableFontReactiveController";
+import MicroInteractionsController from "@/components/motion/MicroInteractionsController";
 import LazyFloatingChatbot from '@/chatbot-module/components/LazyFloatingChatbot';
 import WebSecurityShield from "@/components/security/WebSecurityShield";
 import { PROJECT_FONTS_HREF } from '@/lib/editor/textStyle';
@@ -307,6 +308,7 @@ export default async function RootLayout({ children, params }) {
                 {children}
               </SmoothScroll>
               <VariableFontReactiveController />
+              <MicroInteractionsController />
               <CookieBanner />
               <CookieSettingsModal />
               <FlyToCartOverlay />

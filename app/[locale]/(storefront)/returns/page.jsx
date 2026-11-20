@@ -16,6 +16,11 @@ export default function ReturnsPolicyPage() {
   const policy = getReturnsPolicy(storeConfig);
   const { locale } = useI18n();
 
+  if (typeof window !== "undefined") {
+    window.location.replace(`/${locale || "es-ES"}`);
+    return null;
+  }
+
   const isEn = locale === "en-US";
   const isFr = locale === "fr-FR";
 

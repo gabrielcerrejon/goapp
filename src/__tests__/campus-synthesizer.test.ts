@@ -8,11 +8,23 @@ import {
   normalizeExtensionPayload,
   buildDeterministicCalendarEvent,
   diffAgainstEvaluatedRegistry,
+  applyDeterministicTaskStateUpdate,
+  computeSemanticTaskHash,
   isEffectiveDeadlinePast,
   computeDeterministicDeliverableScore,
+  detectFacultyInternalTask,
+  isNegativeSubmissionStatus,
   synthesizeTaskWithGroq,
 } from '../../lib/groq/campusSynthesizer';
-import { pushEvaluatedTasksToGoogleCalendar } from '../../lib/campus/googleCalendarPush';
+import {
+  pushEvaluatedTasksToGoogleCalendar,
+  verifyGoogleCalendarToken,
+} from '../../lib/campus/googleCalendarPush';
+import {
+  verifyConfidentialPassword,
+  createConfidentialSessionToken,
+  verifyConfidentialSessionToken,
+} from '../../lib/campus/confidentialAuth';
 
 describe('Campus Sync Synthesizer & Anti-Duplicate Calendar Engine', () => {
   const refNow = new Date('2026-11-19T10:00:00+01:00');
@@ -407,5 +419,349 @@ describe('Campus Sync Synthesizer & Anti-Duplicate Calendar Engine', () => {
     expect(fetchCalls.filter((c) => c.method === 'POST')).toHaveLength(0);
     expect(fetchCalls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
     expect(fetchCalls[0].url).toContain('gcal_existing_777');
+  });
+
+  it('no confunde "- MAÑANA A - 1Q" con fecha de mañana y respeta "Mañana, 11:03"', () => {
+    const noticeMsg =
+      'Archivo Diapositivas Tema 6 se ha cambiado en la asignatura 2356 - SISTEMAS DE PROPULSION - MAÑANA A - 1Q.';
+    const extracted = extractDeadlineDetails(noticeMsg, refNow);
+    expect(extracted.dueIso).toBeNull();
+    expect(parseSpanishMoodleDate('2356 - SISTEMAS DE CONTROL - MAÑANA A - 1Q', refNow)).toBeNull();
+    expect(parseSpanishMoodleDate('Mañana, 11:03', refNow)).toBe('2026-11-20T11:03:00+01:00');
+  });
+
+  it('no marca estados negativos ("No se ha enviado nada en esta tarea", "No entregado", "Agregar entrega") como entregada', () => {
+    expect(isNegativeSubmissionStatus('No se ha enviado nada en esta tarea')).toBe(true);
+    expect(isNegativeSubmissionStatus('No entregado')).toBe(true);
+    expect(isNegativeSubmissionStatus('Agregar entrega')).toBe(true);
+    expect(isNegativeSubmissionStatus('Enviado para calificar')).toBe(false);
+
+    const normalized = normalizeExtensionPayload(
+      {
+        university: { id: 'urjc', shortName: 'URJC' },
+        courses: [{ id: 254066, fullname: '2356 - SISTEMAS DE PROPULSION - MAÑANA A - 1Q' }],
+        courseTasks: [
+          {
+            type: 'assign',
+            courseId: 254066,
+            title: 'Trabajo por Equipos Entrega Parcial',
+            url: 'https://www.aulavirtual.urjc.es/moodle/mod/assign/view.php?id=11330629',
+            dueDateText: 'martes, 1 diciembre, 23:00',
+            submissionStatus: 'No se ha enviado nada en esta tarea',
+          },
+          {
+            type: 'assign',
+            courseId: 254066,
+            title: 'Parcial I',
+            url: 'https://www.aulavirtual.urjc.es/moodle/mod/assign/view.php?id=11330640',
+            dueDateText: '',
+            submissionStatus: 'No entregado',
+          },
+        ],
+      },
+      refNow
+    );
+
+    const t1 = normalized.tasks.find((t) => t.taskKey === 'urjc_assign_11330629');
+    const t2 = normalized.tasks.find((t) => t.taskKey === 'urjc_assign_11330640');
+    expect(t1?.status).toBe('pendiente');
+    expect(t1?.isSubmitted).toBe(false);
+    expect(t2?.status).toBe('pendiente');
+    expect(t2?.isSubmitted).toBe(false);
+  });
+
+  it('separa tareas internas docentes hacia Área Confidencial y excluye de alumnos y Google Calendar', async () => {
+    const teacherSlides = {
+      taskKey: 'urjc_teacher_slides',
+      title: 'Subir diapositivas Tema 6 antes del viernes',
+      courseName: '2356 - SISTEMAS DE PROPULSION - MAÑANA A - 1Q',
+      type: 'notification',
+      status: 'pendiente',
+      dueIso: '2026-11-27T23:59:00+01:00',
+      url: '',
+      sources: ['notification'],
+    };
+
+    const resourceUpdate = {
+      taskKey: 'urjc_resource_11330594',
+      title: 'Actualización en 2356 - SISTEMAS DE PROPULSION - MAÑANA A - 1Q',
+      description: 'Archivo Diapositivas Tema 6 se ha cambiado en la asignatura.',
+      type: 'notification',
+      status: 'pendiente',
+      url: 'https://www.aulavirtual.urjc.es/moodle/mod/resource/view.php?id=11330594',
+      sources: ['notification'],
+    };
+
+    const calendarSyllabusBlock = {
+      taskKey: 'urjc_c253973_diseno_en_el_ldr_1',
+      title: 'Diseño en el LdR 1',
+      type: 'calendar_event',
+      status: 'pendiente',
+      dueIso: '2026-11-23T09:00:00+01:00',
+      url: '',
+      sources: ['calendar'],
+      description: 'Introducción al lugar de las raíces.',
+    };
+
+    const hiddenAssign = {
+      taskKey: 'urjc_assign_hidden',
+      title: 'Corregir entregas Práctica 2',
+      type: 'assign',
+      status: 'pendiente',
+      dueIso: '2026-11-28T23:59:00+01:00',
+      url: 'https://www.aulavirtual.urjc.es/moodle/mod/assign/view.php?id=9991',
+      hiddenFromStudents: true,
+    };
+
+    const studentAssign = {
+      taskKey: 'urjc_assign_11330629',
+      title: 'Trabajo por Equipos Entrega Parcial',
+      courseName: '2356 - SISTEMAS DE PROPULSION - MAÑANA A - 1Q',
+      courseShort: 'Sistemas de Propulsion',
+      type: 'assign',
+      status: 'entregada',
+      submissionStatus: 'No se ha enviado nada en esta tarea',
+      dueIso: '2026-12-01T23:00:00+01:00',
+      url: 'https://www.aulavirtual.urjc.es/moodle/mod/assign/view.php?id=11330629',
+      sources: ['course_index', 'timeline'],
+    };
+
+    expect(detectFacultyInternalTask(teacherSlides).isFacultyInternal).toBe(true);
+    expect(detectFacultyInternalTask(resourceUpdate).isFacultyInternal).toBe(true);
+    expect(detectFacultyInternalTask(calendarSyllabusBlock).isFacultyInternal).toBe(true);
+    expect(detectFacultyInternalTask(hiddenAssign).isFacultyInternal).toBe(true);
+    expect(detectFacultyInternalTask(studentAssign).isFacultyInternal).toBe(false);
+
+    const evalSlides = await synthesizeTaskWithGroq(teacherSlides, [], { apiKey: '', referenceNow: refNow });
+    expect(evalSlides.isFacultyInternal).toBe(true);
+    expect(evalSlides.audience).toBe('faculty_internal');
+    expect(evalSlides.shouldAddToCalendar).toBe(false);
+
+    const evalStudent = await synthesizeTaskWithGroq(studentAssign, [], { apiKey: '', referenceNow: refNow });
+    expect(evalStudent.isFacultyInternal).toBe(false);
+    expect(evalStudent.audience).toBe('student');
+    expect(evalStudent.status).toBe('pendiente');
+    expect(evalStudent.isSubmitted).toBe(false);
+    expect(evalStudent.isDeliverable).toBe(true);
+    expect(evalStudent.shouldAddToCalendar).toBe(true);
+
+    const mockFetch = vi.fn();
+    const gcalRes = await pushEvaluatedTasksToGoogleCalendar({
+      accessToken: 'fake_oauth_token',
+      evaluatedTasks: [evalSlides, resourceUpdate],
+      fetchImpl: mockFetch as any,
+      now: refNow,
+    });
+    expect(gcalRes.created).toBe(0);
+    expect(gcalRes.skipped).toBe(2);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('verifica la contraseña del Área Confidencial en servidor y valida tokens de sesión por UID', () => {
+    expect(verifyConfidentialPassword('orquestador')).toBe(true);
+    expect(verifyConfidentialPassword(' orquestador ')).toBe(true);
+    expect(verifyConfidentialPassword('incorrecta')).toBe(false);
+    expect(verifyConfidentialPassword('')).toBe(false);
+
+    const nowMs = Date.now();
+    const token = createConfidentialSessionToken('uid_docente_1', nowMs);
+    expect(verifyConfidentialSessionToken(token, 'uid_docente_1', nowMs + 1000)).toBe(true);
+    expect(verifyConfidentialSessionToken(token, 'uid_otro', nowMs + 1000)).toBe(false);
+    expect(verifyConfidentialSessionToken(token, 'uid_docente_1', nowMs + 5 * 3600 * 1000)).toBe(false);
+  });
+
+  it('diagnostica scope readonly vs token caducado vs API deshabilitada en Google Calendar', async () => {
+    const roFetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          scope: 'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events.readonly',
+          expires_in: '3500',
+        }),
+        { status: 200 }
+      )
+    );
+    const roCheck = await verifyGoogleCalendarToken('ro_token', roFetch as any);
+    expect(roCheck.valid).toBe(false);
+    expect(roCheck.insufficientScope).toBe(true);
+
+    const rwFetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          scope: 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly',
+          expires_in: '3500',
+        }),
+        { status: 200 }
+      )
+    );
+    const rwCheck = await verifyGoogleCalendarToken('rw_token', rwFetch as any);
+    expect(rwCheck.valid).toBe(true);
+
+    const expFetch = vi.fn(async () => new Response('{"error":"invalid_token"}', { status: 400 }));
+    const expCheck = await verifyGoogleCalendarToken('exp_token', expFetch as any);
+    expect(expCheck.valid).toBe(false);
+    expect(expCheck.insufficientScope).toBe(false);
+
+    const taskPending = {
+      taskKey: 'urjc_assign_900',
+      title: 'Entrega test scope',
+      status: 'pendiente',
+      deliverableProbability: 95,
+      contentHash: 'h1',
+      calendarEvent: {
+        summary: '[Test] Entrega',
+        description: 'Desc',
+        startIso: '2026-12-01T22:00:00+01:00',
+        endIso: '2026-12-01T23:00:00+01:00',
+      },
+    };
+    const api403Fetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          error: {
+            code: 403,
+            message: 'Request had insufficient authentication scopes.',
+            errors: [{ reason: 'insufficientPermissions' }],
+          },
+        }),
+        { status: 403 }
+      )
+    );
+    const pushErr = await pushEvaluatedTasksToGoogleCalendar({
+      accessToken: 'ro_token',
+      evaluatedTasks: [taskPending],
+      fetchImpl: api403Fetch as any,
+      now: refNow,
+    });
+    expect(pushErr.ok).toBe(false);
+    expect(pushErr.tokenExpired).toBe(true);
+    expect(pushErr.insufficientScope).toBe(true);
+
+    // Si Google Calendar API está deshabilitada en GCP (accessNotConfigured), sincroniza vía plantilla web directa sin fallar
+    const disabledApiFetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          error: {
+            code: 403,
+            message:
+              'Google Calendar API has not been used in project 326938899964 before or it is disabled.',
+            errors: [{ reason: 'accessNotConfigured' }],
+          },
+        }),
+        { status: 403 }
+      )
+    );
+    const markSyncedFn = vi.fn();
+    const fallbackRes = await pushEvaluatedTasksToGoogleCalendar({
+      accessToken: 'valid_token',
+      evaluatedTasks: [taskPending],
+      markSyncedFn,
+      fetchImpl: disabledApiFetch as any,
+      now: refNow,
+    });
+    expect(fallbackRes.ok).toBe(true);
+    expect(fallbackRes.fallbackMode).toBe('gcal_web_template');
+    expect(fallbackRes.created).toBe(1);
+    expect(markSyncedFn).toHaveBeenCalledTimes(1);
+    expect(markSyncedFn.mock.calls[0][1].calendarHtmlLink).toContain(
+      'https://calendar.google.com/calendar/render?'
+    );
+  });
+
+  it('hace la resta delta contra el estado previo y ahorra llamadas IA en cambios solo de estado o sin cambios', () => {
+    const tUnchanged = {
+      taskKey: 'k_same',
+      title: 'Práctica 1',
+      courseName: '2356 - AERODINAMICA SUBSONICA Y SUPERSONICA - MAÑANA A - 1Q',
+      courseId: 101,
+      dueIso: '2026-12-10T23:00:00+01:00',
+      status: 'pendiente',
+      description: 'Entregar PDF',
+      url: 'https://www.aulavirtual.urjc.es/moodle/mod/assign/view.php?id=1',
+    };
+    const tStateChangedNext = {
+      taskKey: 'k_state',
+      title: 'Práctica 2',
+      courseName: '2356 - SISTEMAS DE PROPULSION - MAÑANA A - 1Q',
+      courseId: 101,
+      dueIso: '2026-12-12T23:00:00+01:00',
+      status: 'entregada',
+      submissionStatus: 'Enviado para calificar',
+      description: 'Memoria grupal',
+      url: 'https://www.aulavirtual.urjc.es/moodle/mod/assign/view.php?id=2',
+    };
+    const tSemanticNew = {
+      taskKey: 'k_new',
+      title: 'Trabajo Nuevo',
+      courseName: '2356 - ALEACIONES AEROESPACIALES - MAÑANA A - 1Q',
+      courseId: 101,
+      dueIso: '2026-12-20T23:00:00+01:00',
+      status: 'pendiente',
+      description: 'Nuevo enunciado',
+      url: 'https://www.aulavirtual.urjc.es/moodle/mod/assign/view.php?id=3',
+    };
+
+    const existingSame = {
+      ...tUnchanged,
+      contentHash: computeTaskContentHash(tUnchanged),
+      semanticHash: computeSemanticTaskHash(tUnchanged),
+      aiSynthesized: true,
+      deliverableProbability: 95,
+      audience: 'student',
+      isDeliverable: true,
+    };
+    const prevStateOld = {
+      ...tStateChangedNext,
+      status: 'pendiente',
+      submissionStatus: 'Sin entregar',
+    };
+    const existingState = {
+      ...prevStateOld,
+      contentHash: computeTaskContentHash(prevStateOld),
+      semanticHash: computeSemanticTaskHash(prevStateOld),
+      aiSynthesized: true,
+      deliverableProbability: 90,
+      audience: 'student',
+      isDeliverable: true,
+      courseAbbr: 'Sist. Propulsión',
+      generalConcept: 'Práctica 2',
+    };
+
+    const evaluatedMap = {
+      k_same: existingSame,
+      k_state: existingState,
+      k_removed: {
+        taskKey: 'k_removed',
+        courseId: 101,
+        status: 'pendiente',
+        isSubmitted: false,
+      },
+    };
+
+    const incoming = [tUnchanged, tStateChangedNext, tSemanticNew].map((t) => ({
+      ...t,
+      contentHash: computeTaskContentHash(t),
+      semanticHash: computeSemanticTaskHash(t),
+    }));
+
+    const diff = diffAgainstEvaluatedRegistry(incoming, evaluatedMap, {
+      scrapedCourseIds: new Set([101]),
+    });
+
+    expect(diff.toCreate.map((x) => x.taskKey)).toEqual(['k_new']);
+    expect(diff.toUpdateSemantic).toHaveLength(0);
+    expect(diff.toUpdateStateOnly.map((x) => x.task.taskKey)).toEqual(['k_state']);
+    expect(diff.unchanged).toHaveLength(1);
+    expect(diff.removedKeys).toEqual(['k_removed']);
+    expect(diff.diffStats.aiCallsRequired).toBe(1);
+    expect(diff.diffStats.aiCallsSaved).toBe(2);
+
+    const updatedStateOnly = applyDeterministicTaskStateUpdate(
+      diff.toUpdateStateOnly[0].existing,
+      diff.toUpdateStateOnly[0].task,
+      refNow
+    );
+    expect(updatedStateOnly.isSubmitted).toBe(true);
+    expect(updatedStateOnly.status).toBe('entregada');
+    expect(updatedStateOnly.calendarEvent.summary).toContain('[ENTREGADA]');
   });
 });

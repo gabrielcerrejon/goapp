@@ -3,14 +3,18 @@ import { AuthError } from '@/lib/utils/auth';
 import {
   normalizeExtensionPayload,
   diffAgainstEvaluatedRegistry,
+  applyDeterministicTaskStateUpdate,
   synthesizeTaskWithGroq,
 } from '@/lib/groq/campusSynthesizer';
 import {
   saveCampusSnapshot,
+  saveCampusDeltaHeartbeat,
+  saveCampusDiffStats,
   getEvaluatedTasksMap,
   getUserFacetsForCampus,
   getCampusSyncSettings,
   upsertEvaluatedTasks,
+  cleanupStaleCampusTasksMirror,
   markEvaluatedTaskCalendarSynced,
 } from '@/lib/campus/storage';
 import { pushEvaluatedTasksToGoogleCalendar } from '@/lib/campus/googleCalendarPush';
@@ -42,6 +46,65 @@ export async function POST(request) {
     const body = await request.json().catch(() => ({}));
     const { uid } = await authenticateCampusRequest(request, body);
 
+    // 0. Fast zero-change delta heartbeat from extension -> 0 AI calls, 0 snapshot overwrite
+    if (body?.deltaHeartbeat === true) {
+      const unchangedCount = Number(body?.unchangedCount || 0);
+      const lastDiff = {
+        added: 0,
+        updatedSemantic: 0,
+        updatedStateOnly: 0,
+        unchanged: unchangedCount,
+        removed: 0,
+        aiCallsMade: 0,
+        aiCallsSaved: unchangedCount,
+        syncedAt: body.syncedAt || new Date().toISOString(),
+      };
+      const syncStatus = await saveCampusDeltaHeartbeat(uid, {
+        syncedAt: body.syncedAt,
+        universityId: body.university?.id,
+        unchangedCount,
+        lastDiff,
+      });
+
+      if (!syncStatus) {
+        return NextResponse.json(
+          { ok: false, requiresFullSnapshot: true, error: 'Se requiere sincronización completa inicial.' },
+          { status: 409, headers: corsHeaders }
+        );
+      }
+
+      const evaluatedMap = await getEvaluatedTasksMap(uid);
+      const allEval = Object.values(evaluatedMap);
+      const pendingCount = allEval.filter(
+        (t) =>
+          !t.isFacultyInternal &&
+          t.audience !== 'faculty_internal' &&
+          t.isDeliverable &&
+          !t.isSubmitted &&
+          !t.isPastDue
+      ).length;
+
+      return NextResponse.json(
+        {
+          ok: true,
+          deltaHeartbeat: true,
+          syncStatus,
+          summary: {
+            total_tasks: allEval.length,
+            pending_tasks: pendingCount,
+            newly_evaluated: 0,
+            updated_evaluated: 0,
+            updated_state_only: 0,
+            skipped_duplicates: unchangedCount,
+            ai_calls_made: 0,
+            ai_calls_saved: unchangedCount,
+            calendar_pushed: 0,
+          },
+        },
+        { headers: corsHeaders }
+      );
+    }
+
     if (!body || typeof body !== 'object' || (!body.courses && !body.notifications && !body.courseTasks)) {
       return NextResponse.json(
         { ok: false, error: 'Payload de Campus Sync inválido o vacío.' },
@@ -51,41 +114,80 @@ export async function POST(request) {
 
     // 1. Normalize extension payload and overwrite live snapshot across devices
     const normalized = normalizeExtensionPayload(body);
-    const syncStatus = await saveCampusSnapshot(uid, normalized, {
-      syncedAt: body.syncedAt,
-    });
+    const scrapedCourseIds = new Set(
+      (normalized.courses || []).map((c) => Number(c.id)).filter(Boolean)
+    );
 
-    // 2. Compare against persistent evaluatedTasks registry (zero duplicates across PCs)
     const [evaluatedMap, userFacets, settings] = await Promise.all([
       getEvaluatedTasksMap(uid),
       getUserFacetsForCampus(uid),
       getCampusSyncSettings(uid),
     ]);
 
-    const { toCreate, toUpdate, unchanged } = diffAgainstEvaluatedRegistry(
-      normalized.tasks,
-      evaluatedMap
-    );
+    // 2. Compare new state vs stored evaluatedTasks registry (set subtraction A - B)
+    const {
+      toCreate,
+      toUpdateSemantic,
+      toUpdateStateOnly,
+      unchanged,
+      removedKeys,
+      diffStats,
+    } = diffAgainstEvaluatedRegistry(normalized.tasks, evaluatedMap, {
+      scrapedCourseIds,
+    });
 
-    const candidates = [
+    // Only call Groq AI for brand-new or semantically altered items
+    const aiTargets = [
       ...toCreate,
-      ...toUpdate.map((u) => u.task),
-    ].slice(0, 40);
+      ...toUpdateSemantic.map((u) => u.task),
+    ].slice(0, 60);
 
-    // 3. Synthesize only NEW or UPDATED tasks/notifications with Groq AI (>50% deliverable rule)
-    const synthesized = await mapWithConcurrency(candidates, 2, (task) =>
-      synthesizeTaskWithGroq(task, userFacets)
+    const synthesized =
+      aiTargets.length > 0
+        ? await mapWithConcurrency(aiTargets, 3, (task) =>
+            synthesizeTaskWithGroq(task, userFacets)
+          )
+        : [];
+
+    // Items whose only change was status (e.g. pendiente -> entregada) or deadline update deterministically at 0 AI cost
+    const deterministicStateUpdates = toUpdateStateOnly.map(({ existing, task }) =>
+      applyDeterministicTaskStateUpdate(existing, task)
     );
 
-    const savedEntries = await upsertEvaluatedTasks(uid, synthesized, evaluatedMap);
+    const allUpserts = [...synthesized, ...deterministicStateUpdates];
+    const savedEntries = await upsertEvaluatedTasks(uid, allUpserts, evaluatedMap);
+
+    if (allUpserts.length > 0 || removedKeys.length > 0) {
+      await cleanupStaleCampusTasksMirror(uid);
+    }
+
+    const lastDiff = {
+      added: diffStats.added,
+      updatedSemantic: diffStats.updatedSemantic,
+      updatedStateOnly: diffStats.updatedStateOnly,
+      unchanged: diffStats.unchanged,
+      removed: diffStats.removed,
+      aiCallsMade: synthesized.length,
+      aiCallsSaved: diffStats.aiCallsSaved,
+      syncedAt: body.syncedAt || new Date().toISOString(),
+    };
+
+    const syncStatus = await saveCampusSnapshot(uid, normalized, {
+      syncedAt: body.syncedAt,
+      lastDiff,
+    });
+    await saveCampusDiffStats(uid, lastDiff);
 
     // 4. Optional immediate Google Calendar push if enabled & caller supplied an OAuth token
     let calendarResult = null;
     const autoAddEnabled = settings?.autoAddToGoogleCalendar !== false;
-    if (autoAddEnabled && body.googleAccessToken && savedEntries.length > 0) {
+    const studentSavedEntries = savedEntries.filter(
+      (s) => !s.isFacultyInternal && s.audience !== 'faculty_internal'
+    );
+    if (autoAddEnabled && body.googleAccessToken && studentSavedEntries.length > 0) {
       calendarResult = await pushEvaluatedTasksToGoogleCalendar({
         accessToken: body.googleAccessToken,
-        evaluatedTasks: savedEntries,
+        evaluatedTasks: studentSavedEntries,
         markSyncedFn: (taskKey, calInfo) => markEvaluatedTaskCalendarSynced(uid, taskKey, calInfo),
       });
     }
@@ -96,6 +198,7 @@ export async function POST(request) {
     }
     const allCurrent = normalized.tasks.map((t) => latestByKey[t.taskKey] || t);
     const pendingCount = allCurrent.filter((t) => {
+      if (t.isFacultyInternal || t.audience === 'faculty_internal') return false;
       const isDeliverable =
         typeof t.isDeliverable === 'boolean'
           ? t.isDeliverable
@@ -117,8 +220,12 @@ export async function POST(request) {
           pending_tasks: pendingCount,
           total_notifications: normalized.notifications.length,
           newly_evaluated: toCreate.length,
-          updated_evaluated: toUpdate.length,
+          updated_evaluated: toUpdateSemantic.length,
+          updated_state_only: toUpdateStateOnly.length,
+          removed_count: removedKeys.length,
           skipped_duplicates: unchanged.length,
+          ai_calls_made: synthesized.length,
+          ai_calls_saved: diffStats.aiCallsSaved,
           calendar_pushed: calendarResult
             ? (calendarResult.created || 0) + (calendarResult.updated || 0)
             : 0,

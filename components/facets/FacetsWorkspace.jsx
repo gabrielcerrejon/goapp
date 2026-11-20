@@ -343,7 +343,7 @@ export default function FacetsWorkspace() {
         return;
       }
 
-      toast.success(`Groq AI: ${res.rawOutput}`);
+      toast.success(`VAXUR AI: ${res.rawOutput}`);
 
       if (Array.isArray(res.appliedChanges) && res.appliedChanges.length > 0) {
         for (const chg of res.appliedChanges) {
@@ -902,7 +902,7 @@ export default function FacetsWorkspace() {
       )}
 
       {/* ============================================================== */}
-      {/* VISTA 2: PROGRESO, GOOGLE CALENDAR Y COMPROMISO CON GROQ AI */}
+      {/* VISTA 2: PROGRESO, GOOGLE CALENDAR Y COMPROMISO CON VAXUR AI */}
       {/* ============================================================== */}
       {activeTab === 'progress' && (
         <div className="ygt-enter space-y-6">
@@ -921,7 +921,7 @@ export default function FacetsWorkspace() {
               </span>
               <span className="text-neutral-600 dark:text-neutral-400">
                 {isGroqConnected
-                  ? 'Groq AI conectado · Clasificación de facetas y subfacetas activa.'
+                  ? 'VAXUR AI conectado · Clasificación de facetas y subfacetas activa.'
                   : 'No se ha conectado el agente de IA.'}
               </span>
             </div>
@@ -1031,7 +1031,7 @@ export default function FacetsWorkspace() {
                     Progreso Conectado por Dimensión
                   </span>
                   <span className="font-sans text-[11px] text-neutral-500">
-                    Clasificación y enrutamiento automático mediante Groq AI
+                    Clasificación y enrutamiento automático mediante VAXUR AI
                   </span>
                 </div>
 
@@ -1232,15 +1232,15 @@ export default function FacetsWorkspace() {
                       </div>
                     </div>
 
-                    {/* Fila Inferior: Análisis de Groq AI & Acciones */}
+                    {/* Fila Inferior: Análisis de VAXUR AI & Acciones */}
                     <div className="pt-3 border-t border-neutral-100 dark:border-neutral-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-sans">
-                      {/* Estado del Agente Groq AI */}
+                      {/* Estado del Agente VAXUR AI */}
                       {task.groqOutputRaw ? (
                         <div className="flex-1 bg-neutral-100/70 dark:bg-neutral-900/50 p-3 rounded-xl border border-neutral-200/80 dark:border-neutral-800 space-y-1">
                           <div className="flex items-center gap-2">
                             <Sparkles className="w-3 h-3 text-neutral-500" />
                             <span className="font-heading font-bold uppercase tracking-wider text-[10px] text-neutral-600 dark:text-neutral-400">
-                              Groq AI Asociación
+                              VAXUR AI Asociación
                             </span>
                             {task.status === 'completed' && (
                               <span className="ygt-glass-pill ygt-glass-pill-success text-[10px] px-2 py-0.5 font-semibold">
@@ -1270,7 +1270,7 @@ export default function FacetsWorkspace() {
                       ) : (
                         <div className="flex items-center gap-2 text-neutral-500 font-sans text-[11px] py-1">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
-                          <span>Listo para asociar faceta y subfaceta con Groq AI.</span>
+                          <span>Listo para asociar faceta y subfaceta con VAXUR AI.</span>
                         </div>
                       )}
 
@@ -1283,7 +1283,7 @@ export default function FacetsWorkspace() {
                           className="ygt-glass-btn gap-1.5 px-3.5 py-1.5 text-[11px] font-heading font-bold uppercase tracking-wider"
                         >
                           <Sparkles className={`w-3 h-3 ${isGroqRunning ? 'animate-spin' : ''}`} />
-                          {isGroqRunning ? 'Analizando...' : 'Analizar con Groq AI'}
+                          {isGroqRunning ? 'Analizando...' : 'Analizar con VAXUR AI'}
                         </button>
 
                         <button
@@ -1420,7 +1420,7 @@ export default function FacetsWorkspace() {
                     <input
                       type="number"
                       min="1"
-                      max="100"
+                      step="1"
                       value={elementFormLevel}
                       onChange={(e) => setElementFormLevel(e.target.value)}
                       className="w-full rounded-xl px-3.5 py-2.5 border border-neutral-300 dark:border-neutral-700 bg-neutral-50/70 dark:bg-neutral-950/60 text-neutral-900 dark:text-white focus:outline-none focus:border-neutral-950 dark:focus:border-white tabular-nums"
@@ -1535,7 +1535,7 @@ export default function FacetsWorkspace() {
                       onChange={(e) => setTaskFormFacetId(e.target.value)}
                       className="w-full rounded-xl px-3 py-2.5 border border-neutral-300 dark:border-neutral-700 bg-background text-neutral-900 dark:text-white"
                     >
-                      <option value="">Auto (Groq AI)</option>
+                      <option value="">Auto (VAXUR AI)</option>
                       {facets.map((f) => (
                         <option key={f.id} value={f.id}>{f.name}</option>
                       ))}

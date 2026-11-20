@@ -19,8 +19,8 @@
         "maxWidth": "max-w-[1440px]"
       },
       "content": {
-        "tag": "Sistema de Vida · Auditoría de Hábitos",
-        "title": "El videojuego de tu vida.",
+        "tag": "El videojuego de tu vida",
+        "title": "Ponte las p**** pilas.",
         "subtitle": "Tú eliges en qué niveles subes. Solo para ti. Sin algoritmos de validación externa, sin métricas vacías ni comparación social.",
         "manifesto": "Tú sabes la verdad, tú ves el progreso.",
         "manifestoBadge": "YOU GOT THIS",
@@ -79,8 +79,8 @@
           },
           {
             "num": "03",
-            "title": "Groq AI & Compromiso Real",
-            "desc": "Evalúa tus tareas con 3 estados claros: ✓ Completado, ➖ Medio (Línea Naranja), o ✗ Omitido. Groq AI analiza semánticamente la tarea y actualiza el nivel de la dimensión correspondiente.",
+            "title": "VAXUR AI & Compromiso Real",
+            "desc": "Evalúa tus tareas con 3 estados claros: ✓ Completado, ➖ Medio (Línea Naranja), o ✗ Omitido. VAXUR AI analiza semánticamente la tarea y actualiza el nivel de la dimensión correspondiente.",
             "tag": "Auditoría sin simulación"
           }
         ]
@@ -97,7 +97,7 @@
       "style": { "paddingY": "py-16 sm:py-24", "maxWidth": "max-w-[1440px]" },
       "content": {
         "eyebrow": "Comienza Hoy Mismo",
-        "title": "¿Listo para subir de nivel tu propia vida?",
+        "title": "¿Listo para subir de nivel?",
         "subtitle": "Inicia sesión con tu cuenta de Google. Tu área personal es completamente gratuita, sin suscripciones y privada para ti.",
         "buttonText": "Iniciar Sesión con Google",
         "buttonUrl": "/login?redirect=/account"

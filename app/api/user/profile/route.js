@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { verifyAuthToken, AuthError } from '@/lib/utils/auth';
-import { adminDB, adminAuth } from '@/lib/firebase/admin';
+import { adminDB, adminAuth, adminStorage } from '@/lib/firebase/admin';
 import { Timestamp } from 'firebase-admin/firestore';
 import { ensureAdminKeysSpawned } from '@/lib/firebase/claves';
 import { encryptUserProfilePII, decryptUserProfilePII } from '@/lib/security/crypto';
@@ -136,7 +136,7 @@ export async function GET(request) {
         bgUpdates.country = 'España';
         needsBackgroundUpdate = true;
       }
-      if (!data.avatarUrl || !data.avatarId) {
+      if (data.avatarUrl && data.avatarUrl !== resolvedUrl) {
         bgUpdates.avatarUrl = resolvedUrl;
         bgUpdates.avatarId = resolvedId;
         needsBackgroundUpdate = true;
@@ -162,14 +162,25 @@ export async function GET(request) {
         .collection('users')
         .doc(decodedToken.uid)
         .collection('addresses')
+        .limit(50)
         .get()
         .catch(() => ({ docs: [] }));
       const addresses = addressesSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+      const momentsSnap = await adminDB
+        .collection('users')
+        .doc(decodedToken.uid)
+        .collection('moments')
+        .limit(500)
+        .get()
+        .catch(() => ({ docs: [] }));
+      const moments = momentsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
 
       const ordersSnap = await adminDB
         .collection('orders')
         .where('uid', '==', decodedToken.uid)
         .orderBy('createdAt', 'desc')
+        .limit(50)
         .get()
         .catch(() => ({ docs: [] }));
       const orders = ordersSnap.docs.map(d => {
@@ -203,6 +214,7 @@ export async function GET(request) {
           responsible: storeLegalInfo,
           user: decryptedUser,
           addresses,
+          moments,
           orders,
         }
       });
@@ -307,8 +319,18 @@ export async function POST(request) {
       const data = docSnap.data();
       const shouldBeAdmin = isTokenAdmin || data.role === 'admin' || data.isAdmin === true;
       const existingAvatar = data.avatarUrl || data.photoURL;
-      const effectiveAvatarUrl = resolveAvatarUrl(existingAvatar && !String(existingAvatar).includes('googleusercontent.com') ? existingAvatar : rawExtra.avatarUrl);
-      const effectiveAvatarId = resolveAvatarId(data.avatarId || rawExtra.avatarId, effectiveAvatarUrl);
+      const incomingAvatarProvided = Object.prototype.hasOwnProperty.call(rawExtra, 'avatarUrl');
+      const effectiveAvatarUrl = incomingAvatarProvided
+        ? resolveAvatarUrl(rawExtra.avatarUrl)
+        : resolveAvatarUrl(
+            existingAvatar && !String(existingAvatar).includes('googleusercontent.com')
+              ? existingAvatar
+              : ''
+          );
+      const effectiveAvatarId = resolveAvatarId(
+        incomingAvatarProvided ? rawExtra.avatarId : data.avatarId || rawExtra.avatarId,
+        effectiveAvatarUrl
+      );
 
       const updatePayload = {
         ...encryptedExtra,
@@ -408,8 +430,32 @@ export async function DELETE(request) {
     const decodedToken = await verifyAuthToken(request);
     const uid = decodedToken.uid;
 
-    // 1. Anonimizar el perfil en Firestore protegiendo el histórico mercantil de pedidos
+    // 1. Eliminar fotos privadas de la Galería de Momentos en Storage y documentos en Firestore
     const userRef = adminDB.collection('users').doc(uid);
+    try {
+      const momentsSnap = await userRef.collection('moments').limit(500).get();
+      if (!momentsSnap.empty) {
+        const bucketName =
+          process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ||
+          (process.env.FIREBASE_PROJECT_ID ? `${process.env.FIREBASE_PROJECT_ID}.firebasestorage.app` : null);
+        const bucket = adminStorage && bucketName ? adminStorage.bucket(bucketName) : null;
+
+        await Promise.all(
+          momentsSnap.docs.map(async (d) => {
+            const photoPath = d.data()?.photoPath;
+            if (bucket && photoPath) {
+              await bucket.file(photoPath).delete().catch(() => {});
+            }
+            await d.ref.delete().catch(() => {});
+          })
+        );
+      }
+      await userRef.collection('facetas').doc('__moments_gallery__').delete().catch(() => {});
+    } catch (cleanupErr) {
+      console.warn('[User Delete] moments cleanup warning:', cleanupErr?.message);
+    }
+
+    // 2. Anonimizar el perfil en Firestore protegiendo el histórico mercantil de pedidos
     await userRef.set({
       displayName: 'Usuario Eliminado',
       firstName: '',

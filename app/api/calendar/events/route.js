@@ -3,141 +3,173 @@ import Groq from 'groq-sdk';
 import { adminDB as db, isFirebaseAdminConfigured } from '@/lib/firebase/admin';
 import * as devAdapter from '@/lib/dev/adapter';
 import { isDevMode } from '@/lib/dev/isDevMode';
+import { verifyAuthToken, AuthError } from '@/lib/utils/auth';
 import {
   buildGroqPrompt,
   parseGroqString,
   formatCanonicalGroqString,
   matchAssociations,
 } from '@/lib/groq/facetParser';
+import {
+  computeBidirectionalCalendarPlan,
+  listGoogleCalendarEvents,
+  upsertSingleTaskInGoogleCalendar,
+  deleteSingleTaskFromGoogleCalendar,
+  parseIcsEvents,
+  DEFAULT_ACTIVATION_URL,
+} from '@/lib/calendar/twoWaySync';
+import { validateExternalIcalUrl } from '@/lib/calendar/icsAuth';
 
-const FALLBACK_CALENDAR_EVENTS = [
-  {
-    id: 'gcal_evt_1',
-    title: 'Estudiar Concurrencia y Sockets',
-    description: 'Laboratorio de Sistemas Operativos - Preparar entrega del hilo principal y worker pools',
-    start: new Date(Date.now() - 2 * 3600000).toISOString(),
-    end: new Date(Date.now() - 1 * 3600000).toISOString(),
-    summary: 'Sistemas Operativos',
-    location: 'Campus Universidad',
-    status: 'pending',
-    source: 'google_calendar'
-  },
-  {
-    id: 'gcal_evt_2',
-    title: 'Sprint Review & Demo de Producto',
-    description: 'Reunión de seguimiento con los socios para revisar métricas de validación y conversión',
-    start: new Date(Date.now() + 1 * 3600000).toISOString(),
-    end: new Date(Date.now() + 2 * 3600000).toISOString(),
-    summary: 'Reunión de Negocio',
-    location: 'Google Meet',
-    status: 'pending',
-    source: 'google_calendar'
-  },
-  {
-    id: 'gcal_evt_3',
-    title: 'Sesión HIIT y Movilidad Articular',
-    description: '45 minutos de intervalos en cinta y estiramientos para recuperación activa',
-    start: new Date(Date.now() + 4 * 3600000).toISOString(),
-    end: new Date(Date.now() + 5 * 3600000).toISOString(),
-    summary: 'Entrenamiento Gimnasio',
-    location: 'Gimnasio Municipal',
-    status: 'pending',
-    source: 'google_calendar'
-  },
-  {
-    id: 'gcal_evt_4',
-    title: 'Repaso Teorema Espectral y Matrices',
-    description: 'Preparación para el examen de Álgebra Lineal - problemas resueltos capítulo 5',
-    start: new Date(Date.now() + 24 * 3600000).toISOString(),
-    end: new Date(Date.now() + 26 * 3600000).toISOString(),
-    summary: 'Álgebra Lineal',
-    location: 'Biblioteca',
-    status: 'pending',
-    source: 'google_calendar'
+export const dynamic = 'force-dynamic';
+
+const GCAL_EVENTS_BASE = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+
+async function resolveCalendarUid(request, body = {}) {
+  const authHeader =
+    request.headers.get('Authorization') || request.headers.get('authorization');
+
+  if (authHeader?.startsWith('Bearer ')) {
+    const decoded = await verifyAuthToken(request);
+    return decoded.uid;
   }
-];
+  if (isDevMode() && !isFirebaseAdminConfigured()) {
+    return body?.uid || new URL(request.url).searchParams.get('uid') || 'dev-user1-static-id-12345';
+  }
+  if (body?.uid && isFirebaseAdminConfigured()) {
+    // Allow internal login trigger with explicit OAuth credential only if caller already provided UID;
+    // normal browser actions always pass Bearer JWT.
+    return String(body.uid).trim();
+  }
+  throw new AuthError('Autenticación requerida para acceder al calendario.', 401);
+}
 
-/**
- * Consulta eventos reales a la API de Google Calendar usando el token OAuth del usuario
- */
-async function fetchGoogleCalendarEvents(accessToken) {
-  if (!accessToken) return null;
+async function readUserTasks(uid) {
+  if (isDevMode() || !isFirebaseAdminConfigured()) {
+    return devAdapter.getCollectionArray(`tasks_${uid}`);
+  }
+  const snap = await db.collection('users').doc(uid).collection('tasks').limit(150).get();
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
 
+async function readUserFacets(uid) {
+  if (isDevMode() || !isFirebaseAdminConfigured()) {
+    return devAdapter
+      .getCollectionArray(`facetas_${uid}`)
+      .filter((f) => f.id !== '__moments_gallery__' && f.kind !== 'moments');
+  }
+  const snap = await db.collection('users').doc(uid).collection('facetas').limit(50).get();
+  return snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .filter((f) => f.id !== '__moments_gallery__' && f.kind !== 'moments');
+}
+
+async function readCalendarIcalUrl(uid) {
+  if (isDevMode() || !isFirebaseAdminConfigured()) {
+    return devAdapter.getDoc(`campusSync_${uid}`, 'calendarConfig')?.privateIcalUrl || '';
+  }
+  const snap = await db
+    .collection('users')
+    .doc(uid)
+    .collection('campusSync')
+    .doc('calendarConfig')
+    .get();
+  return snap.exists ? snap.data()?.privateIcalUrl || '' : '';
+}
+
+async function classifyTaskWithGroq(taskData, facets, groqClient) {
+  if (!groqClient || !facets || facets.length === 0) return {};
   try {
-    const timeMin = new Date(Date.now() - 7 * 86400000).toISOString(); // últimos 7 días en adelante
-    const timeMax = new Date(Date.now() + 14 * 86400000).toISOString(); // próximos 14 días
-    const url = `https://www.googleapis.com/calendar/v3/calendars/primary/events?timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}&singleEvents=true&orderBy=startTime&maxResults=30`;
-
-    const res = await fetch(url, {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        Accept: 'application/json'
-      }
+    const { systemPrompt, userPrompt } = buildGroqPrompt(taskData, facets);
+    const completion = await groqClient.chat.completions.create({
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      model: 'openai/gpt-oss-20b',
+      reasoning_effort: 'low',
+      temperature: 0.1,
+      max_tokens: 300,
     });
-
-    if (!res.ok) {
-      const errText = await res.text();
-      console.warn('[Google Calendar API] Error en respuesta de Google:', res.status, errText);
-      if (res.status === 401 || res.status === 403) {
-        return { errorStatus: res.status, items: null };
-      }
-      return null;
-    }
-
-    const data = await res.json();
-    const items = data.items || [];
+    const rawOut = (completion.choices[0]?.message?.content || '').trim();
+    const parsed = parseGroqString(rawOut);
+    const canonicalOut = formatCanonicalGroqString(parsed) || rawOut.toLowerCase();
+    const matched = matchAssociations(parsed, facets);
+    const primary = matched[0] || null;
 
     return {
-      errorStatus: null,
-      items: items.map((item) => ({
-        id: item.id || `gcal_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-        title: item.summary || item.description || 'Evento de Google Calendar',
-        description: item.description || '',
-        start: item.start?.dateTime || item.start?.date || new Date().toISOString(),
-        end: item.end?.dateTime || item.end?.date || new Date().toISOString(),
-        location: item.location || '',
-        status: 'pending',
-        source: 'google_calendar'
-      }))
+      groqStatus: 'analyzed',
+      groqMessage: 'Asociación conceptual e interpretativa completada.',
+      groqOutputRaw: canonicalOut,
+      associations: matched,
+      facetId: primary ? String(primary.facetId || '').slice(0, 100) : '',
+      facetName: primary ? String(primary.facetName || '').slice(0, 150) : '',
+      elementId: primary ? String(primary.elementId || '').slice(0, 100) : '',
+      elementName: primary ? String(primary.elementName || '').slice(0, 150) : '',
     };
-  } catch (err) {
-    console.warn('[Google Calendar API] Fallo al consultar eventos reales:', err.message);
-    return null;
+  } catch {
+    return {};
   }
+}
+
+async function fetchIcsEventsIfConfigured(uid) {
+  const rawUrl = await readCalendarIcalUrl(uid);
+  if (!rawUrl) return [];
+  const validUrl = validateExternalIcalUrl(rawUrl);
+  if (!validUrl) return [];
+
+  const res = await fetch(validUrl, { headers: { Accept: 'text/calendar, text/plain' } });
+  if (!res.ok) {
+    throw new Error(`No se pudo leer tu feed iCal de Google (${res.status}).`);
+  }
+  const icsText = await res.text();
+  const windowStart = Date.now() - 30 * 86400000;
+  const windowEnd = Date.now() + 180 * 86400000;
+  return parseIcsEvents(icsText, windowStart, windowEnd);
 }
 
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
-    const token = searchParams.get('accessToken') || request.headers.get('Authorization')?.replace('Bearer ', '');
+    const token =
+      searchParams.get('accessToken') ||
+      request.headers.get('X-Google-Access-Token') ||
+      '';
 
-    let events = [];
-    let isLiveGoogle = false;
-    let tokenExpired = false;
+    if (!token) {
+      return NextResponse.json({
+        success: true,
+        events: [],
+        requiresGoogleToken: !isDevMode(),
+        source: 'no_token',
+        count: 0,
+        syncedAt: new Date().toISOString(),
+      });
+    }
 
-    if (token) {
-      const gcalRes = await fetchGoogleCalendarEvents(token);
-      if (gcalRes?.errorStatus === 401 || gcalRes?.errorStatus === 403) {
-        tokenExpired = true;
-      } else if (Array.isArray(gcalRes?.items)) {
-        events = gcalRes.items;
-        isLiveGoogle = true;
-      }
-    } else if (isDevMode()) {
-      events = FALLBACK_CALENDAR_EVENTS;
+    const gcal = await listGoogleCalendarEvents(token);
+    if (!gcal.ok) {
+      return NextResponse.json({
+        success: false,
+        events: [],
+        tokenExpired: Boolean(gcal.tokenExpired),
+        apiDisabled: Boolean(gcal.apiDisabled),
+        insufficientScope: Boolean(gcal.insufficientScope),
+        activationUrl: gcal.activationUrl || null,
+        error: gcal.googleError || 'No se pudo consultar Google Calendar',
+        syncedAt: new Date().toISOString(),
+      });
     }
 
     return NextResponse.json({
       success: true,
-      events,
-      tokenExpired,
-      requiresGoogleToken: !token && !isDevMode(),
-      source: isLiveGoogle ? 'google_calendar_oauth_live' : 'google_calendar_feed',
-      count: events.length,
-      syncedAt: new Date().toISOString()
+      events: gcal.items,
+      tokenExpired: false,
+      apiDisabled: false,
+      source: 'google_calendar_oauth_live',
+      count: gcal.items.length,
+      syncedAt: new Date().toISOString(),
     });
   } catch (error) {
-    console.error('[Calendar Events Error]:', error);
     return NextResponse.json(
       { error: 'Error al recuperar eventos de Google Calendar', details: error.message },
       { status: 500 }
@@ -145,187 +177,348 @@ export async function GET(request) {
   }
 }
 
-/**
- * POST: Importación y sincronización automática de tareas de Google Calendar
- * y análisis semántico con Groq AI para enrutarlas a las Facetas del usuario.
- */
 export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}));
-    const { uid, accessToken, facets: bodyFacets = [] } = body;
+    const uid = await resolveCalendarUid(request, body);
+    const accessToken = body.accessToken || body.googleAccessToken || '';
+    const action = body.action || 'two_way_sync';
 
-    if (!uid) {
-      return NextResponse.json({ error: 'UID de usuario requerido' }, { status: 400 });
+    // ── Single-task real-time push (Create / Toggle Status / Update -> Google Calendar) ──
+    if (action === 'upsert_event') {
+      const task = body.task;
+      if (!task?.id) {
+        return NextResponse.json({ success: true, skipped: true });
+      }
+      if (!accessToken) {
+        return NextResponse.json({ success: true, skipped: true, requiresGoogleToken: true });
+      }
+
+      const res = await upsertSingleTaskInGoogleCalendar({ accessToken, task });
+      if (!res.ok) {
+        return NextResponse.json(
+          {
+            success: false,
+            apiDisabled: Boolean(res.apiDisabled),
+            tokenExpired: Boolean(res.tokenExpired),
+            insufficientScope: Boolean(res.insufficientScope),
+            activationUrl: res.activationUrl || null,
+            error: res.googleError || 'No se pudo reflejar el evento en Google Calendar.',
+          },
+          { status: res.apiDisabled ? 403 : res.tokenExpired ? 401 : 500 }
+        );
+      }
+
+      if (res.googleEventId) {
+        const patch = {
+          googleEventId: res.googleEventId,
+          googleHtmlLink: res.googleHtmlLink || null,
+          googleSyncedAt: new Date().toISOString(),
+        };
+        if (isDevMode() || !isFirebaseAdminConfigured()) {
+          const existing = devAdapter.getDoc(`tasks_${uid}`, task.id);
+          if (existing) devAdapter.setDoc(`tasks_${uid}`, task.id, { ...existing, ...patch });
+        } else {
+          await db.collection('users').doc(uid).collection('tasks').doc(task.id).set(patch, { merge: true });
+        }
+      }
+
+      return NextResponse.json({
+        success: true,
+        googleEventId: res.googleEventId,
+        googleHtmlLink: res.googleHtmlLink || null,
+      });
     }
 
-    // 1. Obtener eventos de Google Calendar del usuario
-    let events = [];
-    let isLiveGoogle = false;
-    let tokenExpired = false;
+    // ── Single-task real-time delete (Delete in app -> Delete in Google Calendar) ──
+    if (action === 'delete_event') {
+      if (!accessToken || !body.googleEventId) {
+        return NextResponse.json({ success: true, skipped: true });
+      }
+      const res = await deleteSingleTaskFromGoogleCalendar({
+        accessToken,
+        googleEventId: body.googleEventId,
+      });
+      if (!res.ok) {
+        return NextResponse.json(
+          {
+            success: false,
+            apiDisabled: Boolean(res.apiDisabled),
+            tokenExpired: Boolean(res.tokenExpired),
+            activationUrl: res.activationUrl || null,
+            error: res.googleError || 'No se pudo eliminar el evento de Google Calendar.',
+          },
+          { status: res.apiDisabled ? 403 : res.tokenExpired ? 401 : 500 }
+        );
+      }
+      return NextResponse.json({ success: true });
+    }
+
+    // ── Full Two-Way Auto-Sync (Google Calendar <-> goapp) ──
+    let remoteEvents = [];
+    let source = 'none';
+    let restApiDisabled = false;
+    let activationUrl = null;
 
     if (accessToken) {
-      const gcalRes = await fetchGoogleCalendarEvents(accessToken);
-      if (gcalRes?.errorStatus === 401 || gcalRes?.errorStatus === 403) {
-        tokenExpired = true;
-      } else if (Array.isArray(gcalRes?.items)) {
-        events = gcalRes.items;
-        isLiveGoogle = true;
+      const gcal = await listGoogleCalendarEvents(accessToken);
+      if (gcal.ok) {
+        remoteEvents = gcal.items;
+        source = 'google_calendar_oauth_live';
+      } else if (gcal.apiDisabled) {
+        restApiDisabled = true;
+        activationUrl = gcal.activationUrl || DEFAULT_ACTIVATION_URL;
+      } else if (gcal.tokenExpired) {
+        // Check if private iCal URL is saved as automatic fallback before returning 401
+        const icsFallback = await fetchIcsEventsIfConfigured(uid).catch(() => []);
+        if (icsFallback.length > 0) {
+          remoteEvents = icsFallback;
+          source = 'google_calendar_ics_live';
+        } else {
+          return NextResponse.json(
+            {
+              success: false,
+              tokenExpired: true,
+              insufficientScope: Boolean(gcal.insufficientScope),
+              error: gcal.insufficientScope
+                ? 'Falta permiso de Google Calendar. Autoriza el acceso en la ventana de Google.'
+                : 'La sesión de Google Calendar caducó.',
+            },
+            { status: 401 }
+          );
+        }
       }
-    } else if (isDevMode()) {
-      events = FALLBACK_CALENDAR_EVENTS;
     }
 
-    if (tokenExpired) {
-      return NextResponse.json({
-        success: false,
-        tokenExpired: true,
-        error: 'La sesión de Google Calendar ha expirado. Vuelve a conectar con Google.',
-      }, { status: 401 });
-    }
-
-    // Leer las facetas propias del usuario desde Firestore si no se enviaron en el body
-    let facets = Array.isArray(bodyFacets) ? bodyFacets : [];
-    if (facets.length === 0 && !isDevMode() && isFirebaseAdminConfigured()) {
+    // Fallback or secondary iCal import when OAuth REST is unavailable/disabled
+    if (source === 'none') {
       try {
-        const fSnap = await db.collection('users').doc(uid).collection('facetas').limit(50).get();
-        facets = fSnap.docs
-          .map((d) => ({ id: d.id, ...d.data() }))
-          .filter((f) => f.id !== '__moments_gallery__' && f.kind !== 'moments');
-      } catch (err) {
-        console.warn('[Calendar Events POST] No se pudieron leer facetas del usuario:', err.message);
+        const icsEvents = await fetchIcsEventsIfConfigured(uid);
+        if (icsEvents.length > 0) {
+          remoteEvents = icsEvents;
+          source = 'google_calendar_ics_live';
+        }
+      } catch (icsErr) {
+        if (!restApiDisabled) {
+          return NextResponse.json(
+            { success: false, error: icsErr.message },
+            { status: 400 }
+          );
+        }
       }
     }
 
+    if (restApiDisabled && source === 'none') {
+      return NextResponse.json(
+        {
+          success: false,
+          apiDisabled: true,
+          activationUrl,
+          error:
+            'Google Calendar API no está habilitada en tu proyecto Google Cloud (326938899964). Actívala con 1 clic o pega tu enlace secreto .ics de Google Calendar.',
+        },
+        { status: 403 }
+      );
+    }
+
+    const [localTasks, bodyFacets] = await Promise.all([
+      readUserTasks(uid),
+      Promise.resolve(Array.isArray(body.facets) ? body.facets : []),
+    ]);
+    const facets = bodyFacets.length > 0 ? bodyFacets : await readUserFacets(uid);
+
+    const plan = computeBidirectionalCalendarPlan(remoteEvents, localTasks);
     const groqApiKey = (process.env.GROQ_API_KEY || '').trim();
     const groqClient = groqApiKey ? new Groq({ apiKey: groqApiKey }) : null;
+    const nowIso = new Date().toISOString();
 
-    // 2. Importar eventos no duplicados y clasificarlos con Groq AI
-    const importedTasks = [];
+    let importedCount = 0;
+    let updatedCount = 0;
+    let deletedCount = 0;
+    let exportedCount = 0;
 
-    for (const evt of events) {
-      const startIso = evt.start || new Date().toISOString();
-      const taskData = {
-        title: String(evt.title || 'Evento de Google Calendar').trim().slice(0, 200),
-        description: String(evt.description || '').trim().slice(0, 2000),
-        status: 'pending',
-        source: 'google_calendar',
-        date: startIso,
-        dueDate: String(startIso).slice(0, 10),
-        facetId: '',
-        facetName: '',
-        elementId: '',
-        elementName: '',
-        groqStatus: groqClient ? 'pending' : 'not_connected',
-        groqMessage: groqClient ? '' : 'No se ha conectado el agente de IA.',
-        groqOutputRaw: '',
-        appliedDelta: 0,
-        userId: uid,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
+    // 1) Apply INBOUND changes (Google Calendar -> goapp Firestore tasks)
+    const tasksToWrite = [];
+    for (let i = 0; i < plan.toImportCreate.length; i++) {
+      const ev = plan.toImportCreate[i];
+      const aiMeta = i < 12 ? await classifyTaskWithGroq(ev, facets, groqClient) : {};
+      tasksToWrite.push({
+        type: 'create',
+        data: {
+          title: ev.title,
+          description: ev.description,
+          location: ev.location || '',
+          status: 'pending',
+          source: 'google_calendar',
+          date: ev.date,
+          startIso: ev.startIso || ev.date,
+          endIso: ev.endIso || ev.date,
+          dueDate: ev.dueDate,
+          googleEventId: ev.googleEventId,
+          googleHtmlLink: ev.googleHtmlLink || null,
+          googleSyncedAt: nowIso,
+          facetId: aiMeta.facetId || '',
+          facetName: aiMeta.facetName || '',
+          elementId: aiMeta.elementId || '',
+          elementName: aiMeta.elementName || '',
+          groqStatus: aiMeta.groqStatus || (groqClient ? 'pending' : 'not_connected'),
+          groqMessage: aiMeta.groqMessage || '',
+          groqOutputRaw: aiMeta.groqOutputRaw || '',
+          associations: aiMeta.associations || [],
+          appliedDelta: 0,
+          userId: uid,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        },
+      });
+    }
+
+    // 2) Apply OUTBOUND changes (goapp -> Google Calendar) when REST API is active
+    const linkUpdates = [];
+    if (source === 'google_calendar_oauth_live' && accessToken) {
+      for (const item of plan.toExportCreate.slice(0, 25)) {
+        const res = await fetch(GCAL_EVENTS_BASE, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify(item.payload),
+        });
+        if (res.ok) {
+          const createdEv = await res.json().catch(() => ({}));
+          if (createdEv.id) {
+            exportedCount++;
+            linkUpdates.push({
+              taskId: item.task.id,
+              patch: {
+                googleEventId: createdEv.id,
+                googleHtmlLink: createdEv.htmlLink || null,
+                googleSyncedAt: nowIso,
+              },
+            });
+          }
+        }
+      }
+
+      for (const item of plan.toExportPatch.slice(0, 25)) {
+        let htmlLink = item.remoteHtmlLink || null;
+        if (item.needsRemotePatch && item.remoteEventId) {
+          const res = await fetch(
+            `${GCAL_EVENTS_BASE}/${encodeURIComponent(item.remoteEventId)}`,
+            {
+              method: 'PATCH',
+              headers: {
+                Authorization: `Bearer ${accessToken}`,
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+              },
+              body: JSON.stringify(item.payload),
+            }
+          );
+          if (res.ok) {
+            const patched = await res.json().catch(() => ({}));
+            htmlLink = patched.htmlLink || htmlLink;
+            exportedCount++;
+          }
+        }
+        linkUpdates.push({
+          taskId: item.task.id,
+          patch: {
+            googleEventId: item.remoteEventId,
+            googleHtmlLink: htmlLink,
+            googleSyncedAt: nowIso,
+          },
+        });
+      }
+    }
+
+    // Persist all local Firestore / devAdapter mutations cleanly
+    if (isDevMode() || !isFirebaseAdminConfigured()) {
+      const col = `tasks_${uid}`;
+      for (const w of tasksToWrite) {
+        const id = `gcal_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        devAdapter.setDoc(col, id, { id, ...w.data });
+        importedCount++;
+      }
+      for (const upd of plan.toImportUpdate) {
+        const cur = devAdapter.getDoc(col, upd.taskId);
+        if (cur) {
+          devAdapter.setDoc(col, upd.taskId, { ...cur, ...upd.patch, updatedAt: nowIso });
+          updatedCount++;
+        }
+      }
+      if (source === 'google_calendar_oauth_live') {
+        for (const delId of plan.toDeleteLocal) {
+          devAdapter.deleteDoc(col, delId);
+          deletedCount++;
+        }
+      }
+      for (const lu of linkUpdates) {
+        const cur = devAdapter.getDoc(col, lu.taskId);
+        if (cur) devAdapter.setDoc(col, lu.taskId, { ...cur, ...lu.patch });
+      }
+    } else {
+      const tasksCol = db.collection('users').doc(uid).collection('tasks');
+      let batch = db.batch();
+      let ops = 0;
+
+      const commitIfFull = async () => {
+        if (ops >= 400) {
+          await batch.commit();
+          batch = db.batch();
+          ops = 0;
+        }
       };
 
-      if (groqClient && facets.length > 0) {
-        try {
-          const { systemPrompt, userPrompt } = buildGroqPrompt(taskData, facets);
-          const completion = await groqClient.chat.completions.create({
-            messages: [
-              { role: 'system', content: systemPrompt },
-              { role: 'user', content: userPrompt }
-            ],
-            model: 'openai/gpt-oss-20b',
-            reasoning_effort: 'low',
-            temperature: 0.1,
-            max_tokens: 350
-          });
-          const rawOut = (completion.choices[0]?.message?.content || '').trim();
-          const parsed = parseGroqString(rawOut);
-          const canonicalOut = formatCanonicalGroqString(parsed) || rawOut.toLowerCase();
-          const matched = matchAssociations(parsed, facets);
-          const primary = matched[0] || null;
-
-          taskData.groqStatus = 'analyzed';
-          taskData.groqMessage = 'Asociación conceptual e interpretativa completada.';
-          taskData.groqOutputRaw = canonicalOut;
-          taskData.associations = matched;
-          if (primary) {
-            taskData.facetId = String(primary.facetId || '').slice(0, 100);
-            taskData.facetName = String(primary.facetName || '').slice(0, 150);
-            taskData.elementId = String(primary.elementId || '').slice(0, 100);
-            taskData.elementName = String(primary.elementName || '').slice(0, 150);
-          }
-        } catch (aiErr) {
-          console.warn('[Calendar Events POST] Error clasificando con Groq:', aiErr.message);
+      for (const w of tasksToWrite) {
+        const ref = tasksCol.doc();
+        batch.set(ref, { id: ref.id, ...w.data });
+        importedCount++;
+        ops++;
+        await commitIfFull();
+      }
+      for (const upd of plan.toImportUpdate) {
+        batch.set(tasksCol.doc(upd.taskId), { ...upd.patch, updatedAt: nowIso }, { merge: true });
+        updatedCount++;
+        ops++;
+        await commitIfFull();
+      }
+      if (source === 'google_calendar_oauth_live') {
+        for (const delId of plan.toDeleteLocal) {
+          batch.delete(tasksCol.doc(delId));
+          deletedCount++;
+          ops++;
+          await commitIfFull();
         }
       }
-
-      importedTasks.push(taskData);
-    }
-
-    // 3. Persistir en devAdapter o en Firestore
-    if (isDevMode()) {
-      const col = `tasks_${uid}`;
-      const existing = devAdapter.getCollectionArray(col);
-      const existingTitles = new Set(existing.map(t => (t.title || '').trim().toLowerCase()));
-
-      let savedCount = 0;
-      for (const t of importedTasks) {
-        const titleKey = (t.title || '').trim().toLowerCase();
-        if (!existingTitles.has(titleKey)) {
-          const docId = `task_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-          devAdapter.setDoc(col, docId, { id: docId, ...t });
-          savedCount++;
-        }
+      for (const lu of linkUpdates) {
+        batch.set(tasksCol.doc(lu.taskId), lu.patch, { merge: true });
+        ops++;
+        await commitIfFull();
       }
 
-      return NextResponse.json({
-        success: true,
-        source: isLiveGoogle ? 'google_calendar_live' : 'google_calendar_preset',
-        importedCount: savedCount,
-        totalEvents: events.length
-      });
-    }
-
-    // En Firestore producción:
-    if (isFirebaseAdminConfigured()) {
-      const tasksColRef = db.collection('users').doc(uid).collection('tasks');
-      const existingSnap = await tasksColRef.limit(50).get();
-      const existingTitles = new Set(existingSnap.docs.map(d => (d.data()?.title || '').trim().toLowerCase()));
-
-      let savedCount = 0;
-      const batch = db.batch();
-
-      for (const t of importedTasks) {
-        const titleKey = (t.title || '').trim().toLowerCase();
-        if (!existingTitles.has(titleKey)) {
-          const docRef = tasksColRef.doc();
-          batch.set(docRef, t);
-          savedCount++;
-        }
-      }
-
-      if (savedCount > 0) {
-        await batch.commit();
-      }
-
-      return NextResponse.json({
-        success: true,
-        source: isLiveGoogle ? 'google_calendar_live' : 'google_calendar_preset',
-        importedCount: savedCount,
-        totalEvents: events.length
-      });
+      if (ops > 0) await batch.commit();
     }
 
     return NextResponse.json({
       success: true,
-      importedCount: importedTasks.length,
-      tasks: importedTasks
+      source,
+      apiDisabled: restApiDisabled,
+      activationUrl,
+      importedCount,
+      updatedCount,
+      deletedCount,
+      exportedCount,
+      totalEvents: remoteEvents.length,
+      syncedAt: nowIso,
     });
-
   } catch (error) {
-    console.error('[Calendar Sync Error]:', error);
+    const status = error instanceof AuthError ? error.status : 500;
     return NextResponse.json(
-      { error: 'Error durante la sincronización de Google Calendar', details: error.message },
-      { status: 500 }
+      { success: false, error: error.message || 'Error sincronizando Google Calendar' },
+      { status }
     );
   }
 }

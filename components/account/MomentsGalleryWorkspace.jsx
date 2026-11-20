@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
+import { useLocale } from "next-intl";
 import useMoments from "@/hooks/useMoments";
-import useFacets from "@/hooks/useFacets";
+import { getMomentPhotoObjectUrl } from "@/services/moments";
 import {
   Cyan3DCylinderBar,
   Cyan3DSphere,
@@ -12,11 +13,10 @@ import {
   Camera,
   ChevronLeft,
   ChevronRight,
-  Plus,
   Trash2,
   X,
   Lock,
-  Upload,
+  ShieldCheck,
 } from "lucide-react";
 
 const MONTH_NAMES_ES = [
@@ -34,6 +34,8 @@ const MONTH_NAMES_ES = [
   "Diciembre",
 ];
 
+const MAX_CAPTION_LENGTH = 20;
+
 function formatMonthLabel(monthKey) {
   const [y, m] = monthKey.split("-").map(Number);
   if (!y || !m) return monthKey;
@@ -46,60 +48,120 @@ function shiftMonth(monthKey, delta) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
+const MAX_PHOTO_DIMENSION = 1280;
+const MAX_SOURCE_FILE_BYTES = 25 * 1024 * 1024;
+
+/**
+ * Redimensiona y recomprime la foto a JPEG en el navegador.
+ * Al redibujarla en un canvas se eliminan todos los metadatos EXIF (GPS, cámara, fecha).
+ */
 async function compressImageFile(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const img = new Image();
-      img.onload = () => {
-        const maxDim = 720;
-        let w = img.width;
-        let h = img.height;
-        if (w > maxDim || h > maxDim) {
-          if (w > h) {
-            h = Math.round((h * maxDim) / w);
-            w = maxDim;
-          } else {
-            w = Math.round((w * maxDim) / h);
-            h = maxDim;
-          }
-        }
-        const canvas = document.createElement("canvas");
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL("image/jpeg", 0.72));
-      };
-      img.onerror = reject;
-      img.src = ev.target.result;
+  if (!file.type?.startsWith("image/")) throw new Error("Formato no soportado");
+  if (file.size > MAX_SOURCE_FILE_BYTES) throw new Error("Imagen demasiado grande");
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = reject;
+      image.src = objectUrl;
+    });
+
+    let w = img.width;
+    let h = img.height;
+    if (w > MAX_PHOTO_DIMENSION || h > MAX_PHOTO_DIMENSION) {
+      if (w > h) {
+        h = Math.round((h * MAX_PHOTO_DIMENSION) / w);
+        w = MAX_PHOTO_DIMENSION;
+      } else {
+        w = Math.round((w * MAX_PHOTO_DIMENSION) / h);
+        h = MAX_PHOTO_DIMENSION;
+      }
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(img, 0, 0, w, h);
+
+    return await new Promise((resolve, reject) => {
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error("No se pudo comprimir"))),
+        "image/jpeg",
+        0.8
+      );
+    });
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+/**
+ * Foto de un momento. En producción vive en Storage privado y se descarga
+ * autenticada (las reglas de Storage se aplican). En modo dev es un data URL local.
+ */
+function MomentPhoto({ moment, alt, className }) {
+  const [src, setSrc] = useState(moment.photoUrl || "");
+
+  useEffect(() => {
+    let cancelled = false;
+    if (moment.photoUrl) {
+      setSrc(moment.photoUrl);
+      return undefined;
+    }
+    if (!moment.photoPath) {
+      setSrc("");
+      return undefined;
+    }
+    getMomentPhotoObjectUrl(moment.photoPath)
+      .then((url) => {
+        if (!cancelled) setSrc(url);
+      })
+      .catch(() => {
+        if (!cancelled) setSrc("");
+      });
+    return () => {
+      cancelled = true;
     };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
+  }, [moment.photoUrl, moment.photoPath]);
+
+  if (!src) {
+    return <div className="w-full h-full animate-pulse bg-neutral-100 dark:bg-neutral-900" />;
+  }
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt={alt} className={className} />;
 }
 
 export default function MomentsGalleryWorkspace() {
-  const { facets } = useFacets();
+  const locale = useLocale() || "es-ES";
   const {
     isLoading,
     addMoment,
     removeMoment,
+    removeAllMoments,
     currentMonthKey,
     getMonthMoments,
     MAX_MOMENTS_PER_MONTH,
   } = useMoments();
 
+  const fileInputRef = useRef(null);
   const [selectedMonth, setSelectedMonth] = useState(currentMonthKey);
-  const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // Modal Form state
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [facetId, setFacetId] = useState("");
-  const [photoUrl, setPhotoUrl] = useState("");
+  // Foto pendiente de guardar (tras elegirla): vista previa + pie de foto
+  const [pendingBlob, setPendingBlob] = useState(null);
+  const [pendingPreview, setPendingPreview] = useState("");
+  const [caption, setCaption] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  // Liberar el object URL de la vista previa al desmontar
+  useEffect(
+    () => () => {
+      if (pendingPreview) URL.revokeObjectURL(pendingPreview);
+    },
+    [pendingPreview]
+  );
 
   const monthMoments = useMemo(
     () => getMonthMoments(selectedMonth),
@@ -111,64 +173,61 @@ export default function MomentsGalleryWorkspace() {
   const isMonthFull = usedSlots >= MAX_MOMENTS_PER_MONTH;
   const quotaPct = Math.round((usedSlots / MAX_MOMENTS_PER_MONTH) * 100);
 
-  const handleOpenModal = () => {
+  // "Subir foto" abre directamente el selector nativo (en móvil ofrece
+  // "Hacer foto", "Fototeca" o "Elegir archivo").
+  const handleUploadClick = () => {
     if (isMonthFull) {
       toast.error(
-        `Has alcanzado el límite de ${MAX_MOMENTS_PER_MONTH} momentos en ${formatMonthLabel(selectedMonth)}.`
+        `Has alcanzado el límite de ${MAX_MOMENTS_PER_MONTH} fotos en ${formatMonthLabel(selectedMonth)}.`
       );
       return;
     }
-    const todayStr = new Date().toISOString().slice(0, 10);
-    setDate(todayStr.startsWith(selectedMonth) ? todayStr : `${selectedMonth}-01`);
-    setTitle("");
-    setDescription("");
-    setFacetId("");
-    setPhotoUrl("");
-    setIsModalOpen(true);
+    fileInputRef.current?.click();
   };
 
   const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     try {
       const compressed = await compressImageFile(file);
-      setPhotoUrl(compressed);
+      setPendingBlob(compressed);
+      setCaption("");
+      setPendingPreview(URL.createObjectURL(compressed));
     } catch (err) {
-      toast.error("No se pudo procesar la imagen.");
+      toast.error("No se pudo procesar la imagen. Usa JPG, PNG o WEBP.");
     }
   };
 
-  const handleSaveMoment = async (e) => {
-    e.preventDefault();
-    if (!title.trim()) {
-      toast.error("Describe tu hazaña o momento.");
-      return;
-    }
+  const closePending = () => {
+    if (submitting) return;
+    setPendingBlob(null);
+    setPendingPreview("");
+    setCaption("");
+  };
 
-    const targetMonth = date.slice(0, 7);
-    if (getMonthMoments(targetMonth).length >= MAX_MOMENTS_PER_MONTH) {
-      toast.error(
-        `Solo puedes elegir ${MAX_MOMENTS_PER_MONTH} momentos al mes (${formatMonthLabel(targetMonth)} ya está completo).`
-      );
-      return;
-    }
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (!pendingBlob) return;
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const date = todayStr.startsWith(selectedMonth) ? todayStr : `${selectedMonth}-01`;
 
     setSubmitting(true);
     try {
-      const matchedFacet = facets.find((f) => f.id === facetId);
       await addMoment({
-        title: title.trim(),
-        description: description.trim(),
+        title: caption.trim().replace(/\s+/g, " ").slice(0, MAX_CAPTION_LENGTH),
         date,
-        facetId: matchedFacet?.id || null,
-        facetName: matchedFacet?.name || "Hazaña",
-        photoUrl,
+        facetId: null,
+        facetName: "General",
+        photoBlob: pendingBlob,
       });
-      setSelectedMonth(targetMonth);
-      setIsModalOpen(false);
-      toast.success("Momento guardado en tu galería.");
+      setPendingBlob(null);
+      setPendingPreview("");
+      setCaption("");
+      toast.success("Foto guardada.");
     } catch (err) {
-      toast.error(err?.message || "No se pudo guardar el momento.");
+      toast.error(err?.message || "No se pudo guardar la foto.");
     } finally {
       setSubmitting(false);
     }
@@ -177,28 +236,52 @@ export default function MomentsGalleryWorkspace() {
   const handleDelete = async (id) => {
     try {
       await removeMoment(id);
-      toast.success("Momento eliminado. Cupo mensual liberado.");
+      toast.success("Foto eliminada. Cupo mensual liberado.");
     } catch (err) {
       toast.error("No se pudo eliminar.");
     }
   };
 
+  const handleDeleteAll = async () => {
+    const confirmed = window.confirm(
+      "¿Borrar TODAS tus fotos de la galería? Esta acción es definitiva y no se puede deshacer."
+    );
+    if (!confirmed) return;
+    try {
+      const count = await removeAllMoments();
+      toast.success(count > 0 ? "Se han borrado todas tus fotos." : "No había fotos que borrar.");
+    } catch (err) {
+      toast.error("No se pudieron borrar las fotos.");
+    }
+  };
+
   return (
     <div className="space-y-6">
-      {/* ─── CABECERA & CUPO MENSUAL (15 MOMENTOS/MES · DOUBLE-BEZEL) ─── */}
+      {/* Selector nativo oculto: foto de la galería o cámara en móvil */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleFileChange}
+        className="hidden"
+        aria-hidden="true"
+        tabIndex={-1}
+      />
+
+      {/* ─── CABECERA & CUPO MENSUAL (DOUBLE-BEZEL) ─── */}
       <section className="ygt-enter ygt-bezel-shell bg-neutral-100/80 dark:bg-white/[0.04] border border-neutral-200/80 dark:border-white/10 shadow-[0_12px_32px_-12px_rgba(15,23,42,0.06)] dark:shadow-[0_18px_42px_-16px_rgba(0,0,0,0.5)]">
         <div className="ygt-bezel-core bg-white dark:bg-neutral-900/95 border border-neutral-200/70 dark:border-white/[0.08] p-6 sm:p-8 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="inline-flex items-center gap-2 text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-500 tabular-nums">
                 <Camera className="w-3.5 h-3.5" />
-                <span>Registro Curado · Máx. {MAX_MOMENTS_PER_MONTH} al mes</span>
+                <span>Máx. {MAX_MOMENTS_PER_MONTH} al mes</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-heading font-black uppercase tracking-tight text-neutral-950 dark:text-white">
                 Galería de Momentos
               </h1>
               <p className="text-xs sm:text-sm font-sans text-neutral-500 dark:text-neutral-400">
-                Guarda solo tus 15 hazañas o hitos más importantes de cada mes. Elige lo que realmente importa.
+                Tus mejores fotos de cada mes. Solo tú las ves.
               </p>
             </div>
 
@@ -209,17 +292,17 @@ export default function MomentsGalleryWorkspace() {
                 className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full font-heading font-bold text-xs uppercase tracking-wider bg-neutral-200 dark:bg-neutral-800 text-neutral-500 cursor-not-allowed shrink-0 self-start sm:self-center"
               >
                 <Lock className="w-3.5 h-3.5" />
-                <span>Límite 15/15 alcanzado</span>
+                <span>Mes completo</span>
               </button>
             ) : (
               <button
                 type="button"
-                onClick={handleOpenModal}
+                onClick={handleUploadClick}
                 className="group inline-flex items-center justify-between gap-3 pl-5 pr-2 py-2 rounded-full font-heading font-bold text-xs uppercase tracking-wider bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 hover:opacity-95 active:scale-[0.98] transition-[transform,opacity] duration-150 shrink-0 self-start sm:self-center cursor-pointer"
               >
-                <span>Registrar Momento</span>
+                <span>Subir foto</span>
                 <span className="w-7 h-7 rounded-full bg-white/15 dark:bg-neutral-950/10 flex items-center justify-center">
-                  <Plus className="w-3.5 h-3.5" />
+                  <Camera className="w-3.5 h-3.5" />
                 </span>
               </button>
             )}
@@ -264,15 +347,15 @@ export default function MomentsGalleryWorkspace() {
         </div>
       </section>
 
-      {/* ─── GRID DE MOMENTOS DEL MES ─── */}
+      {/* ─── GRID DE FOTOS DEL MES ─── */}
       {isLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {[1, 2, 3].map((i) => (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+          {[1, 2, 3, 4].map((i) => (
             <div
               key={i}
               className="ygt-bezel-shell bg-neutral-100/80 dark:bg-white/[0.04] border border-neutral-200/70 dark:border-white/10"
             >
-              <div className="ygt-bezel-core h-64 bg-white dark:bg-neutral-900/70 animate-pulse" />
+              <div className="ygt-bezel-core aspect-square bg-white dark:bg-neutral-900/70 animate-pulse" />
             </div>
           ))}
         </div>
@@ -284,80 +367,62 @@ export default function MomentsGalleryWorkspace() {
             </div>
             <div className="space-y-1 max-w-md mx-auto">
               <h3 className="text-sm font-heading font-black uppercase text-neutral-950 dark:text-white">
-                Sin momentos en {formatMonthLabel(selectedMonth)}
+                Sin fotos en {formatMonthLabel(selectedMonth)}
               </h3>
               <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                Tienes {MAX_MOMENTS_PER_MONTH} espacios disponibles este mes para inmortalizar las hazañas de las que estés orgulloso.
+                Tienes {MAX_MOMENTS_PER_MONTH} espacios disponibles este mes.
               </p>
             </div>
             <button
               type="button"
-              onClick={handleOpenModal}
+              onClick={handleUploadClick}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 font-heading font-bold text-xs uppercase tracking-wider hover:opacity-95 active:scale-[0.98] transition-[transform,opacity] duration-150 cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Añadir Primer Momento</span>
+              <Camera className="w-3.5 h-3.5" />
+              <span>Subir foto</span>
             </button>
           </div>
         </div>
       ) : (
         <div
           key={selectedMonth}
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
+          className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4"
         >
           {monthMoments.map((m, idx) => {
             const staggerClass = `ygt-stagger-${(idx % 6) + 1}`;
+            const hasPhoto = Boolean(m.photoUrl || m.photoPath);
             return (
               <article
                 key={m.id}
                 className={`ygt-enter ${staggerClass} ygt-card-interactive ygt-bezel-shell group bg-neutral-100/80 dark:bg-white/[0.04] border border-neutral-200/80 dark:border-white/10 hover:border-cyan-500/40 dark:hover:border-cyan-400/40`}
               >
-                <div className="ygt-bezel-core overflow-hidden bg-white dark:bg-neutral-900/95 border border-neutral-200/60 dark:border-white/[0.07] h-full flex flex-col justify-between">
-                  <div>
-                    {m.photoUrl ? (
-                      <div className="relative h-48 w-full overflow-hidden bg-neutral-100 dark:bg-neutral-950">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={m.photoUrl}
-                          alt={m.title}
-                          className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-500"
-                        />
-                        <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-black/80 text-white text-[11px] font-sans font-medium tabular-nums">
-                          #{idx + 1} · {m.date}
-                        </span>
-                      </div>
+                <div className="ygt-bezel-core overflow-hidden bg-white dark:bg-neutral-900/95 border border-neutral-200/60 dark:border-white/[0.07] flex flex-col">
+                  <div className="relative aspect-square w-full overflow-hidden bg-neutral-100 dark:bg-neutral-950">
+                    {hasPhoto ? (
+                      <MomentPhoto
+                        moment={m}
+                        alt={m.title || "Foto"}
+                        className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-500"
+                      />
                     ) : (
-                      <div className="relative h-32 w-full bg-neutral-100/90 dark:bg-neutral-950/70 flex items-center justify-center">
+                      <div className="w-full h-full flex items-center justify-center">
                         <Cyan3DSphere size={36} />
-                        <span className="ygt-glass-pill absolute top-3 left-3 px-2.5 py-0.5 text-[11px] font-medium tabular-nums">
-                          #{idx + 1} · {m.date}
-                        </span>
                       </div>
                     )}
-
-                    <div className="p-5 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="ygt-glass-pill ygt-glass-pill-accent text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5">
-                          {m.facetName || "Hazaña"}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(m.id)}
-                          className="p-1.5 text-neutral-400 hover:text-red-500 transition-colors cursor-pointer"
-                          aria-label="Eliminar momento"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                      <h3 className="text-sm font-heading font-black uppercase tracking-tight text-neutral-950 dark:text-white">
-                        {m.title}
-                      </h3>
-                      {m.description && (
-                        <p className="text-xs font-sans text-neutral-600 dark:text-neutral-400 leading-relaxed">
-                          {m.description}
-                        </p>
-                      )}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(m.id)}
+                      className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 text-white/90 hover:bg-red-600 transition-colors cursor-pointer"
+                      aria-label="Eliminar foto"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="px-3 py-2.5 min-w-0">
+                    <p className="text-xs font-sans font-semibold text-neutral-950 dark:text-white truncate whitespace-nowrap">
+                      {m.title || "\u00A0"}
+                    </p>
+                    <p className="text-[11px] font-sans text-neutral-500 tabular-nums">{m.date}</p>
                   </div>
                 </div>
               </article>
@@ -366,135 +431,87 @@ export default function MomentsGalleryWorkspace() {
         </div>
       )}
 
-      {/* ─── MODAL PARA REGISTRAR UN MOMENTO (DOUBLE-BEZEL) ─── */}
-      {isModalOpen && (
+      {/* ─── PRIVACIDAD ─── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
+        <a
+          href={`/${locale}/account/profile#privacidad`}
+          className="inline-flex items-center gap-1.5 text-[11px] font-sans text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white transition-colors"
+        >
+          <ShieldCheck className="w-3.5 h-3.5" />
+          <span>Tus fotos son privadas. Cómo las protegemos</span>
+        </a>
+        <button
+          type="button"
+          onClick={handleDeleteAll}
+          className="self-start sm:self-auto text-[11px] font-sans font-semibold text-neutral-500 hover:text-red-500 transition-colors cursor-pointer underline underline-offset-2"
+        >
+          Borrar todas mis fotos
+        </button>
+      </div>
+
+      {/* ─── AÑADIR PIE DE FOTO (tras elegir la foto) ─── */}
+      {pendingBlob && (
         <div className="ygt-backdrop-enter fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="ygt-modal-enter ygt-bezel-shell max-w-md w-full bg-neutral-100/90 dark:bg-neutral-900/90 border border-neutral-200 dark:border-white/15 shadow-2xl">
-            <div className="ygt-bezel-core bg-white dark:bg-neutral-900 p-6 sm:p-7 space-y-5">
+          <div className="ygt-modal-enter ygt-bezel-shell max-w-sm w-full bg-neutral-100/90 dark:bg-neutral-900/90 border border-neutral-200 dark:border-white/15">
+            <form
+              onSubmit={handleSave}
+              className="ygt-bezel-core bg-white dark:bg-neutral-900 p-5 space-y-4"
+            >
               <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] font-mono uppercase text-cyan-600 dark:text-cyan-400 tabular-nums">
-                    Cupo disponible: {remainingSlots} de {MAX_MOMENTS_PER_MONTH} este mes
-                  </span>
-                  <h2 className="text-lg font-heading font-black uppercase text-neutral-950 dark:text-white">
-                    Registrar Hazaña
-                  </h2>
-                </div>
+                <h2 className="text-sm font-heading font-black uppercase text-neutral-950 dark:text-white">
+                  Añadir foto
+                </h2>
                 <button
                   type="button"
-                  onClick={() => setIsModalOpen(false)}
+                  onClick={closePending}
                   className="p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+                  aria-label="Cancelar"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <form onSubmit={handleSaveMoment} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-heading font-bold uppercase text-neutral-600 dark:text-neutral-300 mb-1">
-                    Título de la hazaña *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    maxLength={120}
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Ej: Terminar primer prototipo, 10km sin parar..."
-                    className="w-full rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-neutral-950 px-3.5 py-2.5 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-neutral-950 dark:focus:border-white transition-colors"
-                  />
-                </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={pendingPreview}
+                alt="Vista previa"
+                className="w-full max-h-[50vh] object-contain rounded-xl bg-neutral-100 dark:bg-neutral-950"
+              />
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-heading font-bold uppercase text-neutral-600 dark:text-neutral-300 mb-1">
-                      Fecha
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      value={date}
-                      onChange={(e) => setDate(e.target.value)}
-                      className="w-full rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-neutral-950 px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-heading font-bold uppercase text-neutral-600 dark:text-neutral-300 mb-1">
-                      Dimensión
-                    </label>
-                    <select
-                      value={facetId}
-                      onChange={(e) => setFacetId(e.target.value)}
-                      className="w-full rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-neutral-950 px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none"
-                    >
-                      <option value="">General</option>
-                      {facets.map((f) => (
-                        <option key={f.id} value={f.id}>
-                          {f.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
+              <div className="space-y-1">
+                <input
+                  type="text"
+                  maxLength={MAX_CAPTION_LENGTH}
+                  value={caption}
+                  onChange={(e) => setCaption(e.target.value.replace(/[\r\n]+/g, " "))}
+                  placeholder="Pie de foto (opcional)"
+                  autoFocus
+                  aria-label="Pie de foto"
+                  className="w-full whitespace-nowrap rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-neutral-950 px-3.5 py-2.5 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-neutral-950 dark:focus:border-white transition-colors"
+                />
+                <span className="block text-right text-[11px] font-sans text-neutral-400 tabular-nums">
+                  {caption.length}/{MAX_CAPTION_LENGTH}
+                </span>
+              </div>
 
-                <div>
-                  <label className="block text-xs font-heading font-bold uppercase text-neutral-600 dark:text-neutral-300 mb-1">
-                    Foto del momento (opcional)
-                  </label>
-                  <div className="flex items-center gap-3">
-                    <label className="flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-dashed border-neutral-300 dark:border-neutral-700 hover:border-neutral-950 dark:hover:border-white text-xs font-medium text-neutral-600 dark:text-neutral-300 cursor-pointer transition-colors">
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>{photoUrl ? "Cambiar imagen" : "Subir foto"}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleFileChange}
-                        className="hidden"
-                      />
-                    </label>
-                    {photoUrl && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={photoUrl}
-                        alt="Preview"
-                        className="w-10 h-10 rounded-lg object-cover border border-neutral-200 dark:border-white/10"
-                      />
-                    )}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-heading font-bold uppercase text-neutral-600 dark:text-neutral-300 mb-1">
-                    Nota o aprendizaje
-                  </label>
-                  <textarea
-                    rows={3}
-                    maxLength={600}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="¿Qué lograste o cómo te sentiste?"
-                    className="w-full rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-neutral-950 px-3.5 py-2.5 text-xs text-neutral-900 dark:text-white focus:outline-none resize-none"
-                  />
-                </div>
-
-                <div className="flex items-center gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsModalOpen(false)}
-                    className="flex-1 py-2.5 rounded-full border border-neutral-200 dark:border-white/10 text-xs font-heading font-bold uppercase text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting || !title.trim()}
-                    className="flex-1 py-2.5 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 text-xs font-heading font-bold uppercase hover:opacity-95 active:scale-[0.98] disabled:opacity-40 transition-[transform,opacity] duration-150 cursor-pointer"
-                  >
-                    {submitting ? "Guardando..." : "Guardar Momento"}
-                  </button>
-                </div>
-              </form>
-            </div>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={closePending}
+                  disabled={submitting}
+                  className="flex-1 py-2.5 rounded-full border border-neutral-200 dark:border-white/10 text-xs font-heading font-bold uppercase text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer disabled:opacity-40"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="flex-1 py-2.5 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 text-xs font-heading font-bold uppercase hover:opacity-95 active:scale-[0.98] disabled:opacity-40 transition-[transform,opacity] duration-150 cursor-pointer"
+                >
+                  {submitting ? "Guardando..." : "Guardar"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

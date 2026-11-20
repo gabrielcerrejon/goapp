@@ -5,17 +5,23 @@ import {
   getEvaluatedTasksMap,
   getUserFacetsForCampus,
   upsertEvaluatedTasks,
+  cleanupStaleCampusTasksMirror,
+  hydrateLiveTaskFlags,
   saveCampusSyncFailure,
 } from '@/lib/campus/storage';
-import { synthesizeTaskWithGroq } from '@/lib/groq/campusSynthesizer';
+import {
+  synthesizeTaskWithGroq,
+  buildDeterministicCalendarEvent,
+  isNegativeSubmissionStatus,
+} from '@/lib/groq/campusSynthesizer';
 import { buildCampusCorsHeaders, authenticateCampusRequest } from '@/lib/campus/http';
 
 export const dynamic = 'force-dynamic';
 
 function buildStatusResponsePayload(data, extra = {}) {
-  const evaluatedTasks = [...(data?.evaluatedTasks || [])].sort((a, b) =>
-    String(a.dueIso || '9999').localeCompare(String(b.dueIso || '9999'))
-  );
+  const evaluatedTasks = [...(data?.evaluatedTasks || [])]
+    .filter((t) => !t?.isFacultyInternal && t?.audience !== 'faculty_internal')
+    .sort((a, b) => String(a.dueIso || '9999').localeCompare(String(b.dueIso || '9999')));
 
   const pendingDeliverables = evaluatedTasks.filter(
     (t) => t.isDeliverable && !t.isSubmitted && !t.isPastDue
@@ -94,23 +100,80 @@ export async function POST(request) {
         getUserFacetsForCampus(uid),
       ]);
 
+      const nowMs = Date.now();
       const allExisting = Object.values(evaluatedMap);
-      const targets = (
-        body.forceAll
-          ? allExisting
-          : allExisting.filter((t) => typeof t.deliverableProbability !== 'number')
-      ).slice(0, 25);
+      const deterministicFacultyUpdates = [];
+      const groqTargets = [];
 
-      if (targets.length > 0) {
-        const reevaluated = await mapWithConcurrency(targets, 2, (task) =>
-          synthesizeTaskWithGroq(task, userFacets)
-        );
-        await upsertEvaluatedTasks(uid, reevaluated, evaluatedMap);
+      for (const rawTask of allExisting) {
+        const hydrated = hydrateLiveTaskFlags(rawTask, nowMs);
+        if (hydrated.isFacultyInternal) {
+          if (
+            rawTask.isFacultyInternal !== true ||
+            rawTask.audience !== 'faculty_internal' ||
+            rawTask.deliverableProbability !== 0 ||
+            !rawTask.facultyReason
+          ) {
+            deterministicFacultyUpdates.push({
+              ...hydrated,
+              audience: 'faculty_internal',
+              isFacultyInternal: true,
+              facultyReason:
+                hydrated.facultyReason ||
+                rawTask.classificationReason ||
+                'Tarea interna docente reservada al Área Confidencial.',
+              itemKind: 'faculty_internal',
+              deliverableProbability: 0,
+              isDeliverable: false,
+              shouldAddToCalendar: false,
+            });
+          }
+          continue;
+        }
+
+        const hadFalseSubmitted =
+          rawTask.status === 'entregada' && isNegativeSubmissionStatus(rawTask.submissionStatus);
+        const preparedTask = hadFalseSubmitted
+          ? {
+              ...rawTask,
+              status: hydrated.status,
+              isSubmitted: false,
+              calendarEvent: buildDeterministicCalendarEvent({
+                ...rawTask,
+                status: hydrated.status,
+                isSubmitted: false,
+              }),
+            }
+          : rawTask;
+
+        const needsGroq =
+          Boolean(body.forceAll) ||
+          typeof rawTask.deliverableProbability !== 'number' ||
+          !rawTask.audience ||
+          hadFalseSubmitted;
+
+        if (needsGroq) {
+          groqTargets.push(preparedTask);
+        }
       }
+
+      const limitedGroqTargets = groqTargets.slice(0, 35);
+      const reevaluated =
+        limitedGroqTargets.length > 0
+          ? await mapWithConcurrency(limitedGroqTargets, 4, (task) =>
+              synthesizeTaskWithGroq(task, userFacets)
+            )
+          : [];
+
+      const combinedUpdated = [...deterministicFacultyUpdates, ...reevaluated];
+      if (combinedUpdated.length > 0) {
+        await upsertEvaluatedTasks(uid, combinedUpdated, evaluatedMap);
+      }
+      await cleanupStaleCampusTasksMirror(uid);
 
       const fresh = await getCampusStatusAndEvaluatedTasks(uid, 45);
       return NextResponse.json(
-        buildStatusResponsePayload(fresh, { reevaluatedCount: targets.length }),
+        buildStatusResponsePayload(fresh, { reevaluatedCount: combinedUpdated.length }),
         { headers: corsHeaders }
       );
     }

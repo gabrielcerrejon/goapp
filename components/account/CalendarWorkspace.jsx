@@ -1,14 +1,21 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import useTasks from "@/hooks/useTasks";
 import useFacets from "@/hooks/useFacets";
+import { useAuth } from "@/contexts/AuthContext";
 import CampusSyncPanel from "@/components/account/CampusSyncPanel";
+import { getTaskCompactPresentation } from "@/lib/campus/taskPresentation";
 import toast from "react-hot-toast";
 import {
+  AlertTriangle,
   Calendar as CalendarIcon,
   ChevronLeft,
   ChevronRight,
+  Clock,
+  Copy,
+  ExternalLink,
+  Link2,
   Plus,
   RefreshCw,
   Check,
@@ -42,16 +49,21 @@ function toDateStr(d) {
 }
 
 export default function CalendarWorkspace() {
+  const { user } = useAuth();
+  const uid = user?.uid || null;
   const { facets } = useFacets();
   const {
     tasks,
     isLoading,
     isSyncingCalendar,
+    calendarSyncState,
     createTask,
     updateTaskStatus,
     deleteTask,
     processTaskWithGroq,
     syncCalendarEvents,
+    getCalendarConfig,
+    saveCalendarConfig,
   } = useTasks();
 
   const today = new Date();
@@ -63,6 +75,83 @@ export default function CalendarWorkspace() {
   const [newTitle, setNewTitle] = useState("");
   const [newFacetId, setNewFacetId] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [expandedTaskIds, setExpandedTaskIds] = useState({});
+
+  // Optional .ics bridge settings panel
+  const [icalPanelOpen, setIcalPanelOpen] = useState(false);
+  const [icalInputUrl, setIcalInputUrl] = useState("");
+  const [feedExportUrl, setFeedExportUrl] = useState("");
+  const [savingIcal, setSavingIcal] = useState(false);
+
+  const autoSyncLockRef = useRef(false);
+  const lastAutoSyncAtRef = useRef(0);
+
+  const toggleExpandTask = (taskId) => {
+    setExpandedTaskIds((prev) => ({ ...prev, [taskId]: !prev[taskId] }));
+  };
+
+  // Load iCal bridge config once per UID
+  useEffect(() => {
+    if (!uid) return undefined;
+    let active = true;
+    getCalendarConfig()
+      .then((cfg) => {
+        if (!active || !cfg) return;
+        setIcalInputUrl(cfg.privateIcalUrl || "");
+        setFeedExportUrl(cfg.feedUrl || "");
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [uid, getCalendarConfig]);
+
+  // Automatic Two-Way Sync with Google Calendar on open, every 60s, and on window focus
+  const runSilentTwoWaySync = useCallback(
+    async (forceCooldownSkip = false) => {
+      if (!uid || autoSyncLockRef.current) return;
+      const now = Date.now();
+      if (!forceCooldownSkip && now - lastAutoSyncAtRef.current < 25000) return;
+
+      autoSyncLockRef.current = true;
+      lastAutoSyncAtRef.current = now;
+      try {
+        await syncCalendarEvents(facets, { silent: true });
+      } catch {
+        // Silent background sync handles UI status through calendarSyncState
+      } finally {
+        autoSyncLockRef.current = false;
+      }
+    },
+    [uid, facets, syncCalendarEvents]
+  );
+
+  useEffect(() => {
+    if (!uid || typeof window === "undefined") return undefined;
+
+    runSilentTwoWaySync(true);
+
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        runSilentTwoWaySync(false);
+      }
+    }, 60 * 1000);
+
+    const onWake = () => {
+      if (document.visibilityState === "visible") {
+        runSilentTwoWaySync(false);
+      }
+    };
+
+    document.addEventListener("visibilitychange", onWake);
+    window.addEventListener("focus", onWake);
+
+    return () => {
+      clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onWake);
+      window.removeEventListener("focus", onWake);
+    };
+  }, [uid, runSilentTwoWaySync]);
 
   const handlePrevMonth = () => {
     if (viewMonth === 0) {
@@ -146,16 +235,31 @@ export default function CalendarWorkspace() {
     }
   };
 
-  const handleSyncCalendar = async () => {
+  const handleConnectGoogleInteractive = async () => {
     try {
-      const res = await syncCalendarEvents(facets);
+      const res = await syncCalendarEvents(facets, { silent: false });
       toast.success(
-        res?.count
-          ? `Se importaron ${res.count} eventos de Google Calendar`
-          : "Calendario sincronizado y al día"
+        res?.count || res?.exportedCount
+          ? `Sincronizado · ${res.count || 0} importados · ${res.exportedCount || 0} enviados a Google Calendar`
+          : "Google Calendar conectado y sincronizado automáticamente"
       );
     } catch (err) {
-      toast.error(err?.message || "No se pudo sincronizar Google Calendar");
+      toast.error(err?.message || "No se pudo conectar Google Calendar");
+    }
+  };
+
+  const handleSaveIcalUrl = async (e) => {
+    e.preventDefault();
+    setSavingIcal(true);
+    try {
+      const saved = await saveCalendarConfig(icalInputUrl);
+      if (saved?.feedUrl) setFeedExportUrl(saved.feedUrl);
+      toast.success("Enlace iCal guardado · Sincronizando eventos...");
+      await syncCalendarEvents(facets, { silent: true });
+    } catch (err) {
+      toast.error(err?.message || "No se pudo guardar el enlace .ics");
+    } finally {
+      setSavingIcal(false);
     }
   };
 
@@ -163,35 +267,168 @@ export default function CalendarWorkspace() {
     <div className="space-y-6">
       {/* Cabecera (Double-Bezel) */}
       <section className="ygt-enter ygt-bezel-shell bg-neutral-100/80 dark:bg-white/[0.04] border border-neutral-200/80 dark:border-white/10 shadow-[0_12px_32px_-12px_rgba(15,23,42,0.06)] dark:shadow-[0_18px_42px_-16px_rgba(0,0,0,0.5)]">
-        <div className="ygt-bezel-core bg-white dark:bg-neutral-900/95 border border-neutral-200/70 dark:border-white/[0.08] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-500">
-              <CalendarIcon className="w-3.5 h-3.5" />
-              <span>Agenda y Bloques Diarios</span>
+        <div className="ygt-bezel-core bg-white dark:bg-neutral-900/95 border border-neutral-200/70 dark:border-white/[0.08] p-6 sm:p-8 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-2 text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-500">
+                <CalendarIcon className="w-3.5 h-3.5" />
+                <span>Agenda Bidireccional Automática</span>
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-heading font-black uppercase tracking-tight text-neutral-950 dark:text-white">
+                Calendario
+              </h1>
+              <p className="text-xs sm:text-sm font-sans text-neutral-500 dark:text-neutral-400">
+                Todo lo que añadas en Google Calendar o en tu agenda se refleja automáticamente en ambos sentidos.
+              </p>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-heading font-black uppercase tracking-tight text-neutral-950 dark:text-white">
-              Calendario
-            </h1>
-            <p className="text-xs sm:text-sm font-sans text-neutral-500 dark:text-neutral-400">
-              Organiza tus días, sincroniza con Google Calendar y evalúa lo que cumpliste.
-            </p>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
+              {calendarSyncState.status === "connected" ? (
+                <span className="ygt-glass-pill ygt-glass-pill-success px-3.5 py-2 text-xs font-rounded font-semibold gap-2">
+                  <span
+                    className={`w-2 h-2 rounded-full bg-emerald-500 ${
+                      isSyncingCalendar ? "animate-pulse" : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {isSyncingCalendar
+                      ? "Sincronizando..."
+                      : "Google Calendar · Auto-sync activo"}
+                  </span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleConnectGoogleInteractive}
+                  disabled={isSyncingCalendar}
+                  className="group inline-flex items-center justify-between gap-3 pl-5 pr-2 py-2 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 font-heading font-bold text-xs uppercase tracking-wider hover:opacity-95 active:scale-[0.98] disabled:opacity-50 transition-[transform,opacity] duration-200 cursor-pointer"
+                >
+                  <span>
+                    {isSyncingCalendar
+                      ? "Conectando..."
+                      : "Conectar Google Calendar"}
+                  </span>
+                  <span className="w-7 h-7 rounded-full bg-white/15 dark:bg-neutral-950/10 flex items-center justify-center">
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${isSyncingCalendar ? "animate-spin" : ""}`}
+                    />
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setIcalPanelOpen((v) => !v)}
+                aria-expanded={icalPanelOpen}
+                className="ygt-glass-btn min-h-[36px] px-3.5 py-2 text-xs font-rounded font-semibold gap-1.5"
+                title="Enlace automático .ics para Google Calendar"
+              >
+                <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Suscripción .ics</span>
+              </button>
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleSyncCalendar}
-            disabled={isSyncingCalendar}
-            className="group inline-flex items-center justify-between gap-3 pl-5 pr-2 py-2 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 font-heading font-bold text-xs uppercase tracking-wider hover:opacity-95 active:scale-[0.98] disabled:opacity-50 transition-[transform,opacity] duration-200 cursor-pointer shrink-0 self-start sm:self-center"
-          >
-            <span>
-              {isSyncingCalendar ? "Sincronizando..." : "Sincronizar Google Calendar"}
-            </span>
-            <span className="w-7 h-7 rounded-full bg-white/15 dark:bg-neutral-950/10 flex items-center justify-center">
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${isSyncingCalendar ? "animate-spin" : ""}`}
-              />
-            </span>
-          </button>
+          {/* Aviso claro si Google Calendar API sigue deshabilitada en Google Cloud */}
+          {calendarSyncState.apiDisabled && (
+            <div className="rounded-2xl border border-amber-500/35 bg-amber-500/[0.08] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-rounded text-xs">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="font-semibold text-amber-900 dark:text-amber-200">
+                    Falta habilitar Google Calendar API en tu proyecto de Google Cloud
+                  </p>
+                  <p className="text-amber-800/90 dark:text-amber-300/90 leading-snug">
+                    Pulsa el botón para activarla en Google Cloud (una sola vez) o usa el puente automático por URL <code className="font-mono">.ics</code>.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <a
+                  href={
+                    calendarSyncState.activationUrl ||
+                    "https://console.developers.google.com/apis/api/calendar-json.googleapis.com/overview?project=326938899964"
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ygt-glass-btn min-h-[32px] px-3.5 py-1.5 text-xs font-rounded font-semibold gap-1.5"
+                >
+                  <span>Activar en Google Cloud</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => runSilentTwoWaySync(true)}
+                  className="ygt-glass-btn min-h-[32px] px-3 py-1.5 text-xs font-rounded font-semibold"
+                >
+                  Reintentar
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Panel opcional de enlace bidireccional .ics (funciona aunque la API REST no esté activada) */}
+          {icalPanelOpen && (
+            <div className="pt-3 border-t border-neutral-200/70 dark:border-white/[0.08] grid grid-cols-1 md:grid-cols-2 gap-4 font-rounded text-xs">
+              <div className="p-3.5 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/60 border border-neutral-200/70 dark:border-white/10 space-y-2">
+                <span className="block text-[11px] font-bold uppercase tracking-wider text-neutral-500">
+                  App → Google Calendar (Suscripción .ics)
+                </span>
+                <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                  En Google Calendar pulsa <strong>Otros calendarios (+) → Desde URL</strong> y pega este enlace para recibir todas tus tareas:
+                </p>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={feedExportUrl}
+                    className="flex-1 min-h-[34px] px-3 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-900 font-mono text-[11px] text-neutral-800 dark:text-neutral-200"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!feedExportUrl) return;
+                      navigator.clipboard?.writeText(feedExportUrl);
+                      toast.success("Enlace .ics copiado");
+                    }}
+                    className="ygt-glass-btn min-h-[34px] px-3 text-xs font-semibold gap-1"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copiar</span>
+                  </button>
+                </div>
+              </div>
+
+              <form
+                onSubmit={handleSaveIcalUrl}
+                className="p-3.5 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/60 border border-neutral-200/70 dark:border-white/10 space-y-2"
+              >
+                <span className="block text-[11px] font-bold uppercase tracking-wider text-neutral-500">
+                  Google Calendar → App (Dirección secreta .ics)
+                </span>
+                <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                  Copia tu <strong>Dirección secreta en formato iCal</strong> desde Ajustes de Google Calendar para auto-importarlo cada minuto:
+                </p>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="url"
+                    value={icalInputUrl}
+                    onChange={(e) => setIcalInputUrl(e.target.value)}
+                    placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
+                    className="flex-1 min-h-[34px] px-3 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-900 text-xs text-neutral-900 dark:text-white"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingIcal}
+                    className="ygt-glass-btn min-h-[34px] px-3 text-xs font-semibold"
+                  >
+                    {savingIcal ? "Guardando..." : "Guardar"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
         </div>
       </section>
 
@@ -365,89 +602,200 @@ export default function CalendarWorkspace() {
                   </p>
                 </div>
               ) : (
-                selectedDayTasks.map((task) => (
-                  <div
-                    key={task.id}
-                    className="p-3.5 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/65 border border-neutral-200/70 dark:border-white/10 space-y-2.5"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p
-                          className={`text-xs font-semibold ${
+                selectedDayTasks.map((task) => {
+                  const isCampusTask = Boolean(
+                    task.campusTaskKey ||
+                      task.moodleUrl ||
+                      task.professor ||
+                      task.courseName ||
+                      /^\[[^\]]+\]/.test(String(task.title || ""))
+                  );
+                  const p = isCampusTask ? getTaskCompactPresentation(task) : null;
+                  const isExpanded = Boolean(expandedTaskIds[task.id]);
+
+                  return (
+                    <div
+                      key={task.id}
+                      className="p-3.5 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/65 border border-neutral-200/70 dark:border-white/10 space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 space-y-1">
+                          {p ? (
+                            <p
+                              className={`text-xs font-rounded font-semibold ${
+                                task.status === "completed"
+                                  ? "line-through text-neutral-400"
+                                  : "text-neutral-900 dark:text-white"
+                              }`}
+                            >
+                              <span className="font-bold text-cyan-700 dark:text-cyan-400">
+                                {p.courseAbbr};
+                              </span>{" "}
+                              <span>{p.generalConcept}</span>
+                            </p>
+                          ) : (
+                            <p
+                              className={`text-xs font-semibold ${
+                                task.status === "completed"
+                                  ? "line-through text-neutral-400"
+                                  : "text-neutral-900 dark:text-white"
+                              }`}
+                            >
+                              {task.title}
+                            </p>
+                          )}
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            {p ? (
+                              <span className="text-[11px] font-rounded text-neutral-500 dark:text-neutral-400 tabular-nums inline-flex items-center gap-1">
+                                <Clock className="w-3 h-3 opacity-60" aria-hidden="true" />
+                                {p.dueFormatted}
+                              </span>
+                            ) : (
+                              <>
+                                {task.date && String(task.date).includes("T") && (
+                                  <span className="text-[11px] font-rounded text-neutral-500 dark:text-neutral-400 tabular-nums inline-flex items-center gap-1">
+                                    <Clock className="w-3 h-3 opacity-60" aria-hidden="true" />
+                                    {new Date(task.date).toLocaleTimeString("es-ES", {
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })}
+                                  </span>
+                                )}
+                                {task.facetName && (
+                                  <span className="text-[11px] font-sans font-semibold uppercase text-cyan-600 dark:text-cyan-400">
+                                    {task.facetName}
+                                  </span>
+                                )}
+                              </>
+                            )}
+                            {(task.source === "google_calendar" || task.googleEventId) && (
+                              <span className="ygt-glass-pill ygt-glass-pill-accent text-[10px] font-semibold px-2 py-0.5">
+                                Google Calendar
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {p && (
+                            <button
+                              type="button"
+                              onClick={() => toggleExpandTask(task.id)}
+                              className="ygt-glass-btn min-h-[26px] px-2.5 py-1 text-[11px] font-rounded font-semibold"
+                            >
+                              {isExpanded ? "Ocultar info" : "Más info"}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => deleteTask(task.id)}
+                            className="p-1 text-neutral-400 hover:text-red-500 transition-colors cursor-pointer"
+                            aria-label="Eliminar tarea"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {p && isExpanded && (
+                        <div className="pt-2.5 border-t border-neutral-200/70 dark:border-white/[0.08] space-y-2 text-[11px] font-rounded text-neutral-600 dark:text-neutral-300">
+                          <div>
+                            <span className="font-bold uppercase tracking-wider text-[10px] text-neutral-400 block">
+                              Asignatura en el Aula
+                            </span>
+                            <p className="font-medium text-neutral-900 dark:text-white">
+                              {p.rawCourseName}
+                            </p>
+                          </div>
+                          <div>
+                            <span className="font-bold uppercase tracking-wider text-[10px] text-neutral-400 block">
+                              Profesorado
+                            </span>
+                            <p className="font-medium text-neutral-900 dark:text-white">
+                              {p.professor}
+                            </p>
+                          </div>
+                          <div>
+                            <span className="font-bold uppercase tracking-wider text-[10px] text-neutral-400 block">
+                              Tarea y detalles del Aula
+                            </span>
+                            <p className="font-semibold text-neutral-900 dark:text-white">
+                              {p.rawTaskTitle}
+                            </p>
+                            {p.rawDetails && (
+                              <p className="text-neutral-500 dark:text-neutral-400 leading-relaxed mt-0.5">
+                                {p.rawDetails}
+                              </p>
+                            )}
+                          </div>
+                          {p.moodleUrl && (
+                            <div className="pt-1 flex justify-end">
+                              <a
+                                href={p.moodleUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="ygt-glass-btn min-h-[30px] px-3 py-1 text-[11px] font-rounded font-semibold gap-1.5 text-neutral-900 dark:text-white"
+                              >
+                                <span>Ir a la tarea</span>
+                                <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                              </a>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Controles rápidos de auditoría */}
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await updateTaskStatus(task.id, "completed");
+                            processTaskWithGroq({ ...task, status: "completed" }, facets).catch(() => {});
+                          }}
+                          className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase flex items-center justify-center gap-1 transition-[background-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${
                             task.status === "completed"
-                              ? "line-through text-neutral-400"
-                              : "text-neutral-900 dark:text-white"
+                              ? "bg-emerald-500 text-white"
+                              : "bg-white dark:bg-neutral-900 text-neutral-500 hover:text-emerald-600 border border-neutral-200 dark:border-white/10"
                           }`}
                         >
-                          {task.title}
-                        </p>
-                        {task.facetName && (
-                          <span className="text-[11px] font-sans font-semibold uppercase text-cyan-600 dark:text-cyan-400">
-                            {task.facetName}
-                            {task.professor ? ` · ${task.professor}` : ""}
-                          </span>
-                        )}
+                          <Check className="w-3 h-3" />
+                          <span>Hecho</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await updateTaskStatus(task.id, "half");
+                            processTaskWithGroq({ ...task, status: "half" }, facets).catch(() => {});
+                          }}
+                          className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase flex items-center justify-center gap-1 transition-[background-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${
+                            task.status === "half"
+                              ? "bg-amber-500 text-white"
+                              : "bg-white dark:bg-neutral-900 text-neutral-500 hover:text-amber-600 border border-neutral-200 dark:border-white/10"
+                          }`}
+                        >
+                          <Minus className="w-3 h-3" />
+                          <span>Medio</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await updateTaskStatus(task.id, "missed");
+                            processTaskWithGroq({ ...task, status: "missed" }, facets).catch(() => {});
+                          }}
+                          className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase flex items-center justify-center gap-1 transition-[background-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${
+                            task.status === "missed"
+                              ? "bg-red-500 text-white"
+                              : "bg-white dark:bg-neutral-900 text-neutral-500 hover:text-red-600 border border-neutral-200 dark:border-white/10"
+                          }`}
+                        >
+                          <X className="w-3 h-3" />
+                          <span>Omitido</span>
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => deleteTask(task.id)}
-                        className="p-1 text-neutral-400 hover:text-red-500 transition-colors cursor-pointer"
-                        aria-label="Eliminar tarea"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
                     </div>
-
-                    {/* Controles rápidos de auditoría */}
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await updateTaskStatus(task.id, "completed");
-                          processTaskWithGroq({ ...task, status: "completed" }, facets).catch(() => {});
-                        }}
-                        className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase flex items-center justify-center gap-1 transition-[background-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${
-                          task.status === "completed"
-                            ? "bg-emerald-500 text-white"
-                            : "bg-white dark:bg-neutral-900 text-neutral-500 hover:text-emerald-600 border border-neutral-200 dark:border-white/10"
-                        }`}
-                      >
-                        <Check className="w-3 h-3" />
-                        <span>Hecho</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await updateTaskStatus(task.id, "half");
-                          processTaskWithGroq({ ...task, status: "half" }, facets).catch(() => {});
-                        }}
-                        className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase flex items-center justify-center gap-1 transition-[background-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${
-                          task.status === "half"
-                            ? "bg-amber-500 text-white"
-                            : "bg-white dark:bg-neutral-900 text-neutral-500 hover:text-amber-600 border border-neutral-200 dark:border-white/10"
-                        }`}
-                      >
-                        <Minus className="w-3 h-3" />
-                        <span>Medio</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await updateTaskStatus(task.id, "missed");
-                          processTaskWithGroq({ ...task, status: "missed" }, facets).catch(() => {});
-                        }}
-                        className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase flex items-center justify-center gap-1 transition-[background-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${
-                          task.status === "missed"
-                            ? "bg-red-500 text-white"
-                            : "bg-white dark:bg-neutral-900 text-neutral-500 hover:text-red-600 border border-neutral-200 dark:border-white/10"
-                        }`}
-                      >
-                        <X className="w-3 h-3" />
-                        <span>Omitido</span>
-                      </button>
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>

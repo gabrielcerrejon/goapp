@@ -25,6 +25,14 @@ export default function AdminCategoriesPage() {
   const [editingCategory, setEditingCategory] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
 
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.location.replace('/admin');
+    }
+  }, []);
+
+  if (true) return null;
+
   const fetchCategories = async () => {
     try {
       const data = await getAdminCategories(user);

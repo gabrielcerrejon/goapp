@@ -80,8 +80,8 @@ export default function FacetsDashboardSection({
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <ShapeIcon size={36} className="shrink-0 group-hover/card:scale-110 transition-transform duration-300" />
-              <span className="font-heading font-bold text-sm uppercase text-neutral-950 dark:text-white tracking-wide">
+              <ShapeIcon size={36} className="shrink-0 group-hover/card:scale-110 transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]" />
+              <span className="ygt-text-hover-heading font-heading font-bold text-sm uppercase text-neutral-950 dark:text-white tracking-wide">
                 {facet.name}
               </span>
             </div>
@@ -119,15 +119,15 @@ export default function FacetsDashboardSection({
         ref={cardRef}
         className="rounded-[2.5rem] p-2 sm:p-3.5 bg-gradient-to-b from-neutral-200/85 via-neutral-100/70 to-neutral-200/50 dark:from-white/[0.08] dark:via-white/[0.04] dark:to-white/[0.02] border border-neutral-300/60 dark:border-white/15 shadow-[0_24px_50px_-15px_rgba(0,0,0,0.08)] dark:shadow-[0_30px_70px_-15px_rgba(0,0,0,0.75)]"
       >
-        <div className="rounded-[2rem] p-5 sm:p-10 bg-white dark:bg-[#0D111A] border border-neutral-200/70 dark:border-white/10 relative overflow-hidden">
+        <div className="rounded-[2rem] p-4 sm:p-10 bg-white dark:bg-[#0D111A] border border-neutral-200/70 dark:border-white/10 relative overflow-hidden">
           {/* Cabecera del Tablero de Muestra */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-5 sm:pb-8 mb-5 sm:mb-8 border-b border-neutral-200/70 dark:border-neutral-800/80 gap-4 sm:gap-6">
             <div className="space-y-1">
-              <div className="inline-flex items-center gap-2 font-sans text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+              <div className="ygt-text-hover inline-flex items-center gap-2 font-sans text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
                 <Activity className="w-3 h-3 text-neutral-900 dark:text-white" />
                 <span>{badge}</span>
               </div>
-              <h2 className="text-xl sm:text-3xl font-heading font-black uppercase text-neutral-950 dark:text-white tracking-tight">
+              <h2 className="ygt-text-hover-heading text-xl sm:text-3xl font-heading font-black uppercase text-neutral-950 dark:text-white tracking-tight">
                 {title}
               </h2>
             </div>
@@ -140,7 +140,7 @@ export default function FacetsDashboardSection({
               <Link
                 href={`/${locale}/login?redirect=/account`}
                 onClick={isEditMode ? (e) => e.preventDefault() : undefined}
-                className="px-4 py-2 rounded-xl font-heading font-bold text-xs uppercase bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 hover:opacity-90 transition-opacity"
+                className="ygt-btn-bounce px-4 py-2 rounded-xl font-heading font-bold text-xs uppercase bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 hover:opacity-95"
               >
                 {translate("EMPEZAR")}
               </Link>
@@ -153,7 +153,7 @@ export default function FacetsDashboardSection({
           </div>
 
           {/* Mobile Swipeable Bento Grid: Carrusel horizontal con 120Hz Scroll-Snap y Peek */}
-          <div className="sm:hidden -mx-2 px-1">
+          <div className="sm:hidden w-full">
             <MobileCardCarousel
               itemCount={facets.length}
               showArrows={true}

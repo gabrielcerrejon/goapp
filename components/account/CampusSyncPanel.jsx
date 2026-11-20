@@ -6,6 +6,7 @@ import { useLocale } from "next-intl";
 import toast from "react-hot-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import useTasks from "@/hooks/useTasks";
+import { getTaskCompactPresentation } from "@/lib/campus/taskPresentation";
 import {
   AlertTriangle,
   ArrowRight,
@@ -16,10 +17,15 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   GraduationCap,
   KeyRound,
   Layers,
+  Lock,
   RefreshCw,
+  Shield,
+  Unlock,
 } from "lucide-react";
 
 const CAMPUS_UNIVERSITIES = [
@@ -32,8 +38,51 @@ const CAMPUS_UNIVERSITIES = [
   { id: "custom", label: "Otra universidad (Moodle)" },
 ];
 
+const AUTO_REFRESH_INTERVAL_MS = 60 * 1000;
+const AUTO_EXTENSION_SYNC_COOLDOWN_MS = 120 * 1000;
+
+function requestExtensionBridge(type, payload = {}, timeoutMs = 400) {
+  if (typeof window === "undefined") {
+    return Promise.resolve({ ok: false, installed: false });
+  }
+  const requestId = `ygt_cs_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (res) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      window.removeEventListener("message", onMessage);
+      resolve(res);
+    };
+
+    const onMessage = (event) => {
+      if (event.source !== window) return;
+      const d = event.data;
+      if (!d || d.source !== "goapp-campus-extension" || d.requestId !== requestId) return;
+      finish(d);
+    };
+
+    const timer = setTimeout(() => {
+      finish({ ok: false, installed: false, timeout: true });
+    }, timeoutMs);
+
+    window.addEventListener("message", onMessage);
+    window.postMessage(
+      {
+        source: "goapp-campus-client",
+        type,
+        requestId,
+        ...payload,
+      },
+      window.location.origin
+    );
+  });
+}
+
 function isDeliverableTask(task) {
-  if (!task) return false;
+  if (!task || task.isFacultyInternal || task.audience === "faculty_internal") return false;
   if (typeof task.deliverableProbability === "number") {
     return (
       task.deliverableProbability > 50 &&
@@ -159,7 +208,11 @@ export default function CampusSyncPanel({ variant = "full" }) {
     updateCampusSyncSettings,
     reevaluateCampusTasks,
     pushCampusTasksToGoogleCalendar,
+    connectGoogleCalendar,
     isPushingCampusCalendar,
+    getConfidentialCampusTasks,
+    unlockConfidentialCampusArea,
+    lockConfidentialCampusArea,
   } = useTasks();
 
   const [campusData, setCampusData] = useState(null);
@@ -168,7 +221,29 @@ export default function CampusSyncPanel({ variant = "full" }) {
   const [generatingToken, setGeneratingToken] = useState(false);
   const [freshToken, setFreshToken] = useState("");
   const [setupOpen, setSetupOpen] = useState(false);
+  const [calendarAuthError, setCalendarAuthError] = useState("");
+  const [connectingCalendar, setConnectingCalendar] = useState(false);
   const [appOrigin, setAppOrigin] = useState("http://localhost:3000");
+
+  const [confidentialOpen, setConfidentialOpen] = useState(false);
+  const [confidentialUnlocked, setConfidentialUnlocked] = useState(false);
+  const [confidentialTasks, setConfidentialTasks] = useState([]);
+  const [confidentialPassword, setConfidentialPassword] = useState("");
+  const [confidentialShowPwd, setConfidentialShowPwd] = useState(false);
+  const [confidentialLoading, setConfidentialLoading] = useState(false);
+  const [confidentialError, setConfidentialError] = useState("");
+  const [expandedInfoKeys, setExpandedInfoKeys] = useState({});
+  const [extensionConnected, setExtensionConnected] = useState(false);
+
+  const autoRefreshLockRef = useRef(false);
+  const lastExtensionTriggerRef = useRef(0);
+
+  const toggleTaskInfo = useCallback((taskKey) => {
+    setExpandedInfoKeys((prev) => ({
+      ...prev,
+      [taskKey]: !prev[taskKey],
+    }));
+  }, []);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -200,6 +275,8 @@ export default function CampusSyncPanel({ variant = "full" }) {
     let active = true;
     if (!uid) {
       setCampusData(null);
+      setConfidentialUnlocked(false);
+      setConfidentialTasks([]);
       return () => {
         active = false;
       };
@@ -211,9 +288,103 @@ export default function CampusSyncPanel({ variant = "full" }) {
       } catch {
         // Silent initial mount fallback
       }
+      try {
+        const confRes = await getConfidentialCampusTasks();
+        if (active && confRes?.unlocked) {
+          setConfidentialUnlocked(true);
+          setConfidentialTasks(confRes.tasks || []);
+        }
+      } catch {
+        // Locked by default
+      }
     })();
     return () => {
       active = false;
+    };
+  }, [uid, getCampusSyncStatus, getConfidentialCampusTasks]);
+
+  // Automatic periodic refresh (60s), tab-focus refresh, and live extension broadcast listener
+  useEffect(() => {
+    if (typeof window === "undefined" || !uid) return undefined;
+    let cancelled = false;
+
+    const runSilentAutoRefresh = async (forceExtensionProbe = false) => {
+      if (cancelled || autoRefreshLockRef.current) return;
+      if (document.visibilityState === "hidden") return;
+
+      autoRefreshLockRef.current = true;
+      try {
+        const ping = await requestExtensionBridge("PING_EXTENSION", {}, 350);
+        if (!cancelled && ping?.installed) {
+          setExtensionConnected(true);
+        }
+
+        const now = Date.now();
+        const dueForExtSync =
+          forceExtensionProbe ||
+          now - lastExtensionTriggerRef.current > AUTO_EXTENSION_SYNC_COOLDOWN_MS;
+
+        if (ping?.installed && ping?.hasToken && dueForExtSync && !ping?.syncInProgress) {
+          lastExtensionTriggerRef.current = now;
+          await requestExtensionBridge(
+            "REQUEST_CAMPUS_SYNC",
+            { forceFullRefresh: false, silent: true },
+            20000
+          );
+        }
+
+        const latest = await getCampusSyncStatus(true);
+        if (!cancelled && latest?.ok) {
+          setCampusData(latest);
+        }
+      } catch {
+        // Silent background refresh never disrupts user workflow
+      } finally {
+        autoRefreshLockRef.current = false;
+      }
+    };
+
+    const onBridgeMessage = (event) => {
+      if (event.source !== window) return;
+      const d = event.data;
+      if (!d || d.source !== "goapp-campus-extension") return;
+      if (d.type === "BRIDGE_READY" && d.installed) {
+        setExtensionConnected(true);
+      }
+      if (d.type === "SYNC_COMPLETED") {
+        setExtensionConnected(true);
+        getCampusSyncStatus(true)
+          .then((res) => {
+            if (!cancelled && res?.ok) setCampusData(res);
+          })
+          .catch(() => {});
+      }
+    };
+
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        runSilentAutoRefresh(false);
+      }
+    };
+
+    window.addEventListener("message", onBridgeMessage);
+    document.addEventListener("visibilitychange", onVisibilityOrFocus);
+    window.addEventListener("focus", onVisibilityOrFocus);
+
+    const probeTimer = setTimeout(() => {
+      runSilentAutoRefresh(true);
+    }, 1200);
+    const intervalId = setInterval(() => {
+      runSilentAutoRefresh(false);
+    }, AUTO_REFRESH_INTERVAL_MS);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(probeTimer);
+      clearInterval(intervalId);
+      window.removeEventListener("message", onBridgeMessage);
+      document.removeEventListener("visibilitychange", onVisibilityOrFocus);
+      window.removeEventListener("focus", onVisibilityOrFocus);
     };
   }, [uid, getCampusSyncStatus]);
 
@@ -262,6 +433,24 @@ export default function CampusSyncPanel({ variant = "full" }) {
     }
     setLoading(true);
     try {
+      // 1. If the browser extension is present, extract live Moodle deltas right now
+      let extSyncSummary = null;
+      const ping = await requestExtensionBridge("PING_EXTENSION", {}, 450);
+      if (ping?.installed) {
+        setExtensionConnected(true);
+        if (ping.hasToken) {
+          lastExtensionTriggerRef.current = Date.now();
+          const extRes = await requestExtensionBridge(
+            "REQUEST_CAMPUS_SYNC",
+            { forceFullRefresh: false, silent: false },
+            22000
+          );
+          if (extRes?.result?.summary) {
+            extSyncSummary = extRes.result.summary;
+          }
+        }
+      }
+
       const statusRes = await getCampusSyncStatus(true);
       if (statusRes?.ok) setCampusData(statusRes);
 
@@ -289,12 +478,15 @@ export default function CampusSyncPanel({ variant = "full" }) {
       );
 
       let pushedCount = 0;
+      let needsGoogleAuth = false;
       if (
         finalData?.settings?.autoAddToGoogleCalendar !== false &&
         pendingReady.length > 0
       ) {
         const pushRes = await pushCampusTasksToGoogleCalendar({ silent: true });
-        if (pushRes?.ok && !pushRes?.skipped) {
+        if (pushRes?.needsGoogleAuth) {
+          needsGoogleAuth = true;
+        } else if (pushRes?.ok && !pushRes?.skipped) {
           pushedCount = (pushRes.created || 0) + (pushRes.updated || 0);
           if (pushedCount > 0) {
             const refreshed = await getCampusSyncStatus(true);
@@ -305,18 +497,36 @@ export default function CampusSyncPanel({ variant = "full" }) {
 
       if (finalData?.ok) setCampusData(finalData);
 
+      if (confidentialUnlocked) {
+        try {
+          const confRes = await getConfidentialCampusTasks();
+          if (confRes?.unlocked) {
+            setConfidentialTasks(confRes.tasks || []);
+          }
+        } catch {
+          // Keep current state
+        }
+      }
+
       const reevaluated = reevalRes?.reevaluatedCount || 0;
+      const aiMade = extSyncSummary?.aiCallsMade ?? finalData?.syncStatus?.lastDiff?.aiCallsMade ?? reevaluated;
+      const aiSaved = extSyncSummary?.aiCallsSaved ?? finalData?.syncStatus?.lastDiff?.aiCallsSaved ?? 0;
+
       if (pushedCount > 0) {
         toast.success(
           `Actualizado · ${pendingReady.length} pendientes (>50%) · +${pushedCount} en Google Calendar`
         );
-      } else if (reevaluated > 0) {
+      } else if (needsGoogleAuth && pendingReady.length > 0) {
         toast.success(
-          `Groq AI evaluó ${reevaluated} elementos · ${pendingReady.length} entregas pendientes`
+          `Actualizado · ${pendingReady.length} pendientes · Pulsa "Añadir entregas a Google Calendar"`
+        );
+      } else if (aiMade > 0) {
+        toast.success(
+          `Delta procesado: ${aiMade} novedades con VAXUR AI · ${aiSaved} sin cambios omitidas`
         );
       } else if (hasSnapshot) {
         toast.success(
-          `Estado actualizado · ${pendingReady.length} entregas pendientes (>50%)`
+          `Al día (${pendingReady.length} pendientes) · 0 cambios nuevos${aiSaved > 0 ? ` (${aiSaved} ahorradas en IA)` : ""}`
         );
       } else {
         toast.success(
@@ -331,6 +541,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
   };
 
   const handlePushCalendar = async () => {
+    setCalendarAuthError("");
     try {
       const res = await pushCampusTasksToGoogleCalendar();
       const total = (res?.created || 0) + (res?.updated || 0);
@@ -341,7 +552,89 @@ export default function CampusSyncPanel({ variant = "full" }) {
       );
       await loadStatus(true);
     } catch (err) {
-      toast.error(err?.message || "No se pudieron enviar las tareas a Google Calendar.");
+      const msg = err?.message || "No se pudieron enviar las tareas a Google Calendar.";
+      setCalendarAuthError(msg);
+      toast.error(msg);
+    }
+  };
+
+  const handleReconnectGoogleCalendar = async () => {
+    setConnectingCalendar(true);
+    setCalendarAuthError("");
+    try {
+      await connectGoogleCalendar();
+      toast.success("Google Calendar conectado con permiso de escritura");
+      if (pendingDeliverables.length > 0) {
+        const res = await pushCampusTasksToGoogleCalendar();
+        const total = (res?.created || 0) + (res?.updated || 0);
+        if (total > 0) {
+          toast.success(`Google Calendar: ${res.created} creadas, ${res.updated} actualizadas`);
+        }
+        await loadStatus(true);
+      }
+    } catch (err) {
+      const msg = err?.message || "No se pudo autorizar Google Calendar.";
+      setCalendarAuthError(msg);
+      toast.error(msg);
+    } finally {
+      setConnectingCalendar(false);
+    }
+  };
+
+  const handleUnlockConfidential = async (e) => {
+    e.preventDefault();
+    if (!uid || !confidentialPassword.trim() || confidentialLoading) return;
+    setConfidentialLoading(true);
+    setConfidentialError("");
+    try {
+      const res = await unlockConfidentialCampusArea(confidentialPassword);
+      setConfidentialUnlocked(true);
+      setConfidentialTasks(res?.tasks || []);
+      setConfidentialPassword("");
+      setConfidentialShowPwd(false);
+      toast.success("Área Confidencial desbloqueada");
+    } catch (err) {
+      const msg = err?.message || "Contraseña incorrecta.";
+      setConfidentialError(msg);
+      toast.error(msg);
+    } finally {
+      setConfidentialLoading(false);
+    }
+  };
+
+  const handleRefreshConfidential = async () => {
+    if (!uid || confidentialLoading) return;
+    setConfidentialLoading(true);
+    setConfidentialError("");
+    try {
+      const res = await getConfidentialCampusTasks();
+      if (res?.unlocked) {
+        setConfidentialTasks(res.tasks || []);
+      } else {
+        setConfidentialUnlocked(false);
+        setConfidentialTasks([]);
+      }
+    } catch (err) {
+      toast.error(err?.message || "No se pudo actualizar el Área Confidencial.");
+    } finally {
+      setConfidentialLoading(false);
+    }
+  };
+
+  const handleLockConfidential = async () => {
+    setConfidentialLoading(true);
+    try {
+      await lockConfidentialCampusArea();
+    } catch {
+      // Lock client view even if network request had an issue
+    } finally {
+      setConfidentialUnlocked(false);
+      setConfidentialTasks([]);
+      setConfidentialPassword("");
+      setConfidentialShowPwd(false);
+      setConfidentialError("");
+      setConfidentialLoading(false);
+      toast.success("Área Confidencial bloqueada");
     }
   };
 
@@ -353,7 +646,9 @@ export default function CampusSyncPanel({ variant = "full" }) {
     ...(campusData?.settings || {}),
   };
   const snapshotMeta = campusData?.snapshotMeta || null;
-  const evaluatedTasks = campusData?.evaluatedTasks || [];
+  const evaluatedTasks = (campusData?.evaluatedTasks || []).filter(
+    (t) => !t?.isFacultyInternal && t?.audience !== "faculty_internal"
+  );
   const summary = campusData?.summary || {
     totalTasks: 0,
     pendingTasks: 0,
@@ -428,7 +723,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
                 <p className="text-xs sm:text-sm font-sans font-medium text-neutral-800 dark:text-neutral-200 tabular-nums">
                   {hasEverSynced
                     ? `${pendingDeliverables.length} pendientes (>50%) · ${submittedDeliverables.length} completadas · ${summary.syncedCalendarCount} en Google Calendar`
-                    : "Conecta la extensión de Chrome, Edge u Opera para importar entregas filtradas por Groq AI."}
+                    : "Conecta la extensión de Chrome, Edge u Opera para importar entregas filtradas por VAXUR AI."}
                 </p>
               )}
             </div>
@@ -474,6 +769,14 @@ export default function CampusSyncPanel({ variant = "full" }) {
                   Sync: {formatShortTimestamp(syncStatus.lastSuccessAt)}
                 </span>
               )}
+              <span className="text-[11px] font-sans text-neutral-400">
+                · {extensionConnected ? "Auto-refresco 60s (Extensión activa)" : "Auto-refresco 60s"}
+              </span>
+              {syncStatus.lastDiff && (
+                <span className="text-[11px] font-sans text-neutral-400 tabular-nums">
+                  · Resta IA: {syncStatus.lastDiff.aiCallsMade || 0} proc. / {syncStatus.lastDiff.aiCallsSaved || 0} omit.
+                </span>
+              )}
               {snapshotMeta?.university?.name && (
                 <span className="text-[11px] font-sans text-neutral-400">
                   · {snapshotMeta.university.name}
@@ -481,10 +784,10 @@ export default function CampusSyncPanel({ variant = "full" }) {
               )}
             </div>
             <h2 className="text-lg sm:text-xl font-heading font-black uppercase tracking-tight text-neutral-950 dark:text-white">
-              Aula Virtual &amp; Triaje Groq AI
+              Aula Virtual &amp; Triaje VAXUR AI
             </h2>
             <p className="text-xs font-sans text-neutral-500 dark:text-neutral-400 max-w-2xl leading-relaxed">
-              Groq evalúa cada ítem del Aula Virtual: solo las entregas reales (&gt;50% probabilidad y plazo futuro) se sincronizan con Google Calendar usando el color de tu calendario; las completadas aparecen tachadas.
+              VAXUR AI evalúa cada ítem del Aula Virtual: solo las entregas reales (&gt;50% probabilidad y plazo futuro) se sincronizan con Google Calendar usando el color de tu calendario; las completadas aparecen tachadas.
             </p>
           </div>
 
@@ -493,7 +796,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
               type="button"
               onClick={handleRefresh}
               disabled={loading}
-              aria-label="Actualizar y evaluar entregas con Groq AI"
+              aria-label="Actualizar y evaluar entregas con VAXUR AI"
               className="ygt-glass-btn min-h-[36px] px-4 py-2 text-xs font-sans font-semibold gap-1.5"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
@@ -520,6 +823,35 @@ export default function CampusSyncPanel({ variant = "full" }) {
             </button>
           </div>
         </div>
+
+        {/* Google Calendar Permission Error Banner */}
+        {calendarAuthError && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-red-500/35 bg-red-500/[0.07] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-sans"
+          >
+            <div className="flex items-start gap-2.5 text-xs">
+              <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <p className="font-semibold text-red-800 dark:text-red-200">
+                  Permiso de Google Calendar necesario
+                </p>
+                <p className="text-red-700/90 dark:text-red-300/90 leading-snug">
+                  {calendarAuthError}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleReconnectGoogleCalendar}
+              disabled={connectingCalendar}
+              className="ygt-glass-btn min-h-[32px] px-3.5 py-1.5 text-xs font-sans font-semibold gap-1.5 shrink-0 self-start sm:self-center"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${connectingCalendar ? "animate-spin" : ""}`} />
+              <span>{connectingCalendar ? "Conectando..." : "Autorizar Google Calendar"}</span>
+            </button>
+          </div>
+        )}
 
         {/* Non-blocking Stale Session Alert */}
         {showStaleAlert && (
@@ -582,7 +914,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
                 Auto-añadir entregas a Google Calendar
               </p>
               <p className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug">
-                Solo tareas futuras con &gt;50% de entregabilidad según Groq. Se omiten avisos y fechas vencidas.
+                Solo tareas futuras con &gt;50% de entregabilidad según VAXUR AI. Se omiten avisos y fechas vencidas.
               </p>
             </div>
             <button
@@ -653,33 +985,29 @@ export default function CampusSyncPanel({ variant = "full" }) {
           </div>
         </div>
 
-        {/* Deliverables List: Only Pending (>50% future) & Submitted (strikethrough) */}
+        {/* Deliverables List: Compact nomenclature + general concept + deadline + "Más info" */}
         {visibleDeliverables.length > 0 ? (
-          <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
+          <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
             {visibleDeliverables.map((t) => {
               const submitted = isSubmittedTask(t);
-              const prof = (t.teachers || [])
-                .map((p) => p.name)
-                .filter(Boolean)
-                .slice(0, 2)
-                .join(", ");
+              const p = getTaskCompactPresentation(t);
+              const isExpanded = Boolean(expandedInfoKeys[t.taskKey]);
               const prob =
                 typeof t.deliverableProbability === "number"
                   ? Math.round(t.deliverableProbability)
                   : null;
-              const reasonText = t.classificationReason || t.summaryNote || "";
 
               return (
                 <div
                   key={t.taskKey}
-                  className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-opacity ${
+                  className={`p-3.5 rounded-2xl border space-y-3 transition-opacity ${
                     submitted
                       ? "bg-neutral-50/50 dark:bg-neutral-950/35 border-neutral-200/60 dark:border-white/[0.06] opacity-75"
                       : "bg-neutral-50/85 dark:bg-neutral-950/65 border-neutral-200/80 dark:border-white/10"
                   }`}
                 >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="min-w-0 flex flex-wrap items-center gap-2">
                       {submitted ? (
                         <CheckCircle2
                           className="w-3.5 h-3.5 text-emerald-500 shrink-0"
@@ -692,69 +1020,108 @@ export default function CampusSyncPanel({ variant = "full" }) {
                         />
                       )}
                       <p
-                        className={`text-xs font-sans font-semibold truncate ${
+                        className={`text-xs sm:text-[13px] font-rounded font-semibold truncate ${
                           submitted
                             ? "line-through text-neutral-400 dark:text-neutral-500"
                             : "text-neutral-900 dark:text-white"
                         }`}
                       >
-                        {t.calendarEvent?.summary || t.title}
+                        <span className="font-bold text-cyan-700 dark:text-cyan-400">
+                          {p.courseAbbr};
+                        </span>{" "}
+                        <span>{p.generalConcept}</span>
                       </p>
-                      {prob !== null && (
-                        <span
-                          title={reasonText || "Probabilidad estimada de ser entrega evaluable"}
-                          className="ygt-glass-pill text-[11px] font-medium px-2.5 py-0.5 tabular-nums shrink-0"
-                        >
-                          {prob}% entregable
-                        </span>
-                      )}
                       {submitted && (
                         <span className="ygt-glass-pill ygt-glass-pill-success text-[11px] font-semibold px-2.5 py-0.5 shrink-0">
                           Entregada
                         </span>
                       )}
                     </div>
-                    <p
-                      className={`text-[11px] font-sans truncate ${
-                        submitted
-                          ? "text-neutral-400 dark:text-neutral-500"
-                          : "text-neutral-500 dark:text-neutral-400"
-                      }`}
-                    >
-                      {t.courseShort || t.courseName}
-                      {prof ? ` · ${prof}` : ""}
-                      {reasonText ? ` — ${reasonText}` : ""}
-                    </p>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={`text-[11px] font-rounded tabular-nums inline-flex items-center gap-1 ${
+                          submitted
+                            ? "line-through text-neutral-400 dark:text-neutral-500"
+                            : "text-neutral-600 dark:text-neutral-300"
+                        }`}
+                      >
+                        <Clock className="w-3 h-3 opacity-60" aria-hidden="true" />
+                        {p.dueFormatted}
+                      </span>
+
+                      {!submitted && t.calendarEventId && (
+                        <span className="ygt-glass-pill ygt-glass-pill-accent text-[11px] font-semibold px-2.5 py-0.5">
+                          Google Calendar
+                        </span>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => toggleTaskInfo(t.taskKey)}
+                        aria-expanded={isExpanded}
+                        className="ygt-glass-btn min-h-[28px] px-3 py-1 text-[11px] font-rounded font-semibold"
+                      >
+                        {isExpanded ? "Ocultar info" : "Más info"}
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span
-                      className={`text-[11px] font-sans tabular-nums inline-flex items-center gap-1 ${
-                        submitted
-                          ? "line-through text-neutral-400 dark:text-neutral-500"
-                          : "text-neutral-600 dark:text-neutral-300"
-                      }`}
-                    >
-                      <Clock className="w-3 h-3 opacity-60" aria-hidden="true" />
-                      {t.dueIso ? formatShortTimestamp(t.dueIso) : t.dueText || "Sin fecha"}
-                    </span>
-                    {!submitted && t.calendarEventId && (
-                      <span className="ygt-glass-pill ygt-glass-pill-accent text-[11px] font-semibold px-2.5 py-0.5">
-                        Google Calendar
-                      </span>
-                    )}
-                    {t.url && (
-                      <a
-                        href={t.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`Abrir ${t.title} en Aula Virtual`}
-                        className="ygt-glass-icon-btn w-7 h-7 text-neutral-600 dark:text-neutral-300"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                    )}
-                  </div>
+                  {/* Desplegable "Más info": Info tal cual del Aula Virtual, profesor, detalles e "Ir a la tarea" */}
+                  {isExpanded && (
+                    <div className="pt-3 border-t border-neutral-200/70 dark:border-white/[0.08] grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-rounded text-neutral-600 dark:text-neutral-300">
+                      <div className="space-y-1">
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                          Asignatura (Aula Virtual)
+                        </span>
+                        <p className="font-medium text-neutral-900 dark:text-white break-words">
+                          {p.rawCourseName}
+                        </p>
+                      </div>
+
+                      <div className="space-y-1">
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                          Profesorado
+                        </span>
+                        <p className="font-medium text-neutral-900 dark:text-white break-words">
+                          {p.professor}
+                        </p>
+                      </div>
+
+                      <div className="space-y-1 sm:col-span-2">
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                          Tarea y detalles en el Aula
+                        </span>
+                        <p className="font-semibold text-neutral-900 dark:text-white">
+                          {p.rawTaskTitle}
+                        </p>
+                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                          Plazo original: {p.fullDueText}
+                          {p.submissionStatus ? ` · Estado: ${p.submissionStatus}` : ""}
+                          {prob !== null ? ` · ${prob}% entregable` : ""}
+                        </p>
+                        {p.rawDetails && (
+                          <p className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                            {p.rawDetails}
+                          </p>
+                        )}
+                      </div>
+
+                      {p.moodleUrl && (
+                        <div className="sm:col-span-2 pt-1 flex justify-end">
+                          <a
+                            href={p.moodleUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="ygt-glass-btn min-h-[32px] px-3.5 py-1.5 text-xs font-rounded font-semibold gap-1.5 text-neutral-900 dark:text-white"
+                          >
+                            <span>Ir a la tarea</span>
+                            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                          </a>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -781,7 +1148,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
               <span className="inline-flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>
-                  Ocultos por filtro Groq AI / plazo vencido ({filteredTotalCount})
+                  Ocultos por filtro VAXUR AI / plazo vencido ({filteredTotalCount})
                 </span>
               </span>
               <span className="text-[11px] font-medium">Ver detalle</span>
@@ -884,6 +1251,174 @@ export default function CampusSyncPanel({ variant = "full" }) {
                 <span>Descargar extensión (.zip)</span>
               </a>
             </div>
+          </div>
+        </details>
+
+        {/* Área Confidencial — Tareas internas docentes protegidas en servidor */}
+        <details
+          open={confidentialOpen}
+          onToggle={(e) => setConfidentialOpen(e.currentTarget.open)}
+          className="rounded-2xl border border-neutral-200/80 dark:border-white/10 bg-neutral-50/70 dark:bg-neutral-950/55 px-4 py-3 font-sans"
+        >
+          <summary className="text-xs font-heading font-bold uppercase tracking-wider text-neutral-800 dark:text-neutral-200 cursor-pointer select-none flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2">
+              {confidentialUnlocked ? (
+                <Unlock className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
+              ) : (
+                <Lock className="w-3.5 h-3.5 text-neutral-500 dark:text-neutral-400" aria-hidden="true" />
+              )}
+              <span>Área Confidencial</span>
+            </span>
+            {confidentialUnlocked ? (
+              <span className="ygt-glass-pill ygt-glass-pill-accent text-[11px] font-semibold px-2.5 py-0.5 tabular-nums">
+                Desbloqueada · {confidentialTasks.length}
+              </span>
+            ) : (
+              <span className="ygt-glass-pill text-[11px] font-medium px-2.5 py-0.5">
+                Acceso docente
+              </span>
+            )}
+          </summary>
+
+          <div className="pt-4 space-y-3">
+            {!confidentialUnlocked ? (
+              <form onSubmit={handleUnlockConfidential} className="space-y-2.5">
+                <p className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                  Contiene avisos y tareas internas de profesorado (subida de diapositivas, gestión de materiales y bloques docentes), ocultos por defecto para usuarios normales.
+                </p>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <div className="relative flex-1">
+                    <input
+                      type={confidentialShowPwd ? "text" : "password"}
+                      value={confidentialPassword}
+                      onChange={(e) => {
+                        setConfidentialPassword(e.target.value);
+                        if (confidentialError) setConfidentialError("");
+                      }}
+                      placeholder="Introduce la contraseña docente"
+                      autoComplete="off"
+                      aria-label="Contraseña del Área Confidencial"
+                      className="w-full min-h-[38px] pl-3.5 pr-10 py-2 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-900 text-xs font-sans text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-neutral-900 dark:focus:ring-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setConfidentialShowPwd((prev) => !prev)}
+                      aria-label={confidentialShowPwd ? "Ocultar contraseña" : "Mostrar contraseña"}
+                      className="ygt-glass-icon-btn w-7 h-7 absolute right-1.5 top-1/2 -translate-y-1/2 text-neutral-500 dark:text-neutral-400"
+                    >
+                      {confidentialShowPwd ? (
+                        <EyeOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={confidentialLoading || !confidentialPassword.trim()}
+                    className="ygt-glass-btn min-h-[38px] px-4 py-2 text-xs font-heading font-bold uppercase tracking-wider gap-1.5 shrink-0 disabled:opacity-50"
+                  >
+                    <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{confidentialLoading ? "Verificando..." : "Desbloquear"}</span>
+                  </button>
+                </div>
+                {confidentialError && (
+                  <p role="alert" className="text-[11px] font-medium text-red-600 dark:text-red-400">
+                    {confidentialError}
+                  </p>
+                )}
+              </form>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-neutral-200/70 dark:border-white/[0.08]">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                    <Shield className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
+                    <span>Uso exclusivo docente · Excluido de Google Calendar y vista pública</span>
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleRefreshConfidential}
+                      disabled={confidentialLoading}
+                      className="ygt-glass-btn min-h-[30px] px-3 py-1 text-[11px] font-sans font-semibold gap-1.5"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${confidentialLoading ? "animate-spin" : ""}`} />
+                      <span>Actualizar</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleLockConfidential}
+                      disabled={confidentialLoading}
+                      className="ygt-glass-btn min-h-[30px] px-3 py-1 text-[11px] font-sans font-semibold gap-1.5"
+                    >
+                      <Lock className="w-3 h-3" aria-hidden="true" />
+                      <span>Bloquear</span>
+                    </button>
+                  </div>
+                </div>
+
+                {confidentialTasks.length > 0 ? (
+                  <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
+                    {confidentialTasks.map((t) => {
+                      const primaryNote = t.summaryNote || t.description || "";
+                      const detailText =
+                        primaryNote && t.facultyReason && primaryNote !== t.facultyReason
+                          ? `${primaryNote} · ${t.facultyReason}`
+                          : t.facultyReason || primaryNote;
+                      return (
+                        <div
+                          key={t.taskKey}
+                          className="p-3 rounded-2xl border border-neutral-200/80 dark:border-white/10 bg-white dark:bg-neutral-900/85 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className="w-1.5 h-1.5 rounded-full bg-cyan-500 shrink-0"
+                                aria-hidden="true"
+                              />
+                              <p className="text-xs font-sans font-semibold text-neutral-900 dark:text-white truncate">
+                                {t.calendarEvent?.summary || t.title}
+                              </p>
+                              <span className="ygt-glass-pill text-[10px] font-medium px-2 py-0.5 shrink-0">
+                                Uso docente
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                              {t.courseShort || t.courseName}
+                              {detailText ? ` — ${detailText}` : ""}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            {(t.dueIso || t.dueText) && (
+                              <span className="text-[11px] font-sans tabular-nums inline-flex items-center gap-1 text-neutral-600 dark:text-neutral-300">
+                                <Clock className="w-3 h-3 opacity-60" aria-hidden="true" />
+                                {t.dueIso ? formatShortTimestamp(t.dueIso) : t.dueText}
+                              </span>
+                            )}
+                            {t.url && (
+                              <a
+                                href={t.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={`Abrir ${t.title} en Aula Virtual`}
+                                className="ygt-glass-icon-btn w-7 h-7 text-neutral-600 dark:text-neutral-300"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 py-2 text-center">
+                    No hay tareas internas docentes registradas actualmente.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         </details>
       </div>

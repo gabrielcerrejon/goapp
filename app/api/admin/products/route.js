@@ -313,14 +313,11 @@ export async function POST(request) {
       ...rest
     } = body;
 
-    // Validación estricta en servidor de los aspectos importantes del producto
+    // Validación en servidor de los campos de la función freemium / plan
     const missingAspects = [];
-    if (!name || String(name).trim().length < 2) missingAspects.push('Nombre del producto');
-    if (!description || String(description).trim().length < 5) missingAspects.push('Descripción');
-    if (!categoryId || !String(categoryId).trim()) missingAspects.push('Categoría');
-    if (!Array.isArray(images) || images.filter(Boolean).length === 0) missingAspects.push('Al menos 1 foto del producto');
-    if (!body.hasVariants && (price === undefined || price === '' || Number(price) <= 0)) {
-      missingAspects.push('Precio válido mayor que 0');
+    if (!name || String(name).trim().length < 2) missingAspects.push('Nombre de la función / plan');
+    if (!body.hasVariants && (price === undefined || price === '' || Number(price) < 0)) {
+      missingAspects.push('Precio válido');
     }
 
     if (missingAspects.length > 0) {

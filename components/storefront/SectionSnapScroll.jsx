@@ -90,19 +90,38 @@ export default function SectionSnapScroll({ isEditMode = false }) {
       const headerH = header ? header.offsetHeight : 0;
       const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
 
+      let targetY = 0;
       if (clampedIndex === 0) {
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        targetY = 0;
       } else if (clampedIndex === sections.length - 1) {
-        window.scrollTo({ top: maxScroll, behavior: "smooth" });
+        targetY = maxScroll;
       } else {
         const secTop = getElementDocTop(sections[clampedIndex]);
-        const targetY = Math.min(maxScroll, Math.max(0, secTop - headerH));
-        window.scrollTo({ top: targetY, behavior: "smooth" });
+        targetY = Math.min(maxScroll, Math.max(0, secTop - headerH));
       }
 
-      setTimeout(() => {
+      const prefersReduced =
+        typeof window !== "undefined" &&
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+      if (prefersReduced) {
+        window.scrollTo({ top: targetY, behavior: "auto" });
         isAnimatingRef.current = false;
-      }, 650);
+        return;
+      }
+
+      gsap.killTweensOf(window);
+      gsap.to(window, {
+        scrollTo: { y: targetY, autoKill: false },
+        duration: 1.05,
+        ease: "back.out(0.65)",
+        onComplete: () => {
+          isAnimatingRef.current = false;
+        },
+        onInterrupt: () => {
+          isAnimatingRef.current = false;
+        },
+      });
     },
     [getSections]
   );

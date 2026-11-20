@@ -34,9 +34,7 @@ import {
   isTransitionAllowed,
   transitionOrderState,
 } from '@/lib/orders/state-machine';
-import { fulfillOrderWithSendcloud } from '@/lib/sendcloud/client';
 import {
-  executeEmergencySendcloudBrakeAfterFreeze,
   freezeOrderOnDisputeOrFraudInTransaction,
   processStripeRefundWebhookInTransaction,
 } from '@/lib/payments/refunds-and-disputes';
@@ -63,9 +61,6 @@ import {
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
-
-/** Timeout máximo controlado para el disparo inicial de Sendcloud dentro del webhook: 2.5 segundos */
-const WEBHOOK_SENDCLOUD_DISPATCH_TIMEOUT_MS = 2_500;
 
 interface ProcessedStripeEventDoc {
   eventId: string;
@@ -541,67 +536,6 @@ function enqueueSendcloudFulfillmentInTransaction(
     },
     { merge: true }
   );
-}
-
-/**
- * Ejecuta `fulfillOrderWithSendcloud(orderId)` inmediatamente después de que el pedido pasa a `PAID_VERIFIED`,
- * acotado por un timeout estricto de 3.5 segundos (`3500ms`).
- * Si Sendcloud tarda más de 3.5s o falla, captura la excepción/timeout sin romper jamás el `200 OK` hacia Stripe,
- * dejando la orden lista en `PAID_VERIFIED` y `fulfillment_queue` para el Módulo 6.
- */
-async function dispatchSendcloudWithTimeoutGuard(orderId: string): Promise<{
-  dispatched: boolean;
-  timedOut: boolean;
-  sendcloudParcelId: number | string | null;
-  trackingNumber: string | null;
-}> {
-  let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
-
-  const timeoutPromise = new Promise<{
-    dispatched: false;
-    timedOut: true;
-    sendcloudParcelId: null;
-    trackingNumber: null;
-  }>((resolve) => {
-    timeoutHandle = setTimeout(() => {
-      resolve({
-        dispatched: false,
-        timedOut: true,
-        sendcloudParcelId: null,
-        trackingNumber: null,
-      });
-    }, WEBHOOK_SENDCLOUD_DISPATCH_TIMEOUT_MS);
-  });
-
-  const fulfillmentPromise = fulfillOrderWithSendcloud(orderId, {
-    timeoutMs: WEBHOOK_SENDCLOUD_DISPATCH_TIMEOUT_MS - 250,
-  })
-    .then((res) => ({
-      dispatched: res.success,
-      timedOut: false,
-      sendcloudParcelId: res.sendcloudParcelId,
-      trackingNumber: res.trackingNumber,
-    }))
-    .catch((err) => {
-      console.warn(
-        `[Stripe Webhook -> Sendcloud] Advertencia al despachar pedido '${orderId}' (quedará para reconciliación):`,
-        err instanceof Error ? err.message : String(err)
-      );
-      return {
-        dispatched: false,
-        timedOut: false,
-        sendcloudParcelId: null,
-        trackingNumber: null,
-      };
-    });
-
-  try {
-    return await Promise.race([fulfillmentPromise, timeoutPromise]);
-  } finally {
-    if (timeoutHandle) {
-      clearTimeout(timeoutHandle);
-    }
-  }
 }
 
 async function extractStripeEventContext(

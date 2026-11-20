@@ -27,9 +27,94 @@ async function getSettings() {
     apiBaseUrl: DEFAULT_API_BASE_URL,
     syncToken: '',
     autoSyncEnabled: true,
-    syncIntervalMinutes: 15,
+    syncIntervalMinutes: 5,
     ...(settings || {})
   };
+}
+
+function buildLocalItemKey(prefix, raw = {}) {
+  const url = String(raw.url || raw.contexturl || '');
+  const m = url.match(/\/mod\/([a-z0-9_]+)\/view\.php\?[^#]*\bid=(\d+)/i);
+  if (m) return `${m[1].toLowerCase()}_${m[2]}`;
+  if (raw.id) return `${prefix}_${raw.id}`;
+  return `${prefix}_${raw.courseId || '0'}_${String(raw.title || raw.subject || '').slice(0, 40)}`;
+}
+
+function buildLocalSnapshotFingerprints({
+  courseTasks = [],
+  timelineEvents = [],
+  notifications = [],
+  upcomingCalendarEvents = [],
+  assignmentDetails = [],
+}) {
+  const detailsByUrl = new Map();
+  for (const d of assignmentDetails || []) {
+    if (d?.url) detailsByUrl.set(d.url, d);
+  }
+
+  const fpMap = {};
+  for (const t of courseTasks || []) {
+    const key = buildLocalItemKey('ct', t);
+    const det = t.url ? detailsByUrl.get(t.url) : null;
+    fpMap[key] = [
+      t.title || '',
+      t.dueDateText || det?.dueDateText || '',
+      t.submissionStatus || det?.submissionStatus || '',
+      t.courseId || '',
+    ].join('|');
+  }
+  for (const ev of timelineEvents || []) {
+    const key = buildLocalItemKey('tl', ev);
+    if (!fpMap[key]) {
+      fpMap[key] = [
+        ev.title || '',
+        ev.dueDateFormatted || ev.timesort || '',
+        ev.actionName || '',
+        ev.courseId || '',
+      ].join('|');
+    }
+  }
+  for (const cal of upcomingCalendarEvents || []) {
+    const key = buildLocalItemKey('cal', cal);
+    if (!fpMap[key]) {
+      fpMap[key] = [cal.title || '', cal.dueDateFormatted || cal.timesort || '', cal.courseId || ''].join('|');
+    }
+  }
+  for (const n of (notifications || []).slice(0, 40)) {
+    const key = buildLocalItemKey('nf', n);
+    fpMap[`notif_${key}`] = [n.subject || '', n.timecreated || '', (n.smallmessage || '').slice(0, 120)].join('|');
+  }
+  return fpMap;
+}
+
+function computeLocalDelta(prevMap = {}, nextMap = {}) {
+  let added = 0;
+  let modified = 0;
+  let unchanged = 0;
+  let removed = 0;
+
+  for (const [k, sig] of Object.entries(nextMap)) {
+    if (!(k in prevMap)) added++;
+    else if (prevMap[k] !== sig) modified++;
+    else unchanged++;
+  }
+  for (const k of Object.keys(prevMap)) {
+    if (!(k in nextMap)) removed++;
+  }
+  return { added, modified, unchanged, removed, hasChanges: added + modified + removed > 0 };
+}
+
+async function notifyGoAppTabsSyncCompleted(summary) {
+  try {
+    const goappTabs = await chrome.tabs.query({
+      url: ['http://localhost:3000/*', 'http://127.0.0.1:3000/*', 'https://*.vercel.app/*'],
+    });
+    for (const tab of goappTabs) {
+      chrome.tabs.sendMessage(tab.id, { type: 'CAMPUS_SYNC_COMPLETED', summary }).catch(() => {});
+    }
+  } catch {
+    // Ignore tab broadcast issues
+  }
 }
 
 function resolveBaseUrl(settings) {
@@ -375,11 +460,16 @@ async function postToGoApp(settings, payload) {
     headers: getApiHeaders(settings),
     body: JSON.stringify(payload)
   });
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`goapp HTTP ${res.status}: ${errText}`);
+  const data = await res.json().catch(() => null);
+  if (res.status === 409 && data?.requiresFullSnapshot) {
+    const err = new Error(data.error || 'Se requiere sincronización completa');
+    err.requiresFullSnapshot = true;
+    throw err;
   }
-  return await res.json();
+  if (!res.ok) {
+    throw new Error(`goapp HTTP ${res.status}: ${data?.error || ''}`);
+  }
+  return data;
 }
 
 async function reportSyncStatusToGoApp(settings, statusPayload) {
@@ -674,7 +764,10 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
           timesort: ev.timesort || ev.timestart || null,
           dueDateFormatted: ev.formattedtime || '',
           actionable: Boolean(ev.action?.actionable),
-          actionName: ev.action?.name || ''
+          actionName: ev.action?.name || '',
+          eventtype: ev.eventtype || '',
+          hiddenFromStudents:
+            ev.visible === 0 || ev.visible === false || ev.eventtype === 'gradingdue'
         });
       }
     } catch {
@@ -689,8 +782,21 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
       // Optional
     }
 
-    // 6. Enrich assignment details (up to 15)
+    // 6. Enrich assignment details incrementally (only fetch uncached or changed URLs unless forceFullRefresh)
+    const { cachedAssignmentDetails = {}, lastDeltaMeta = null } = await chrome.storage.local.get([
+      'cachedAssignmentDetails',
+      'lastDeltaMeta',
+    ]);
+    const rawPreFingerprints = buildLocalSnapshotFingerprints({
+      courseTasks,
+      timelineEvents,
+      notifications,
+      upcomingCalendarEvents,
+      assignmentDetails: [],
+    });
+
     const assignUrlsSet = new Set();
+    const urlItemFingerprints = new Map();
     for (const n of notifications) {
       if (n.contexturl && /\/mod\/assign\/view\.php\?id=\d+/.test(n.contexturl)) {
         assignUrlsSet.add(n.contexturl);
@@ -699,16 +805,54 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
     for (const t of [...courseTasks, ...timelineEvents]) {
       if (t.url && /\/mod\/assign\/view\.php\?id=\d+/.test(t.url)) {
         assignUrlsSet.add(t.url);
+        urlItemFingerprints.set(t.url, [t.title || '', t.dueDateText || t.dueDateFormatted || '', t.submissionStatus || t.actionName || ''].join('|'));
       }
     }
 
     const assignUrls = Array.from(assignUrlsSet).slice(0, 15);
-    const assignmentDetails = (
-      await mapWithConcurrency(assignUrls, 2, async (url) => {
-        const page = await fetchMoodleHtml(baseUrl, url, settings, tabContext);
-        return await parseHtml('parseAssignmentDetail', page.html, baseUrl, { url });
-      })
-    ).filter((d) => d && !d.__error);
+    const urlsToFetch = [];
+    const reusedDetails = [];
+    const DETAIL_REUSE_TTL_MS = 30 * 60 * 1000;
+
+    for (const url of assignUrls) {
+      const cached = cachedAssignmentDetails[url];
+      const itemSig = urlItemFingerprints.get(url) || '';
+      const isFresh =
+        !forceFullRefresh &&
+        cached &&
+        cached.data &&
+        Date.now() - (cached.fetchedAt || 0) < DETAIL_REUSE_TTL_MS &&
+        cached.itemSig === itemSig;
+      if (isFresh) {
+        reusedDetails.push(cached.data);
+      } else {
+        urlsToFetch.push(url);
+      }
+    }
+
+    const fetchedDetails =
+      urlsToFetch.length > 0
+        ? (
+            await mapWithConcurrency(urlsToFetch, 2, async (url) => {
+              const page = await fetchMoodleHtml(baseUrl, url, settings, tabContext);
+              return await parseHtml('parseAssignmentDetail', page.html, baseUrl, { url });
+            })
+          ).filter((d) => d && !d.__error)
+        : [];
+
+    const nowDetailTs = Date.now();
+    for (const d of fetchedDetails) {
+      if (d?.url) {
+        cachedAssignmentDetails[d.url] = {
+          data: d,
+          itemSig: urlItemFingerprints.get(d.url) || '',
+          fetchedAt: nowDetailTs,
+        };
+      }
+    }
+    await chrome.storage.local.set({ cachedAssignmentDetails });
+
+    const assignmentDetails = [...reusedDetails, ...fetchedDetails];
 
     const payload = {
       source: 'campus_sync_extension',
@@ -733,13 +877,43 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
       assignmentDetails
     };
 
-    // 7. Send to goapp Cloud API
+    const nextFingerprints = buildLocalSnapshotFingerprints(payload);
+    const sameContext =
+      lastDeltaMeta &&
+      lastDeltaMeta.universityId === university.id &&
+      lastDeltaMeta.apiBaseUrl === (settings.apiBaseUrl || DEFAULT_API_BASE_URL) &&
+      lastDeltaMeta.remoteConnected === true;
+    const localDelta = sameContext
+      ? computeLocalDelta(lastDeltaMeta.fingerprints || {}, nextFingerprints)
+      : { added: Object.keys(nextFingerprints).length, modified: 0, unchanged: 0, removed: 0, hasChanges: true };
+
+    // 7. Subtract unchanged items and send ONLY delta (or lightweight heartbeat if 0 changes)
     let remoteResult = null;
     let remoteConnected = false;
     let remoteError = null;
     try {
-      remoteResult = await postToGoApp(settings, payload);
-      remoteConnected = true;
+      if (!forceFullRefresh && sameContext && !localDelta.hasChanges) {
+        try {
+          remoteResult = await postToGoApp(settings, {
+            deltaHeartbeat: true,
+            university: payload.university,
+            syncedAt: payload.syncedAt,
+            unreadNotificationCount: unreadCount,
+            unchangedCount: localDelta.unchanged,
+          });
+          remoteConnected = true;
+        } catch (hbErr) {
+          if (hbErr?.requiresFullSnapshot) {
+            remoteResult = await postToGoApp(settings, payload);
+            remoteConnected = true;
+          } else {
+            throw hbErr;
+          }
+        }
+      } else {
+        remoteResult = await postToGoApp(settings, payload);
+        remoteConnected = true;
+      }
     } catch (err) {
       remoteError = err?.message || String(err);
     }
@@ -755,6 +929,8 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
       tasksCount: remoteResult?.summary?.total_tasks ?? (courseTasks.length + timelineEvents.length),
       pendingTasksCount: remoteResult?.summary?.pending_tasks ?? null,
       newlyEvaluated: remoteResult?.summary?.newly_evaluated ?? 0,
+      aiCallsMade: remoteResult?.summary?.ai_calls_made ?? 0,
+      aiCallsSaved: remoteResult?.summary?.ai_calls_saved ?? localDelta.unchanged,
       unreadNotificationCount: unreadCount,
       remoteConnected,
       remoteError
@@ -762,12 +938,20 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
 
     await chrome.storage.local.set({
       lastSyncState: summary,
-      lastPayload: payload
+      lastPayload: payload,
+      lastDeltaMeta: {
+        universityId: university.id,
+        apiBaseUrl: settings.apiBaseUrl || DEFAULT_API_BASE_URL,
+        remoteConnected,
+        fingerprints: remoteConnected ? nextFingerprints : lastDeltaMeta?.fingerprints || {},
+        updatedAt: payload.syncedAt,
+      }
     });
 
     const badgeCount = summary.pendingTasksCount ?? notifications.length;
     await updateBadge(badgeCount > 0 ? String(badgeCount) : 'OK', remoteConnected ? '#16A34A' : '#2563EB');
     await clearStaleNotification();
+    await notifyGoAppTabsSyncCompleted(summary);
 
     return { ok: true, summary, payload };
   } catch (err) {
@@ -826,7 +1010,7 @@ async function configureAlarm() {
   const settings = await getSettings();
   await chrome.alarms.clear(ALARM_NAME);
   if (settings.autoSyncEnabled) {
-    const periodInMinutes = Math.max(5, Number(settings.syncIntervalMinutes) || 15);
+    const periodInMinutes = Math.max(1, Number(settings.syncIntervalMinutes) || 5);
     await chrome.alarms.create(ALARM_NAME, { periodInMinutes });
   }
 }
@@ -928,7 +1112,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           await clearStaleNotification();
           const { lastSyncState } = await chrome.storage.local.get('lastSyncState');
           const lastAt = lastSyncState?.syncedAt ? new Date(lastSyncState.syncedAt).getTime() : 0;
-          const stale = Date.now() - lastAt > 10 * 60 * 1000;
+          const stale = Date.now() - lastAt > 90 * 1000;
           if (!lastSyncState || lastSyncState.status === 'AUTH_REQUIRED' || stale) {
             const result = await runSync({ silent: true });
             sendResponse(result);

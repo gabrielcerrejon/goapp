@@ -24,6 +24,21 @@ function parseDoc(html) {
   return parser.parseFromString(html || '', 'text/html');
 }
 
+function detectHiddenFromStudents(el, extraText = '') {
+  if (!el) return false;
+  if (
+    el.classList?.contains('dimmed') ||
+    el.classList?.contains('dimmed_text') ||
+    Boolean(el.querySelector?.('a.dimmed, .dimmed, .dimmed_text, [data-action="hide"]'))
+  ) {
+    return true;
+  }
+  const text = `${cleanText(el.textContent)} ${cleanText(extraText)}`;
+  return /(?:no mostrado a los estudiantes|oculto para (?:los )?estudiantes|hidden from students|disponible pero no visible)/i.test(
+    text
+  );
+}
+
 function parseMyPage(html) {
   const doc = parseDoc(html);
 
@@ -247,7 +262,8 @@ function parseCourseAssignments(html, courseId) {
       url,
       dueDateText: cellTexts[2] || '',
       submissionStatus: cellTexts[3] || '',
-      grade: cellTexts[4] || ''
+      grade: cellTexts[4] || '',
+      hiddenFromStudents: detectHiddenFromStudents(row)
     });
   });
 
@@ -281,7 +297,8 @@ function parseCourseQuizzes(html, courseId) {
       url,
       dueDateText: cellTexts[2] || '',
       submissionStatus: '',
-      grade: cellTexts[3] || ''
+      grade: cellTexts[3] || '',
+      hiddenFromStudents: detectHiddenFromStudents(row)
     });
   });
 
@@ -309,6 +326,9 @@ function parseAssignmentDetail(html, url) {
     if (th && td) statusFields[th] = td;
   });
 
+  const statusContainer = doc.querySelector('.submissionstatustable, #region-main');
+  const hiddenFromStudents = detectHiddenFromStudents(statusContainer, description);
+
   return {
     url,
     title,
@@ -316,6 +336,7 @@ function parseAssignmentDetail(html, url) {
     courseName,
     description,
     statusFields,
+    hiddenFromStudents,
     dueDateText:
       statusFields['Fecha de entrega'] ||
       statusFields['Due date'] ||
@@ -358,7 +379,8 @@ function parseUpcomingCalendar(html) {
       courseId: extractCourseIdFromUrl(courseLink?.getAttribute('href') || ''),
       courseName: cleanText(courseLink?.textContent),
       dueDateText: cleanText(dateEl?.textContent),
-      description: cleanText(descEl?.textContent)
+      description: cleanText(descEl?.textContent),
+      hiddenFromStudents: detectHiddenFromStudents(card)
     });
   });
 

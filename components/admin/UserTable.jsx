@@ -24,15 +24,17 @@ export default function UserTable({ users, onSetAdmin }) {
             <div key={targetId} className="p-3.5 space-y-2.5 hover:bg-white/50 transition-colors">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <img
-                    src={avatar}
-                    alt={fullName}
-                    onError={(e) => {
-                      e.currentTarget.onerror = null;
-                      e.currentTarget.src = DEFAULT_AVATAR_URL;
-                    }}
-                    className="w-10 h-10 rounded-full object-cover shrink-0 ring-2 ring-white/90 bg-white/80 shadow-xs"
-                  />
+                  {avatar ? (
+                    <img
+                      src={avatar}
+                      alt={fullName}
+                      className="w-10 h-10 rounded-full object-cover shrink-0 ring-2 ring-white/90 bg-white/80 shadow-xs"
+                    />
+                  ) : (
+                    <div className="w-10 h-10 rounded-full shrink-0 bg-slate-200 text-slate-700 flex items-center justify-center text-xs font-bold">
+                      {fullName.charAt(0).toUpperCase() || 'U'}
+                    </div>
+                  )}
                   <div className="min-w-0 flex-1">
                     <h4 className="text-sm font-bold text-slate-900 truncate">{fullName}</h4>
                     <p className="text-xs text-slate-500 truncate mt-0.5">{user.email}</p>
@@ -96,15 +98,17 @@ export default function UserTable({ users, onSetAdmin }) {
                 <tr key={targetId} className="hover:bg-white/55 transition-colors">
                   <td className="whitespace-nowrap px-6 py-4 text-sm font-medium text-slate-900">
                     <div className="flex items-center gap-3">
-                      <img
-                        src={avatar}
-                        alt={fullName}
-                        onError={(e) => {
-                          e.currentTarget.onerror = null;
-                          e.currentTarget.src = DEFAULT_AVATAR_URL;
-                        }}
-                        className="w-9 h-9 rounded-full object-cover shrink-0 ring-2 ring-white/90 bg-white/80 shadow-xs"
-                      />
+                      {avatar ? (
+                        <img
+                          src={avatar}
+                          alt={fullName}
+                          className="w-9 h-9 rounded-full object-cover shrink-0 ring-2 ring-white/90 bg-white/80 shadow-xs"
+                        />
+                      ) : (
+                        <div className="w-9 h-9 rounded-full shrink-0 bg-slate-200 text-slate-700 flex items-center justify-center text-xs font-bold">
+                          {fullName.charAt(0).toUpperCase() || 'U'}
+                        </div>
+                      )}
                       <span className="font-semibold text-slate-900">{fullName}</span>
                     </div>
                   </td>

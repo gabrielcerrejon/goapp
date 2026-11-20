@@ -15,7 +15,7 @@ export {
 
 // Valores por defecto de configuración de avatares en Firestore: settings/avatars
 export const DEFAULT_AVATAR_SETTINGS = {
-  allowCustomUpload: false, // Por defecto strictly selector, editable por admin
+  allowCustomUpload: true,  // Subida directa de foto de perfil propia habilitada para todos los usuarios
   customAvatars: [],        // Hasta 30 avatares 1:1 adicionales subidos por el admin
   deletedPresetIds: [],     // IDs de avatares predeterminados eliminados/ocultos por el admin
   presetNames: {},          // Mapeo { 'preset-1': 'Nuevo Nombre' } para nombres personalizados

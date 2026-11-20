@@ -127,17 +127,7 @@ export default function AdminOrdersPage() {
     <div className="w-full max-w-full min-w-0 space-y-5 sm:space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-white/60">
         <div className="flex items-center gap-2.5">
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">Pedidos</h1>
-          <AdminInfoButton
-            title="Sincronización y Logística"
-            subtitle="Panel técnico de Sendcloud, webhooks y seguimiento de envíos."
-            statusTone="neutral"
-            align="left"
-            widthClass="w-[92vw] sm:w-[460px]"
-            ariaLabel="Ver sincronización con Sendcloud"
-          >
-            <SendcloudSyncPanel />
-          </AdminInfoButton>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">Suscripciones y Pagos</h1>
         </div>
         <span className="text-xs font-semibold px-3 py-1 bg-white/75 backdrop-blur-xl border border-white/90 text-slate-700 rounded-full shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]">
           Total: {displayOrders.length}

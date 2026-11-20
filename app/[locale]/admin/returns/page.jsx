@@ -68,6 +68,14 @@ export default function AdminReturnsPage() {
   const { user } = useAuth();
   const { locale } = useI18n();
 
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      window.location.replace(`/${locale || "es-ES"}/admin`);
+    }
+  }, [locale]);
+
+  if (true) return null;
+
   const [returnsList, setReturnsList] = useState([]);
   const [selectedFilter, setSelectedFilter] = useState("all");
   const [loading, setLoading] = useState(true);

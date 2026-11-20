@@ -39,12 +39,24 @@ export default function HomePage() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [showActiveLabel, setShowActiveLabel] = useState(false);
 
-  const isAnimatingRef = useRef(false);
-  const lastTimeRef = useRef(0);
+  const trackRef = useRef(null);
+  const activeIndexRef = useRef(0);
   const touchStartYRef = useRef(0);
   const touchStartXRef = useRef(0);
+  const touchStartTimeRef = useRef(0);
+  const isTouchDraggingRef = useRef(false);
+  const wheelAccumRef = useRef(0);
+  const wheelLastDirRef = useRef(0);
+  const wheelCooldownUntilRef = useRef(0);
   const labelTimerRef = useRef(null);
   const lastSlideRef = useRef(null);
+  const springRef = useRef({
+    current: 0,
+    target: 0,
+    velocity: 0,
+    rafId: null,
+    lastTick: 0,
+  });
 
   const labels = SECTION_NAV_LABELS[locale] || SECTION_NAV_LABELS["es-ES"];
 
@@ -81,6 +93,89 @@ export default function HomePage() {
     };
   }, [activeIndex]);
 
+  // Synchronize section arrival choreography attribute
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track) return;
+    const slides = track.querySelectorAll("[data-snap-section='true'], [data-ygt-slide]");
+    slides.forEach((el, idx) => {
+      el.classList.add("ygt-slide-stage");
+      el.setAttribute("data-slide-active", idx === activeIndex ? "true" : "false");
+    });
+  }, [activeIndex, totalSlides, pageData]);
+
+  // Real-time 120Hz damped harmonic spring physics loop
+  const startSpring = useCallback((initialVelocityBoost = 0) => {
+    const spring = springRef.current;
+    if (initialVelocityBoost) {
+      spring.velocity += initialVelocityBoost;
+    }
+
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+    if (prefersReduced) {
+      if (spring.rafId) {
+        cancelAnimationFrame(spring.rafId);
+        spring.rafId = null;
+      }
+      spring.current = spring.target;
+      spring.velocity = 0;
+      if (trackRef.current) {
+        trackRef.current.style.transform = `translate3d(0, -${spring.target * 100}%, 0)`;
+      }
+      return;
+    }
+
+    if (spring.rafId !== null) return;
+    spring.lastTick = performance.now();
+
+    const STIFFNESS = 115;
+    const DAMPING = 16.2;
+
+    const step = (now) => {
+      const dt = Math.min(0.032, Math.max(0.001, (now - spring.lastTick) / 1000));
+      spring.lastTick = now;
+
+      const displacement = spring.target - spring.current;
+      const force = displacement * STIFFNESS;
+      const dampingForce = -spring.velocity * DAMPING;
+      const accel = force + dampingForce;
+
+      spring.velocity += accel * dt;
+      spring.current += spring.velocity * dt;
+
+      if (trackRef.current) {
+        trackRef.current.style.transform = `translate3d(0, ${(-spring.current * 100).toFixed(4)}%, 0)`;
+      }
+
+      if (Math.abs(displacement) < 0.0004 && Math.abs(spring.velocity) < 0.0004) {
+        spring.current = spring.target;
+        spring.velocity = 0;
+        spring.rafId = null;
+        if (trackRef.current) {
+          trackRef.current.style.transform = `translate3d(0, -${spring.target * 100}%, 0)`;
+        }
+        return;
+      }
+
+      spring.rafId = requestAnimationFrame(step);
+    };
+
+    spring.rafId = requestAnimationFrame(step);
+  }, []);
+
+  useEffect(() => {
+    const spring = springRef.current;
+    return () => {
+      if (spring.rafId !== null) {
+        cancelAnimationFrame(spring.rafId);
+        spring.rafId = null;
+      }
+    };
+  }, []);
+
   useEffect(() => {
     let mounted = true;
     getHomepage('published')
@@ -105,33 +200,31 @@ export default function HomePage() {
     };
   }, []);
 
-  const goToSlide = useCallback((newIndex) => {
+  const goToSlide = useCallback((newIndex, velocityBoost = 0) => {
     const clamped = Math.max(0, Math.min(totalSlides - 1, newIndex));
-    if (clamped === totalSlides - 1 && lastSlideRef.current && activeIndex !== clamped) {
+    const prev = activeIndexRef.current;
+    if (clamped === totalSlides - 1 && lastSlideRef.current && prev !== clamped) {
       lastSlideRef.current.scrollTop = 0;
     }
+    activeIndexRef.current = clamped;
     setActiveIndex(clamped);
-    isAnimatingRef.current = true;
-    lastTimeRef.current = Date.now();
-    setTimeout(() => {
-      isAnimatingRef.current = false;
-    }, 850);
-  }, [totalSlides, activeIndex]);
+    springRef.current.target = clamped;
+    startSpring(velocityBoost);
+  }, [totalSlides, startSpring]);
 
   useEffect(() => {
-    // Handle single-section stepping, allowing natural native scrolling on the final section down into the compact Footer
+    // Smooth, interruptible wheel/trackpad stepping, allowing natural native scrolling on the final section down into Footer
     const onWheel = (e) => {
       if (document.body.style.overflow === "hidden") return;
 
-      const isOnLastSlide = activeIndex === totalSlides - 1;
+      const currentIdx = activeIndexRef.current;
+      const isOnLastSlide = currentIdx === totalSlides - 1;
       const lastEl = lastSlideRef.current;
 
       if (isOnLastSlide && lastEl) {
-        // Scrolling down on the last slide -> scroll naturally down to Footer
         if (e.deltaY > 0) {
           return;
         }
-        // Scrolling up while scrolled down inside the last slide -> scroll naturally back up first
         if (e.deltaY < 0 && lastEl.scrollTop > 4) {
           return;
         }
@@ -139,14 +232,27 @@ export default function HomePage() {
 
       e.preventDefault();
 
-      const now = Date.now();
-      if (isAnimatingRef.current || now - lastTimeRef.current < 550) return;
-      if (Math.abs(e.deltaY) < 18) return;
+      const dir = Math.sign(e.deltaY);
+      if (dir === 0) return;
 
-      if (e.deltaY > 0) {
-        goToSlide(activeIndex + 1);
-      } else {
-        goToSlide(activeIndex - 1);
+      const now = performance.now();
+      if (dir !== wheelLastDirRef.current) {
+        wheelCooldownUntilRef.current = 0;
+        wheelAccumRef.current = 0;
+        wheelLastDirRef.current = dir;
+      }
+
+      if (now < wheelCooldownUntilRef.current) {
+        return;
+      }
+
+      wheelAccumRef.current += e.deltaY;
+      const threshold = Math.abs(e.deltaY) >= 24 ? 24 : 36;
+
+      if (Math.abs(wheelAccumRef.current) >= threshold) {
+        wheelAccumRef.current = 0;
+        wheelCooldownUntilRef.current = now + 440;
+        goToSlide(currentIdx + dir, dir * 0.45);
       }
     };
 
@@ -156,22 +262,18 @@ export default function HomePage() {
       const tag = document.activeElement?.tagName?.toLowerCase();
       if (tag === "input" || tag === "textarea") return;
 
-      const isOnLastSlide = activeIndex === totalSlides - 1;
+      const currentIdx = activeIndexRef.current;
+      const isOnLastSlide = currentIdx === totalSlides - 1;
       const lastEl = lastSlideRef.current;
 
       if (e.key === "ArrowDown" || e.key === "PageDown" || (e.key === " " && !e.shiftKey)) {
-        if (isOnLastSlide && lastEl) {
-          // Let native scroll reach the footer inside the last section
-          return;
-        }
+        if (isOnLastSlide && lastEl) return;
         e.preventDefault();
-        goToSlide(activeIndex + 1);
+        goToSlide(currentIdx + 1, 0.35);
       } else if (e.key === "ArrowUp" || e.key === "PageUp" || (e.key === " " && e.shiftKey)) {
-        if (isOnLastSlide && lastEl && lastEl.scrollTop > 4) {
-          return;
-        }
+        if (isOnLastSlide && lastEl && lastEl.scrollTop > 4) return;
         e.preventDefault();
-        goToSlide(activeIndex - 1);
+        goToSlide(currentIdx - 1, -0.35);
       } else if (e.key === "Home") {
         e.preventDefault();
         goToSlide(0);
@@ -181,11 +283,59 @@ export default function HomePage() {
       }
     };
 
-    // Touch swipe gestures
+    // Elastic touch drag + velocity-aware snap on mobile/tablet
     const onTouchStart = (e) => {
       if (e.touches && e.touches.length === 1) {
         touchStartYRef.current = e.touches[0].clientY;
         touchStartXRef.current = e.touches[0].clientX;
+        touchStartTimeRef.current = performance.now();
+        isTouchDraggingRef.current = false;
+      }
+    };
+
+    const onTouchMove = (e) => {
+      if (document.body.style.overflow === "hidden") return;
+      if (!e.touches || e.touches.length !== 1) return;
+
+      const currentY = e.touches[0].clientY;
+      const currentX = e.touches[0].clientX;
+      const deltaY = touchStartYRef.current - currentY;
+      const deltaX = touchStartXRef.current - currentX;
+
+      if (!isTouchDraggingRef.current) {
+        if (Math.abs(deltaY) < 10 || Math.abs(deltaY) <= Math.abs(deltaX) * 1.15) {
+          return;
+        }
+        const currentIdx = activeIndexRef.current;
+        const isOnLastSlide = currentIdx === totalSlides - 1;
+        const lastEl = lastSlideRef.current;
+        if (isOnLastSlide && lastEl) {
+          if (deltaY > 0 || lastEl.scrollTop > 4) return;
+        }
+        isTouchDraggingRef.current = true;
+      }
+
+      const spring = springRef.current;
+      if (spring.rafId !== null) {
+        cancelAnimationFrame(spring.rafId);
+        spring.rafId = null;
+      }
+
+      const vh = window.innerHeight || 800;
+      const rawOffset = deltaY / vh;
+      const nextPos = activeIndexRef.current + rawOffset;
+      let clampedPos = nextPos;
+      if (nextPos < 0) {
+        clampedPos = nextPos * 0.28;
+      } else if (nextPos > totalSlides - 1) {
+        clampedPos = totalSlides - 1 + (nextPos - (totalSlides - 1)) * 0.28;
+      } else {
+        clampedPos = activeIndexRef.current + rawOffset * 0.68;
+      }
+
+      spring.current = clampedPos;
+      if (trackRef.current) {
+        trackRef.current.style.transform = `translate3d(0, ${(-clampedPos * 100).toFixed(4)}%, 0)`;
       }
     };
 
@@ -195,18 +345,33 @@ export default function HomePage() {
 
       const deltaY = touchStartYRef.current - e.changedTouches[0].clientY;
       const deltaX = touchStartXRef.current - e.changedTouches[0].clientX;
+      const elapsed = Math.max(16, performance.now() - touchStartTimeRef.current);
+      const velocityPxMs = deltaY / elapsed;
+      const wasDragging = isTouchDraggingRef.current;
+      isTouchDraggingRef.current = false;
 
-      if (Math.abs(deltaY) > 45 && Math.abs(deltaY) > Math.abs(deltaX) * 1.2) {
-        const isOnLastSlide = activeIndex === totalSlides - 1;
-        const lastEl = lastSlideRef.current;
+      const currentIdx = activeIndexRef.current;
+      const isOnLastSlide = currentIdx === totalSlides - 1;
+      const lastEl = lastSlideRef.current;
 
+      const isIntentionalSwipe =
+        (Math.abs(deltaY) > 42 || Math.abs(velocityPxMs) > 0.35) &&
+        Math.abs(deltaY) > Math.abs(deltaX) * 1.15;
+
+      if (isIntentionalSwipe) {
         if (deltaY > 0) {
           if (isOnLastSlide && lastEl) return;
-          goToSlide(activeIndex + 1);
+          goToSlide(currentIdx + 1, Math.min(1.6, Math.max(0.3, velocityPxMs * 0.85)));
+          return;
         } else {
           if (isOnLastSlide && lastEl && lastEl.scrollTop > 4) return;
-          goToSlide(activeIndex - 1);
+          goToSlide(currentIdx - 1, Math.max(-1.6, Math.min(-0.3, velocityPxMs * 0.85)));
+          return;
         }
+      }
+
+      if (wasDragging) {
+        goToSlide(currentIdx);
       }
     };
 
@@ -229,6 +394,7 @@ export default function HomePage() {
     window.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
     window.addEventListener("touchend", onTouchEnd, { passive: true });
     document.addEventListener("click", onAnchorClick);
 
@@ -236,10 +402,11 @@ export default function HomePage() {
       window.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
       window.removeEventListener("touchend", onTouchEnd);
       document.removeEventListener("click", onAnchorClick);
     };
-  }, [activeIndex, goToSlide, locale, totalSlides]);
+  }, [goToSlide, locale, totalSlides]);
 
   if (user) {
     return (
@@ -262,10 +429,11 @@ export default function HomePage() {
         aria-hidden="true" 
       />
 
-      {/* Fullpage Hardware-Accelerated Sliding Track with Elastic Spring curve */}
+      {/* Fullpage Hardware-Accelerated Sliding Track driven by 120Hz Spring Physics */}
       <div
-        className="w-full h-full transition-transform duration-[850ms] ease-[cubic-bezier(0.22,1.15,0.36,1)] will-change-transform flex flex-col"
-        style={{ transform: `translate3d(0, -${activeIndex * 100}%, 0)` }}
+        ref={trackRef}
+        className="w-full h-full will-change-transform flex flex-col"
+        style={{ transform: "translate3d(0, 0%, 0)" }}
       >
         {/* Main fullpage sections (Slides 0 to N-2) */}
         {mainSections.length > 0 && (
@@ -279,6 +447,7 @@ export default function HomePage() {
         {/* Final section + Compact scrollable Footer */}
         <div
           ref={lastSlideRef}
+          data-ygt-slide="last"
           className="w-full h-full flex-shrink-0 overflow-y-auto overscroll-y-contain"
         >
           {lastSection && (

@@ -1,0 +1,530 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocale } from "next-intl";
+import { ArrowUp, Clock, ExternalLink, RotateCcw, Search } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
+import { auth } from "@/lib/firebase/client";
+import {
+  DASHBOARD_GREETING_PROMPTS,
+  formatDashboardGreeting,
+  pickNextGreetingIndex,
+} from "@/lib/constants/assistantPrompts";
+
+const SEARCH_SUGGESTIONS = [
+  "¿Qué entregas tengo pendientes?",
+  "Analiza mi progreso por dimensiones",
+  "¿Cómo va mi inercia de hoy?",
+  "Organiza mis prioridades de esta semana",
+  "¿Qué quieres saber hoy?",
+  "Resume mis tareas y momentos del mes",
+];
+
+const SUGGESTION_CYCLE_MS = 1500;
+const SUGGESTION_FADE_MS = 180;
+
+function getPhraseStorageKey(uid) {
+  return `ygt_assistant_phrase_idx_${uid || "anon"}`;
+}
+
+function getChatStorageKey(uid) {
+  return uid ? `ygt_assistant_chat_${uid}` : null;
+}
+
+function renderInlineBold(text, keyPrefix) {
+  const parts = String(text || "").split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong
+          key={`${keyPrefix}-b-${idx}`}
+          className="font-semibold text-neutral-950 dark:text-white"
+        >
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <React.Fragment key={`${keyPrefix}-t-${idx}`}>{part}</React.Fragment>;
+  });
+}
+
+function FormattedAssistantReply({ content }) {
+  const lines = String(content || "").split(/\r?\n/);
+  const blocks = [];
+  let listBuffer = null;
+
+  const flushList = () => {
+    if (listBuffer && listBuffer.items.length > 0) {
+      blocks.push(listBuffer);
+      listBuffer = null;
+    }
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      flushList();
+      continue;
+    }
+
+    const bulletMatch = line.match(/^[-•*]\s+(.+)$/);
+    const orderedMatch = line.match(/^\d+[.)]\s+(.+)$/);
+
+    if (bulletMatch) {
+      if (!listBuffer || listBuffer.type !== "ul") {
+        flushList();
+        listBuffer = { type: "ul", items: [] };
+      }
+      listBuffer.items.push(bulletMatch[1]);
+    } else if (orderedMatch) {
+      if (!listBuffer || listBuffer.type !== "ol") {
+        flushList();
+        listBuffer = { type: "ol", items: [] };
+      }
+      listBuffer.items.push(orderedMatch[1]);
+    } else {
+      flushList();
+      blocks.push({ type: "p", text: line });
+    }
+  }
+  flushList();
+
+  return (
+    <div className="space-y-2 text-[13.5px] sm:text-sm font-rounded leading-relaxed text-neutral-700 dark:text-neutral-200 max-w-[72ch] tabular-nums">
+      {blocks.map((block, idx) => {
+        if (block.type === "ul") {
+          return (
+            <ul key={`blk-${idx}`} className="space-y-1.5 pl-4 list-disc marker:text-neutral-400">
+              {block.items.map((item, itemIdx) => (
+                <li key={`li-${idx}-${itemIdx}`}>
+                  {renderInlineBold(item, `ul-${idx}-${itemIdx}`)}
+                </li>
+              ))}
+            </ul>
+          );
+        }
+        if (block.type === "ol") {
+          return (
+            <ol key={`blk-${idx}`} className="space-y-1.5 pl-4 list-decimal marker:text-neutral-400">
+              {block.items.map((item, itemIdx) => (
+                <li key={`ol-${idx}-${itemIdx}`}>
+                  {renderInlineBold(item, `ol-${idx}-${itemIdx}`)}
+                </li>
+              ))}
+            </ol>
+          );
+        }
+        return <p key={`blk-${idx}`}>{renderInlineBold(block.text, `p-${idx}`)}</p>;
+      })}
+    </div>
+  );
+}
+
+export default function DashboardAssistantChat({ displayName = "" }) {
+  const locale = useLocale() || "es-ES";
+  const { user } = useAuth();
+  const uid = user?.uid || null;
+
+  const [phraseIndex, setPhraseIndex] = useState(0);
+  const [suggestionIndex, setSuggestionIndex] = useState(0);
+  const [suggestionVisible, setSuggestionVisible] = useState(true);
+  const [messages, setMessages] = useState([]);
+  const [inputValue, setInputValue] = useState("");
+  const [isSending, setIsSending] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [expandedDeliverables, setExpandedDeliverables] = useState({});
+
+  const toggleDeliverableInfo = useCallback((key) => {
+    setExpandedDeliverables((prev) => ({ ...prev, [key]: !prev[key] }));
+  }, []);
+
+  const initializedUidRef = useRef(null);
+  const threadEndRef = useRef(null);
+  const inputRef = useRef(null);
+
+  // Pick a random creative phrase once per visit/entry for this UID
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!uid) {
+      setMessages([]);
+      setErrorMsg("");
+      initializedUidRef.current = null;
+      return;
+    }
+
+    if (initializedUidRef.current !== uid) {
+      initializedUidRef.current = uid;
+      setErrorMsg("");
+      setInputValue("");
+
+      try {
+        const key = getPhraseStorageKey(uid);
+        const prevRaw = window.localStorage.getItem(key);
+        const prevIdx = prevRaw !== null ? Number.parseInt(prevRaw, 10) : -1;
+        const nextIdx = pickNextGreetingIndex(prevIdx, DASHBOARD_GREETING_PROMPTS.length);
+        window.localStorage.setItem(key, String(nextIdx));
+        setPhraseIndex(nextIdx);
+      } catch {
+        setPhraseIndex(0);
+      }
+
+      try {
+        const chatKey = getChatStorageKey(uid);
+        const rawChat = chatKey ? window.sessionStorage.getItem(chatKey) : null;
+        const parsed = rawChat ? JSON.parse(rawChat) : [];
+        setMessages(Array.isArray(parsed) ? parsed.slice(-20) : []);
+      } catch {
+        setMessages([]);
+      }
+    }
+  }, [uid]);
+
+  // Cycle search bar placeholder suggestions every 1.5 seconds with fade transition while input is empty
+  useEffect(() => {
+    if (inputValue.length > 0 || isSending) {
+      setSuggestionVisible(true);
+      return undefined;
+    }
+
+    let fadeTimer = null;
+    const interval = setInterval(() => {
+      setSuggestionVisible(false);
+      fadeTimer = setTimeout(() => {
+        setSuggestionIndex((prev) => (prev + 1) % SEARCH_SUGGESTIONS.length);
+        setSuggestionVisible(true);
+      }, SUGGESTION_FADE_MS);
+    }, SUGGESTION_CYCLE_MS);
+
+    return () => {
+      clearInterval(interval);
+      if (fadeTimer) clearTimeout(fadeTimer);
+    };
+  }, [inputValue.length, isSending]);
+
+  // Persist current-session chat strictly under this UID key
+  useEffect(() => {
+    if (typeof window === "undefined" || !uid) return;
+    try {
+      const chatKey = getChatStorageKey(uid);
+      if (chatKey) {
+        window.sessionStorage.setItem(chatKey, JSON.stringify(messages.slice(-20)));
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [messages, uid]);
+
+  // Scroll to latest reply when conversation updates
+  useEffect(() => {
+    if (messages.length === 0 && !isSending) return;
+    const reduced =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    threadEndRef.current?.scrollIntoView({
+      behavior: reduced ? "auto" : "smooth",
+      block: "nearest",
+    });
+  }, [messages, isSending]);
+
+  const greetingHeading = useMemo(() => {
+    const template =
+      DASHBOARD_GREETING_PROMPTS[phraseIndex] || DASHBOARD_GREETING_PROMPTS[0];
+    return formatDashboardGreeting(template, displayName);
+  }, [phraseIndex, displayName]);
+
+  const currentSuggestion = SEARCH_SUGGESTIONS[suggestionIndex] || SEARCH_SUGGESTIONS[0];
+
+  const sendMessage = useCallback(
+    async (rawPrompt) => {
+      const text = String(rawPrompt ?? inputValue).trim();
+      if (!text || isSending || !uid) return;
+
+      const userTurn = {
+        id: `u_${Date.now()}`,
+        role: "user",
+        content: text,
+      };
+      const historySnapshot = messages
+        .slice(-8)
+        .map((m) => ({ role: m.role, content: m.content }));
+
+      setMessages((prev) => [...prev, userTurn]);
+      setInputValue("");
+      setErrorMsg("");
+      setIsSending(true);
+
+      try {
+        const headers = { "Content-Type": "application/json" };
+        if (auth?.currentUser && typeof auth.currentUser.getIdToken === "function") {
+          const idToken = await auth.currentUser.getIdToken();
+          if (idToken) headers.Authorization = `Bearer ${idToken}`;
+        }
+
+        const res = await fetch("/api/account/assistant", {
+          method: "POST",
+          headers,
+          credentials: "same-origin",
+          body: JSON.stringify({
+            message: text,
+            history: historySnapshot,
+            locale,
+          }),
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.ok || !data?.reply) {
+          throw new Error(data?.error || "No se pudo consultar al asistente.");
+        }
+
+        if (initializedUidRef.current !== uid) return;
+
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a_${Date.now()}`,
+            role: "assistant",
+            content: data.reply,
+            deliverables: Array.isArray(data.deliverables) ? data.deliverables : [],
+          },
+        ]);
+      } catch (err) {
+        setErrorMsg(err?.message || "No se pudo completar la consulta.");
+      } finally {
+        setIsSending(false);
+      }
+    },
+    [inputValue, isSending, uid, messages, locale]
+  );
+
+  const handleReset = useCallback(() => {
+    setMessages([]);
+    setErrorMsg("");
+    setInputValue("");
+    if (typeof window !== "undefined" && uid) {
+      const chatKey = getChatStorageKey(uid);
+      if (chatKey) window.sessionStorage.removeItem(chatKey);
+    }
+    inputRef.current?.focus();
+  }, [uid]);
+
+  return (
+    <div className="space-y-4">
+      {/* Header Row: Creative Random Greeting + AI Search Bar (replaces "Gestionar Dimensiones" button) */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1.5 min-w-0">
+          <div className="inline-flex items-center gap-2 text-xs font-rounded font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
+            <span>Vista General</span>
+          </div>
+          <h1
+            data-testid="assistant-dynamic-greeting"
+            className="text-2xl sm:text-3xl font-heading font-black tracking-tight text-neutral-950 dark:text-white leading-tight"
+          >
+            {greetingHeading}
+          </h1>
+          <p className="text-xs sm:text-sm font-rounded text-neutral-600 dark:text-neutral-300 max-w-xl">
+            Tu progreso global, inercia diaria y avance consolidado en tus dimensiones activas.
+          </p>
+        </div>
+
+        {/* Minimalist AI Search Bar in place of the former button */}
+        <div className="w-full lg:w-[440px] xl:w-[480px] shrink-0">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              sendMessage(inputValue.trim() || currentSuggestion);
+            }}
+            className="relative flex items-center gap-2 rounded-full bg-neutral-100/90 dark:bg-neutral-950/85 border border-neutral-200/85 dark:border-white/12 focus-within:border-neutral-400 dark:focus-within:border-white/30 pl-4 pr-1.5 py-1.5 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)] transition-colors duration-200"
+          >
+            <Search
+              className="w-4 h-4 text-neutral-400 dark:text-neutral-500 shrink-0"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+
+            <div className="relative flex-1 min-w-0">
+              <label htmlFor="ygt-dashboard-assistant-input" className="sr-only">
+                Preguntar a VAXUR AI
+              </label>
+              <input
+                id="ygt-dashboard-assistant-input"
+                ref={inputRef}
+                type="text"
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                disabled={!uid || isSending}
+                maxLength={1500}
+                autoComplete="off"
+                className="w-full h-9 bg-transparent border-0 outline-none text-xs sm:text-sm font-rounded text-neutral-950 dark:text-white pr-2"
+              />
+
+              {/* Cycling fading suggestions inside the search bar every 1.5s before user types */}
+              {inputValue.length === 0 && (
+                <span
+                  aria-hidden="true"
+                  data-testid="assistant-fading-suggestion"
+                  className={`pointer-events-none select-none absolute inset-y-0 left-0 right-2 flex items-center truncate text-xs sm:text-sm font-rounded text-neutral-400 dark:text-neutral-500 transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+                    suggestionVisible
+                      ? "opacity-100 translate-y-0"
+                      : "opacity-0 -translate-y-0.5"
+                  }`}
+                >
+                  {currentSuggestion}
+                </span>
+              )}
+            </div>
+
+            {messages.length > 0 && (
+              <button
+                type="button"
+                onClick={handleReset}
+                title="Limpiar conversación"
+                aria-label="Limpiar conversación"
+                className="ygt-glass-icon-btn w-8 h-8 rounded-full text-neutral-500 dark:text-neutral-400 shrink-0"
+              >
+                <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            )}
+
+            <button
+              type="submit"
+              disabled={!uid || isSending}
+              aria-label="Enviar consulta"
+              className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 flex items-center justify-center shrink-0 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] hover:opacity-90 active:scale-[0.95]"
+            >
+              <ArrowUp className="w-4 h-4" strokeWidth={2} aria-hidden="true" />
+            </button>
+          </form>
+        </div>
+      </div>
+
+      {/* Error feedback */}
+      {errorMsg && (
+        <p
+          role="alert"
+          className="text-xs font-rounded font-medium text-red-600 dark:text-red-400"
+        >
+          {errorMsg}
+        </p>
+      )}
+
+      {/* Expandable Inline Conversation Thread */}
+      {(messages.length > 0 || isSending) && (
+        <div
+          aria-live="polite"
+          className="max-h-[340px] overflow-y-auto rounded-2xl bg-neutral-50/80 dark:bg-neutral-950/60 border border-neutral-200/75 dark:border-white/[0.08] p-4 space-y-3"
+        >
+          {messages.map((msg) =>
+            msg.role === "user" ? (
+              <div key={msg.id} className="flex justify-end">
+                <div className="max-w-[86%] sm:max-w-[74%] rounded-2xl px-3.5 py-2 bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 text-xs sm:text-sm font-rounded leading-relaxed whitespace-pre-wrap">
+                  {msg.content}
+                </div>
+              </div>
+            ) : (
+              <div key={msg.id} className="flex justify-start">
+                <div className="max-w-[94%] sm:max-w-[86%] rounded-2xl px-4 py-3 bg-white dark:bg-white/[0.04] border border-neutral-200/75 dark:border-white/[0.08] space-y-3">
+                  <FormattedAssistantReply content={msg.content} />
+
+                  {Array.isArray(msg.deliverables) && msg.deliverables.length > 0 && (
+                    <div className="pt-2 border-t border-neutral-200/70 dark:border-white/[0.08] space-y-2">
+                      {msg.deliverables.map((d, dIdx) => {
+                        const dKey = `${msg.id}_${d.taskKey || dIdx}`;
+                        const isExpanded = Boolean(expandedDeliverables[dKey]);
+                        return (
+                          <div
+                            key={dKey}
+                            className="p-2.5 rounded-xl bg-neutral-50/90 dark:bg-neutral-950/70 border border-neutral-200/70 dark:border-white/10 space-y-2"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-xs font-rounded font-semibold text-neutral-900 dark:text-white min-w-0 truncate">
+                                <span className="font-bold text-cyan-700 dark:text-cyan-400">
+                                  {d.courseAbbr};
+                                </span>{" "}
+                                <span>{d.generalConcept}</span>
+                              </p>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="text-[11px] font-rounded text-neutral-500 dark:text-neutral-400 tabular-nums inline-flex items-center gap-1">
+                                  <Clock className="w-3 h-3 opacity-60" aria-hidden="true" />
+                                  {d.dueFormatted}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleDeliverableInfo(dKey)}
+                                  className="ygt-glass-btn min-h-[26px] px-2.5 py-0.5 text-[11px] font-rounded font-semibold"
+                                >
+                                  {isExpanded ? "Ocultar info" : "Más info"}
+                                </button>
+                              </div>
+                            </div>
+
+                            {isExpanded && (
+                              <div className="pt-2 border-t border-neutral-200/60 dark:border-white/[0.07] space-y-1.5 text-[11px] font-rounded text-neutral-600 dark:text-neutral-300">
+                                <p>
+                                  <strong className="text-neutral-900 dark:text-white">
+                                    Aula:
+                                  </strong>{" "}
+                                  {d.rawCourseName}
+                                </p>
+                                <p>
+                                  <strong className="text-neutral-900 dark:text-white">
+                                    Profesorado:
+                                  </strong>{" "}
+                                  {d.professor}
+                                </p>
+                                <p>
+                                  <strong className="text-neutral-900 dark:text-white">
+                                    Tarea:
+                                  </strong>{" "}
+                                  {d.rawTaskTitle}
+                                  {d.fullDueText ? ` · ${d.fullDueText}` : ""}
+                                </p>
+                                {d.rawDetails && (
+                                  <p className="text-neutral-500 dark:text-neutral-400">
+                                    {d.rawDetails}
+                                  </p>
+                                )}
+                                {d.moodleUrl && (
+                                  <div className="pt-1 flex justify-end">
+                                    <a
+                                      href={d.moodleUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="ygt-glass-btn min-h-[28px] px-3 py-1 text-[11px] font-rounded font-semibold gap-1.5 text-neutral-900 dark:text-white"
+                                    >
+                                      <span>Ir a la tarea</span>
+                                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                                    </a>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )
+          )}
+
+          {isSending && (
+            <div className="flex justify-start">
+              <div className="inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 bg-white dark:bg-white/[0.04] border border-neutral-200/75 dark:border-white/[0.08] text-xs font-rounded text-neutral-500 dark:text-neutral-400">
+                <span className="inline-flex gap-1" aria-hidden="true">
+                  <span className="w-1.5 h-1.5 rounded-full bg-neutral-400 animate-pulse" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-neutral-400 animate-pulse [animation-delay:150ms]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-neutral-400 animate-pulse [animation-delay:300ms]" />
+                </span>
+                <span>Analizando tu panel...</span>
+              </div>
+            </div>
+          )}
+
+          <div ref={threadEndRef} />
+        </div>
+      )}
+    </div>
+  );
+}

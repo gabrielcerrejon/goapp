@@ -97,28 +97,36 @@
     color: var(--color-dark, var(--color-light, inherit)) !important;
   }
 
-  /* Global responsive button physics */
+  /* Global responsive button physics with subtle spring rebound */
   button:not(:disabled),
-  [role="button"]:not(:disabled) {
-    transition: transform 0.4s cubic-bezier(0.32, 0.72, 0, 1),
-                box-shadow 0.4s cubic-bezier(0.32, 0.72, 0, 1),
-                background-color 0.2s ease,
-                border-color 0.2s ease,
-                color 0.2s ease,
-                opacity 0.2s ease !important;
+  [role="button"]:not(:disabled),
+  .ygt-btn-bounce {
+    transition: transform 0.36s cubic-bezier(0.34, 1.56, 0.64, 1),
+                box-shadow 0.34s cubic-bezier(0.23, 1, 0.32, 1),
+                background-color 0.22s ease,
+                border-color 0.22s ease,
+                color 0.22s ease,
+                opacity 0.2s ease;
     will-change: transform;
     outline: none;
   }
 
-  button:not(:disabled):not(.no-tactile-transform):not([class*="-translate-y-"]):not([class*="translate-y-"]):hover,
-  [role="button"]:not(:disabled):not(.no-tactile-transform):not([class*="-translate-y-"]):not([class*="translate-y-"]):hover {
-    transform: translateY(-0.5px) scale(1.005) !important;
+  @media (hover: hover) and (pointer: fine) {
+    button:not(:disabled):not(.no-tactile-transform):not([class*="-translate-y-"]):not([class*="translate-y-"]):hover,
+    [role="button"]:not(:disabled):not(.no-tactile-transform):not([class*="-translate-y-"]):not([class*="translate-y-"]):hover,
+    .ygt-btn-bounce:not(:disabled):not(.no-tactile-transform):hover {
+      transform: translateY(-1px) scale(1.012);
+    }
   }
 
   button:not(:disabled):not(.no-tactile-transform):not([class*="-translate-y-"]):not([class*="translate-y-"]):active,
-  [role="button"]:not(:disabled):not(.no-tactile-transform):not([class*="-translate-y-"]):not([class*="translate-y-"]):active {
-    transform: translateY(0.5px) scale(0.97) !important;
-    transition-duration: 0.1s !important;
+  [role="button"]:not(:disabled):not(.no-tactile-transform):not([class*="-translate-y-"]):not([class*="translate-y-"]):active,
+  .ygt-btn-bounce:not(:disabled):not(.no-tactile-transform):active {
+    transform: translateY(0.5px) scale(0.96);
+    transition: transform 0.09s cubic-bezier(0.23, 1, 0.32, 1),
+                box-shadow 0.12s ease,
+                background-color 0.12s ease,
+                opacity 0.12s ease;
   }
 
   /* Exención estricta para botones de navegación o flechas que no deben moverse bajo el cursor */
@@ -1772,14 +1780,23 @@ input.\!bg-transparent,
 
 .corux-tactile {
   transition:
-    transform 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+    transform 0.36s cubic-bezier(0.34, 1.56, 0.64, 1),
     background-color 0.22s ease,
     border-color 0.22s ease,
+    color 0.22s ease,
     box-shadow 0.28s ease;
 }
 
-.corux-tactile:active {
-  transform: scale(0.97);
+@media (hover: hover) and (pointer: fine) {
+  .corux-tactile:not(:disabled):not(.no-tactile-transform):hover {
+    transform: translateY(-1px) scale(1.012);
+  }
+}
+
+.corux-tactile:not(:disabled):not(.no-tactile-transform):active {
+  transform: translateY(0.5px) scale(0.96);
+  transition-duration: 0.09s;
+  transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @keyframes coruxPopoverIn {
@@ -1884,6 +1901,8 @@ input.\!bg-transparent,
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-spring-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring-soft: cubic-bezier(0.22, 1.35, 0.36, 1);
 }
 
 @keyframes ygtEnterUp {
@@ -2209,15 +2228,17 @@ img[src*="3d-cyan-"] {
 .ygt-glass-icon-btn {
   cursor: pointer;
   transition:
-    transform 160ms var(--ease-out),
+    transform 340ms var(--ease-spring-bounce),
     background-color 180ms ease,
-    box-shadow 180ms ease,
+    color 200ms ease,
+    box-shadow 220ms var(--ease-out),
     opacity 160ms ease !important;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .ygt-glass-btn:not(:disabled):hover,
   .ygt-glass-icon-btn:not(:disabled):hover {
+    transform: translateY(-1px) scale(1.015);
     background: linear-gradient(
       180deg,
       rgba(255, 255, 255, 0.92) 0%,
@@ -2230,6 +2251,7 @@ img[src*="3d-cyan-"] {
 
   .dark .ygt-glass-btn:not(:disabled):hover,
   .dark .ygt-glass-icon-btn:not(:disabled):hover {
+    transform: translateY(-1px) scale(1.015);
     background: linear-gradient(
       180deg,
       rgba(255, 255, 255, 0.24) 0%,
@@ -2243,8 +2265,9 @@ img[src*="3d-cyan-"] {
 
 .ygt-glass-btn:not(:disabled):active,
 .ygt-glass-icon-btn:not(:disabled):active {
-  transform: scale(0.97) !important;
-  transition-duration: 110ms !important;
+  transform: translateY(0.5px) scale(0.96) !important;
+  transition-duration: 90ms !important;
+  transition-timing-function: var(--ease-out) !important;
 }
 
 .ygt-glass-btn:disabled,
@@ -2397,9 +2420,19 @@ img[src*="3d-cyan-"] {
   .ygt-glass-btn,
   .ygt-glass-icon-btn,
   .ygt-glass-btn:not(:disabled):active,
-  .ygt-glass-icon-btn:not(:disabled):active {
-    transition: opacity 180ms ease, background-color 180ms ease !important;
+  .ygt-glass-icon-btn:not(:disabled):active,
+  .ygt-btn-bounce,
+  .ygt-btn-bounce:hover,
+  .ygt-btn-bounce:active,
+  button:not(:disabled),
+  button:not(:disabled):hover,
+  button:not(:disabled):active,
+  [role="button"]:not(:disabled),
+  [role="button"]:not(:disabled):hover,
+  [role="button"]:not(:disabled):active {
+    transition: opacity 180ms ease, background-color 180ms ease, color 180ms ease !important;
     transform: none !important;
+    scale: 1 !important;
   }
   .ygt-enter,
   .ygt-modal-enter,
@@ -2425,7 +2458,124 @@ img[src*="3d-cyan-"] {
     animation: none !important;
     transform: none !important;
   }
+
+  .ygt-slide-stage {
+    transition: opacity 180ms ease !important;
+    transform: none !important;
+  }
 }
+
+/* =========================================================
+   Subtle Editorial Text Hover Color Microinteractions
+   Only active on fine-pointer hover devices (@media (hover: hover))
+   Excluded from edit mode, buttons, inputs, and .no-text-hover
+   ========================================================= */
+.ygt-text-hover,
+.ygt-text-hover-heading,
+.ygt-text-hover-muted,
+.ygt-text-hover-custom,
+.ygt-interactive-typography :where(h1, h2, h3, h4, p, li > span, .ygt-eyebrow):not(button *, [role="button"] *, a[class*="bg-"] *, .ygt-glass-btn *, .ygt-glass-pill *, .no-text-hover, [contenteditable="true"], [data-edit-mode="true"] *) {
+  transition: color 260ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  /* Titulares: viraje sutil hacia tinta acentuada editorial */
+  .ygt-text-hover-heading:not([contenteditable="true"]):not(.no-text-hover):hover,
+  .ygt-interactive-typography :where(h1, h2, h3, h4):not(button *, [role="button"] *, a[class*="bg-"] *, .no-text-hover, [contenteditable="true"], [data-edit-mode="true"] *):hover {
+    color: color-mix(in srgb, var(--main-fg, #09090b) 72%, rgb(var(--ygt-accent-600, 2 132 199)));
+  }
+
+  .dark .ygt-text-hover-heading:not([contenteditable="true"]):not(.no-text-hover):hover,
+  .dark .ygt-interactive-typography :where(h1, h2, h3, h4):not(button *, [role="button"] *, a[class*="bg-"] *, .no-text-hover, [contenteditable="true"], [data-edit-mode="true"] *):hover,
+  .ygt-surface-dark .ygt-text-hover-heading:not([contenteditable="true"]):not(.no-text-hover):hover,
+  .ygt-interactive-typography .ygt-surface-dark :where(h1, h2, h3, h4):not(button *, [role="button"] *, a[class*="bg-"] *, .no-text-hover):hover {
+    color: color-mix(in srgb, #ffffff 74%, rgb(var(--ygt-accent-300, 125 211 252)));
+  }
+
+  /* Párrafos, subtítulos y micro-etiquetas: nitidez sutil + matiz acento */
+  .ygt-text-hover:not([contenteditable="true"]):not(.no-text-hover):hover,
+  .ygt-text-hover-muted:not([contenteditable="true"]):not(.no-text-hover):hover,
+  .ygt-interactive-typography :where(p, li > span, .ygt-eyebrow):not(button *, [role="button"] *, a[class*="bg-"] *, .ygt-glass-btn *, .ygt-glass-pill *, .no-text-hover, [contenteditable="true"], [data-edit-mode="true"] *):hover {
+    color: color-mix(in srgb, #09090b 78%, rgb(var(--ygt-accent-600, 2 132 199)));
+  }
+
+  .dark .ygt-text-hover:not([contenteditable="true"]):not(.no-text-hover):hover,
+  .dark .ygt-text-hover-muted:not([contenteditable="true"]):not(.no-text-hover):hover,
+  .dark .ygt-interactive-typography :where(p, li > span, .ygt-eyebrow):not(button *, [role="button"] *, a[class*="bg-"] *, .ygt-glass-btn *, .ygt-glass-pill *, .no-text-hover, [contenteditable="true"], [data-edit-mode="true"] *):hover,
+  .ygt-surface-dark .ygt-text-hover:not([contenteditable="true"]):not(.no-text-hover):hover,
+  .ygt-surface-dark .ygt-text-hover-muted:not([contenteditable="true"]):not(.no-text-hover):hover,
+  .ygt-interactive-typography .ygt-surface-dark :where(p, li > span, .ygt-eyebrow):not(button *, [role="button"] *, a[class*="bg-"] *, .ygt-glass-btn *, .ygt-glass-pill *, .no-text-hover):hover {
+    color: color-mix(in srgb, #f4f4f5 76%, rgb(var(--ygt-accent-300, 125 211 252)));
+  }
+
+  /* Elementos editables del builder con color inline personalizado */
+  .ygt-text-hover-custom:not([contenteditable="true"]):not(.no-text-hover):hover {
+    color: color-mix(in srgb, var(--ygt-base-color, currentColor) 76%, rgb(var(--ygt-accent-500, 14 165 233))) !important;
+  }
+}
+
+/* =========================================================
+   Fullpage Section Elastic Arrival Choreography
+   ========================================================= */
+.ygt-slide-stage {
+  transition:
+    transform 680ms var(--ease-spring-soft),
+    opacity 440ms var(--ease-out);
+  will-change: transform, opacity;
+}
+
+.ygt-slide-stage[data-slide-active="false"] {
+  opacity: 0.86;
+  transform: translate3d(0, 10px, 0) scale(0.99);
+}
+
+.ygt-slide-stage[data-slide-active="true"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+/* =========================================================
+   Lock in Fullscreen Center-Expanding Invasion Transitions
+   ========================================================= */
+@keyframes ygtLockInRadialExpand {
+  0% {
+    clip-path: circle(0% at 50% 50%);
+    opacity: 0.92;
+  }
+  100% {
+    clip-path: circle(150% at 50% 50%);
+    opacity: 1;
+  }
+}
+
+.ygt-lockin-overlay {
+  clip-path: circle(150% at 50% 50%);
+  animation: ygtLockInRadialExpand 520ms var(--ease-out) both;
+  transition:
+    background-color 650ms var(--ease-out),
+    opacity 260ms var(--ease-out),
+    clip-path 380ms var(--ease-out);
+  will-change: clip-path, background-color, opacity;
+}
+
+.ygt-lockin-overlay[data-exiting="true"] {
+  animation: none;
+  clip-path: circle(0% at 50% 50%);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ygt-lockin-overlay {
+    animation: ygtBackdropIn 200ms ease both !important;
+    clip-path: none !important;
+  }
+  .ygt-lockin-overlay[data-exiting="true"] {
+    clip-path: none !important;
+    opacity: 0;
+  }
+}
+
+
 
 
 

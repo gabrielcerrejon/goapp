@@ -1,18 +1,75 @@
-import { db } from '@/lib/firebase/client';
-import { doc, getDoc, setDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
+import { db, storage } from '@/lib/firebase/client';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+  deleteDoc,
+  onSnapshot,
+  query,
+  where,
+  limit,
+  writeBatch,
+} from 'firebase/firestore';
+import { ref, uploadBytes, getBlob, deleteObject } from 'firebase/storage';
 import * as devAdapter from '@/lib/dev/adapter';
 import { isDevMode } from '@/lib/dev/isDevMode';
 
+/**
+ * Galería de Momentos — almacenamiento privado.
+ *
+ *  - Metadatos: `users/{uid}/moments/{momentId}` (un documento por momento, sin admin).
+ *  - Foto: Firebase Storage privado `users/{uid}/moments/{momentId}.jpg`
+ *    (solo el propietario puede leer/escribir; ver storage.rules).
+ *  - `momentId` = `${YYYY-MM}_${NN}` con NN de 01 a 15. El límite de 15 al mes
+ *    se garantiza con los slots (firestore.rules impide NN > 15).
+ *  - Modo dev (sin Firebase): devAdapter + data URL en `photoUrl`.
+ */
+
 export const MAX_MOMENTS_PER_MONTH = 15;
-const MOMENTS_DOC_ID = '__moments_gallery__';
+const MAX_MOMENTS_QUERY_LIMIT = 500;
+const LEGACY_GALLERY_DOC_ID = '__moments_gallery__';
 const DEV_MOMENTS_COL_PREFIX = 'moments_';
 
 function getDevMomentsCol(uid) {
   return `${DEV_MOMENTS_COL_PREFIX}${uid}`;
 }
 
-function generateId() {
-  return `moment_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+function momentsCollection(uid) {
+  return collection(db, 'users', uid, 'moments');
+}
+
+function slotId(monthKey, slot) {
+  return `${monthKey}_${String(slot).padStart(2, '0')}`;
+}
+
+function photoPathFor(uid, momentId) {
+  return `users/${uid}/moments/${momentId}.jpg`;
+}
+
+function pickFreeSlotId(monthKey, usedIds) {
+  for (let slot = 1; slot <= MAX_MOMENTS_PER_MONTH; slot += 1) {
+    const id = slotId(monthKey, slot);
+    if (!usedIds.has(id)) return id;
+  }
+  return null;
+}
+
+function sortMoments(items) {
+  return items.sort(
+    (a, b) =>
+      (b.date || '').localeCompare(a.date || '') || (b.createdAtMs || 0) - (a.createdAtMs || 0)
+  );
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
 }
 
 /**
@@ -35,7 +92,7 @@ export function getMonthKey(dateInput) {
 }
 
 /**
- * Escucha en tiempo real los momentos registrados por el usuario.
+ * Escucha en tiempo real los momentos del usuario (solo metadatos, sin fotos).
  */
 export function getMomentsRealtime(uid, callback, onError) {
   if (!uid || uid === 'guest') {
@@ -47,8 +104,7 @@ export function getMomentsRealtime(uid, callback, onError) {
     const col = getDevMomentsCol(uid);
     const fetchAndCall = () => {
       const items = devAdapter.getCollectionArray(col);
-      items.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAtMs || 0) - (a.createdAtMs || 0));
-      if (typeof callback === 'function') callback(items);
+      if (typeof callback === 'function') callback(sortMoments([...items]));
     };
     fetchAndCall();
     const unsub = devAdapter.subscribe(col, fetchAndCall);
@@ -62,14 +118,12 @@ export function getMomentsRealtime(uid, callback, onError) {
     return () => {};
   }
 
-  const galleryRef = doc(db, 'users', uid, 'facetas', MOMENTS_DOC_ID);
+  const q = query(momentsCollection(uid), limit(MAX_MOMENTS_QUERY_LIMIT));
   const unsubscribe = onSnapshot(
-    galleryRef,
+    q,
     (snap) => {
-      const data = snap.exists() ? snap.data() : null;
-      const items = Array.isArray(data?.elements) ? [...data.elements] : [];
-      items.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAtMs || 0) - (a.createdAtMs || 0));
-      if (typeof callback === 'function') callback(items);
+      const items = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+      if (typeof callback === 'function') callback(sortMoments(items));
     },
     (error) => {
       console.warn('[Moments Service] onSnapshot error:', error.message);
@@ -80,92 +134,239 @@ export function getMomentsRealtime(uid, callback, onError) {
   return unsubscribe;
 }
 
+// ─── Fotos privadas: se descargan autenticadas (las reglas de Storage se aplican) ───
+
+const photoUrlCache = new Map();
+
 /**
- * Crea un nuevo momento validando el límite estricto de 15 momentos al mes.
+ * Descarga la foto privada y devuelve un object URL local. Cacheado en memoria.
+ */
+export async function getMomentPhotoObjectUrl(photoPath) {
+  if (!photoPath) return '';
+  if (photoUrlCache.has(photoPath)) return photoUrlCache.get(photoPath);
+  if (!storage) throw new Error('Firebase Storage no disponible.');
+
+  const promise = getBlob(ref(storage, photoPath)).then((blob) => URL.createObjectURL(blob));
+  photoUrlCache.set(photoPath, promise);
+  try {
+    const url = await promise;
+    photoUrlCache.set(photoPath, url);
+    return url;
+  } catch (err) {
+    photoUrlCache.delete(photoPath);
+    throw err;
+  }
+}
+
+async function forgetPhotoObjectUrl(photoPath) {
+  const cached = photoUrlCache.get(photoPath);
+  photoUrlCache.delete(photoPath);
+  try {
+    const url = await cached;
+    if (typeof url === 'string' && url.startsWith('blob:')) URL.revokeObjectURL(url);
+  } catch {
+    /* noop */
+  }
+}
+
+async function deletePhotoObject(photoPath) {
+  if (!photoPath || !storage) return;
+  await forgetPhotoObjectUrl(photoPath);
+  try {
+    await deleteObject(ref(storage, photoPath));
+  } catch (err) {
+    if (err?.code !== 'storage/object-not-found') {
+      console.warn('[Moments Service] No se pudo borrar la foto:', err?.message);
+    }
+  }
+}
+
+/**
+ * Crea un momento. `momentData.photoBlob` (Blob JPEG ya comprimido) es opcional.
+ * El límite de 15 al mes se aplica por slots: el primer slot libre del mes.
  */
 export async function createMoment(uid, momentData) {
   if (!uid) throw new Error('Usuario no autenticado.');
 
   const dateStr = momentData.date || new Date().toISOString().slice(0, 10);
   const monthKey = getMonthKey(dateStr);
+  // El título es el pie de foto (opcional, una línea, máx. 20 caracteres en la UI).
+  const title = String(momentData.title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (!title && !momentData.photoBlob) {
+    throw new Error('Añade una foto o un pie de foto.');
+  }
 
-  const newMoment = {
-    id: generateId(),
-    title: String(momentData.title || '').trim().slice(0, 120),
+  const base = {
+    title,
     description: String(momentData.description || '').trim().slice(0, 600),
     date: dateStr,
     monthKey,
     facetId: momentData.facetId || null,
-    facetName: momentData.facetName || 'General',
-    photoUrl: momentData.photoUrl || '',
+    facetName: String(momentData.facetName || 'General').slice(0, 120),
     createdAtMs: Date.now(),
   };
-
-  if (!newMoment.title) {
-    throw new Error('El título de tu hazaña o momento es obligatorio.');
-  }
+  const limitError = new Error(
+    `Límite mensual alcanzado: solo puedes guardar ${MAX_MOMENTS_PER_MONTH} momentos al mes.`
+  );
 
   if (isDevMode()) {
     const col = getDevMomentsCol(uid);
-    const existing = devAdapter.getCollectionArray(col);
-    const monthCount = existing.filter((m) => (m.monthKey || getMonthKey(m.date)) === monthKey).length;
-    if (monthCount >= MAX_MOMENTS_PER_MONTH) {
-      throw new Error(`Límite mensual alcanzado: solo puedes guardar ${MAX_MOMENTS_PER_MONTH} momentos al mes.`);
-    }
-    devAdapter.setDoc(col, newMoment.id, newMoment);
-    return newMoment;
+    const used = new Set(
+      devAdapter
+        .getCollectionArray(col)
+        .filter((m) => (m.monthKey || getMonthKey(m.date)) === monthKey)
+        .map((m) => m.id)
+    );
+    const id = pickFreeSlotId(monthKey, used);
+    if (!id) throw limitError;
+    const photoUrl = momentData.photoBlob ? await blobToDataUrl(momentData.photoBlob) : '';
+    const moment = { ...base, id, photoUrl };
+    devAdapter.setDoc(col, id, moment);
+    return moment;
   }
 
-  const galleryRef = doc(db, 'users', uid, 'facetas', MOMENTS_DOC_ID);
-  const snap = await getDoc(galleryRef);
-  const currentElements = snap.exists() && Array.isArray(snap.data()?.elements) ? snap.data().elements : [];
+  if (!db) throw new Error('Base de datos no disponible.');
 
-  const monthCount = currentElements.filter((m) => (m.monthKey || getMonthKey(m.date)) === monthKey).length;
-  if (monthCount >= MAX_MOMENTS_PER_MONTH) {
-    throw new Error(`Límite mensual alcanzado: solo puedes guardar ${MAX_MOMENTS_PER_MONTH} momentos al mes.`);
+  const existing = await getDocs(
+    query(momentsCollection(uid), where('monthKey', '==', monthKey), limit(MAX_MOMENTS_PER_MONTH))
+  );
+  const id = pickFreeSlotId(monthKey, new Set(existing.docs.map((d) => d.id)));
+  if (!id) throw limitError;
+
+  let photoPath = '';
+  if (momentData.photoBlob) {
+    if (!storage) throw new Error('Firebase Storage no disponible.');
+    photoPath = photoPathFor(uid, id);
+    await uploadBytes(ref(storage, photoPath), momentData.photoBlob, {
+      contentType: 'image/jpeg',
+      cacheControl: 'private, max-age=0, no-store',
+    });
   }
 
-  const nextElements = [newMoment, ...currentElements].slice(0, 300);
-
-  await setDoc(galleryRef, {
-    name: MOMENTS_DOC_ID,
-    description: 'Galería de Momentos y Hazañas',
-    order: 9999,
-    userId: uid,
-    kind: 'moments',
-    elements: nextElements,
-    updatedAt: serverTimestamp(),
-  });
-
-  return newMoment;
+  const moment = { ...base, id, photoPath };
+  try {
+    await setDoc(doc(db, 'users', uid, 'moments', id), moment);
+  } catch (err) {
+    if (photoPath) await deletePhotoObject(photoPath);
+    throw err;
+  }
+  return moment;
 }
 
 /**
- * Elimina un momento de la galería (liberando un cupo en ese mes).
+ * Elimina un momento y su foto (libera el slot del mes).
  */
 export async function deleteMoment(uid, momentId) {
   if (!uid || !momentId) return;
 
   if (isDevMode()) {
-    const col = getDevMomentsCol(uid);
-    devAdapter.deleteDoc(col, momentId);
+    devAdapter.deleteDoc(getDevMomentsCol(uid), momentId);
     return;
   }
 
-  const galleryRef = doc(db, 'users', uid, 'facetas', MOMENTS_DOC_ID);
-  const snap = await getDoc(galleryRef);
-  if (!snap.exists()) return;
+  const momentRef = doc(db, 'users', uid, 'moments', momentId);
+  const snap = await getDoc(momentRef);
+  const photoPath = snap.exists() ? snap.data()?.photoPath : '';
+  await deleteDoc(momentRef);
+  if (photoPath) await deletePhotoObject(photoPath);
+}
 
-  const currentElements = Array.isArray(snap.data()?.elements) ? snap.data().elements : [];
-  const nextElements = currentElements.filter((m) => m.id !== momentId);
+/**
+ * Derecho de supresión: borra TODOS los momentos del usuario (documentos y fotos),
+ * incluida la galería heredada si aún existiera.
+ */
+export async function deleteAllMoments(uid) {
+  if (!uid) return 0;
 
-  await setDoc(galleryRef, {
-    name: MOMENTS_DOC_ID,
-    description: 'Galería de Momentos y Hazañas',
-    order: 9999,
-    userId: uid,
-    kind: 'moments',
-    elements: nextElements,
-    updatedAt: serverTimestamp(),
-  });
+  if (isDevMode()) {
+    const col = getDevMomentsCol(uid);
+    const items = devAdapter.getCollectionArray(col);
+    items.forEach((m) => devAdapter.deleteDoc(col, m.id));
+    return items.length;
+  }
+
+  let deleted = 0;
+  const snap = await getDocs(query(momentsCollection(uid), limit(MAX_MOMENTS_QUERY_LIMIT)));
+  if (!snap.empty) {
+    const batch = writeBatch(db);
+    snap.docs.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+    await Promise.all(snap.docs.map((d) => deletePhotoObject(d.data()?.photoPath)));
+    deleted = snap.size;
+  }
+  await deleteDoc(doc(db, 'users', uid, 'facetas', LEGACY_GALLERY_DOC_ID)).catch(() => {});
+  return deleted;
+}
+
+/**
+ * Migración única: pasa la galería heredada (array con fotos base64 en
+ * `users/{uid}/facetas/__moments_gallery__`) a documentos + Storage privado.
+ * Idempotente: los slots se asignan de forma determinista y el documento
+ * heredado solo se borra cuando todo se ha migrado.
+ */
+export async function migrateLegacyMoments(uid) {
+  if (!uid || uid === 'guest' || isDevMode() || !db || !storage) return 0;
+
+  const flagKey = `moments_migrated_${uid}`;
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage.getItem(flagKey)) return 0;
+  } catch {
+    /* sessionStorage no disponible */
+  }
+
+  const legacyRef = doc(db, 'users', uid, 'facetas', LEGACY_GALLERY_DOC_ID);
+  const legacySnap = await getDoc(legacyRef);
+
+  let migrated = 0;
+  if (legacySnap.exists()) {
+    const elements = Array.isArray(legacySnap.data()?.elements) ? legacySnap.data().elements : [];
+    const ordered = [...elements].sort(
+      (a, b) =>
+        (a.date || '').localeCompare(b.date || '') ||
+        (a.createdAtMs || 0) - (b.createdAtMs || 0) ||
+        String(a.id).localeCompare(String(b.id))
+    );
+    const slotCounter = new Map();
+
+    for (const el of ordered) {
+      const dateStr = el.date || new Date(el.createdAtMs || Date.now()).toISOString().slice(0, 10);
+      const monthKey = getMonthKey(dateStr);
+      const slot = (slotCounter.get(monthKey) || 0) + 1;
+      if (slot > MAX_MOMENTS_PER_MONTH) continue;
+      slotCounter.set(monthKey, slot);
+
+      const id = slotId(monthKey, slot);
+      let photoPath = '';
+      if (typeof el.photoUrl === 'string' && el.photoUrl.startsWith('data:image/')) {
+        const blob = await (await fetch(el.photoUrl)).blob();
+        photoPath = photoPathFor(uid, id);
+        await uploadBytes(ref(storage, photoPath), blob, {
+          contentType: 'image/jpeg',
+          cacheControl: 'private, max-age=0, no-store',
+        });
+      }
+
+      await setDoc(doc(db, 'users', uid, 'moments', id), {
+        id,
+        title: String(el.title || '').trim().slice(0, 120),
+        description: String(el.description || '').slice(0, 600),
+        date: dateStr,
+        monthKey,
+        facetId: el.facetId || null,
+        facetName: String(el.facetName || 'General').slice(0, 120),
+        photoPath,
+        createdAtMs: el.createdAtMs || Date.now(),
+      });
+      migrated += 1;
+    }
+
+    await deleteDoc(legacyRef);
+  }
+
+  try {
+    if (typeof window !== 'undefined') window.sessionStorage.setItem(flagKey, '1');
+  } catch {
+    /* noop */
+  }
+  return migrated;
 }

@@ -12,7 +12,7 @@ import { isDevMode } from '@/lib/dev/isDevMode';
 
 /**
  * GET /api/groq/analyze-task
- * Comprueba si el agente de IA (Groq) está conectado en el entorno.
+ * Comprueba si el agente de VAXUR AI está conectado en el entorno.
  * Si no está conectado, devuelve exactamente: "No se ha conectado el agente de IA."
  */
 export async function GET() {
@@ -30,7 +30,7 @@ export async function GET() {
     success: true,
     connected: true,
     aiStatus: 'connected',
-    message: 'Agente Groq AI conectado.',
+    message: 'Agente VAXUR AI conectado.',
   });
 }
 
@@ -72,7 +72,7 @@ export async function POST(request) {
           .map((d) => ({ id: d.id, ...d.data() }))
           .filter((f) => f.id !== '__moments_gallery__' && f.kind !== 'moments');
       } catch (err) {
-        console.warn('[Groq API] No se pudieron leer facetas de Firestore para uid:', err.message);
+        console.warn('[VAXUR AI] No se pudieron leer facetas de Firestore para uid:', err.message);
       }
     }
 
@@ -111,7 +111,7 @@ export async function POST(request) {
       progressDelta,
     });
   } catch (error) {
-    console.error('[Groq API Route Error]:', error);
+    console.error('[VAXUR AI Route Error]:', error);
     return NextResponse.json(
       {
         success: false,

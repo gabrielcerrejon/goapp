@@ -100,7 +100,7 @@ export default function Header({ isMobileViewport = false, isEditMode = false })
             aria-label="You got this"
           >
             <div className="flex items-center gap-3 sm:gap-3.5">
-              <BrandFlatDot size={18} className="w-4 h-4 sm:w-5 sm:h-5 group-hover:scale-110" />
+              <BrandFlatDot size={18} className="w-4 h-4 sm:w-5 sm:h-5" />
               <span className="font-heading font-black text-base sm:text-lg tracking-[-0.03em] uppercase text-neutral-950 dark:text-white">
                 YOU GOT THIS
               </span>

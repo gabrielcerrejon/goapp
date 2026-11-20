@@ -351,7 +351,7 @@ export default function PrivacyPolicyPage() {
                   <strong>Resend Inc.:</strong> Envío de correos estrictamente transaccionales (confirmación de pedidos, seguimiento de envíos, devoluciones y presupuestos de encargos) bajo garantías estándar de protección de datos de la UE.
                 </li>
                 <li className="p-3 bg-neutral-50 rounded-xl border border-neutral-200">
-                  <strong>Groq Inc.:</strong> Motor de inferencia para el asistente de IA «{botName}». Las consultas se procesan de forma efímera (0 días de retención en la tienda) tras sanitizar cualquier dato sensible.
+                  <strong>VAXUR AI:</strong> Motor de inferencia para el asistente de IA «{botName}». Las consultas se procesan de forma efímera (0 días de retención en la tienda) tras sanitizar cualquier dato sensible.
                 </li>
               </ul>
             </div>

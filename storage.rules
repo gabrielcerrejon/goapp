@@ -1,0 +1,29 @@
+rules_version = '2';
+
+// ============================================================================
+// Firebase Storage — reglas de la Galería de Momentos (fotos privadas)
+//
+// IMPORTANTE: este archivo SOLO cubre `users/{uid}/moments/**`.
+// Desplegar reglas de Storage REEMPLAZA las que haya ahora en la consola de
+// Firebase. Antes de añadirlo a firebase.json ("storage": {"rules": ...})
+// copia aquí las reglas existentes para el resto de rutas (p. ej. `settings/**`
+// de los avatares y las rutas que usa lib/utils/imageOptimizer.js), o pega solo
+// el bloque `match /users/{uid}/moments/{file}` en las reglas de la consola.
+// Las rutas no cubiertas por ningún `match` quedan denegadas por defecto.
+// ============================================================================
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Fotos de momentos: solo el propietario (ningún administrador).
+    // Nombre del archivo = `${YYYY-MM}_${NN}.jpg` (NN 01..15), igual que el slot del momento.
+    match /users/{uid}/moments/{file} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && file.matches('^[0-9]{4}-(0[1-9]|1[0-2])_(0[1-9]|1[0-5])\\.jpg$')
+        && request.resource.contentType == 'image/jpeg'
+        && request.resource.size < 3 * 1024 * 1024;
+    }
+  }
+}

@@ -11,6 +11,7 @@ import {
   Layers,
   Calendar,
   Camera,
+  Timer,
   User,
   LogOut,
   CheckCircle2,
@@ -41,6 +42,7 @@ export default function AccountTopNav() {
   const isFacetsActive = pathname?.includes("/account/facets");
   const isCalendarActive = pathname?.includes("/account/calendar");
   const isMomentsActive = pathname?.includes("/account/moments");
+  const isLockInActive = pathname?.includes("/account/lock-in");
   const isProfileActive = pathname?.includes("/account/profile");
 
   const activeModuleId = isFacetsActive
@@ -49,6 +51,8 @@ export default function AccountTopNav() {
     ? "calendar"
     : isMomentsActive
     ? "moments"
+    : isLockInActive
+    ? "lockin"
     : isOverviewActive
     ? "overview"
     : null;
@@ -102,6 +106,8 @@ export default function AccountTopNav() {
 
   const activeMobileTitle = isProfileActive
     ? "Perfil"
+    : isLockInActive
+    ? "Lock in"
     : isMomentsActive
     ? "Galería de Momentos"
     : isCalendarActive
@@ -142,6 +148,14 @@ export default function AccountTopNav() {
       href: `/${locale}/account/moments`,
       icon: Camera,
       active: isMomentsActive,
+    },
+    {
+      id: "lockin",
+      label: "Lock in",
+      desc: "Crono, Tempo y Pomodoro",
+      href: `/${locale}/account/lock-in`,
+      icon: Timer,
+      active: isLockInActive,
     },
   ];
 
@@ -195,7 +209,7 @@ export default function AccountTopNav() {
                       tabRefs.current[mod.id] = el;
                     }}
                     href={mod.href}
-                    className={`no-tactile-transform relative flex items-center gap-2 px-4 py-2 rounded-full text-xs font-heading font-bold uppercase tracking-wider whitespace-nowrap ${
+                    className={`no-tactile-transform relative flex items-center gap-2 px-3 lg:px-4 py-2 rounded-full text-xs font-heading font-bold uppercase tracking-wider whitespace-nowrap ${
                       !indicatorReady && mod.active
                         ? "bg-neutral-950 dark:bg-white text-white dark:text-neutral-950"
                         : "text-neutral-600 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white"
@@ -222,7 +236,7 @@ export default function AccountTopNav() {
                     return (
                       <span
                         key={`clip-${mod.id}`}
-                        className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-heading font-bold uppercase tracking-wider whitespace-nowrap"
+                        className="flex items-center gap-2 px-3 lg:px-4 py-2 rounded-full text-xs font-heading font-bold uppercase tracking-wider whitespace-nowrap"
                       >
                         <Icon className="w-3.5 h-3.5 shrink-0" />
                         <span>{mod.label}</span>

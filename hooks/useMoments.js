@@ -6,6 +6,8 @@ import {
   getMomentsRealtime,
   createMoment as apiCreateMoment,
   deleteMoment as apiDeleteMoment,
+  deleteAllMoments as apiDeleteAllMoments,
+  migrateLegacyMoments,
   getMonthKey,
   MAX_MOMENTS_PER_MONTH,
 } from '@/services/moments';
@@ -26,21 +28,35 @@ export default function useMoments() {
     }
 
     setIsLoading(true);
-    const unsub = getMomentsRealtime(
-      uid,
-      (items) => {
-        setMoments(items || []);
-        setIsLoading(false);
-        setError(null);
-      },
-      (err) => {
-        console.error('[useMoments] Error listening to moments:', err);
-        setError(err);
-        setIsLoading(false);
+    let cancelled = false;
+    let unsub = null;
+
+    (async () => {
+      // Migración única de la galería heredada (fotos base64 → Storage privado).
+      try {
+        await migrateLegacyMoments(uid);
+      } catch (migrationErr) {
+        console.warn('[useMoments] Migración de momentos pendiente:', migrationErr?.message);
       }
-    );
+      if (cancelled) return;
+
+      unsub = getMomentsRealtime(
+        uid,
+        (items) => {
+          setMoments(items || []);
+          setIsLoading(false);
+          setError(null);
+        },
+        (err) => {
+          console.error('[useMoments] Error listening to moments:', err);
+          setError(err);
+          setIsLoading(false);
+        }
+      );
+    })();
 
     return () => {
+      cancelled = true;
       if (typeof unsub === 'function') unsub();
     };
   }, [uid]);
@@ -53,6 +69,11 @@ export default function useMoments() {
   const removeMoment = useCallback(async (momentId) => {
     if (!uid) throw new Error('Usuario no autenticado.');
     return apiDeleteMoment(uid, momentId);
+  }, [uid]);
+
+  const removeAllMoments = useCallback(async () => {
+    if (!uid) throw new Error('Usuario no autenticado.');
+    return apiDeleteAllMoments(uid);
   }, [uid]);
 
   const currentMonthKey = useMemo(() => getMonthKey(new Date()), []);
@@ -74,6 +95,7 @@ export default function useMoments() {
     error,
     addMoment,
     removeMoment,
+    removeAllMoments,
     currentMonthKey,
     currentMonthMoments,
     getMonthMoments,

@@ -22,6 +22,7 @@ rules_version = '2';
 //       * cancellationAlerts/{alertId}: Alertas de cancelación del propietario
 //       * facetas/{facetId}: Facetas personalizadas del usuario (filtros y configuraciones)
 //       * tasks/{taskId}: Tareas y compromisos de seguimiento del usuario
+//       * moments/{YYYY-MM_NN}: Galería de Momentos privada (SOLO propietario, sin admin; 15 slots/mes)
 //
 // Collection: orders/{orderId}
 //   - Document ID: ID único del pedido generado en servidor
@@ -109,6 +110,11 @@ service cloud.firestore {
       return request.query.limit != null && request.query.limit <= 50;
     }
 
+    // Variante de hasValidLimit() con tope configurable (p. ej. galería privada de momentos)
+    function hasValidLimitUpTo(maxLimit) {
+      return request.query.limit != null && request.query.limit <= maxLimit;
+    }
+
     // Valida la presencia de campos obligatorios
     function hasRequiredFields(fields) {
       return request.resource.data.keys().hasAll(fields);
@@ -189,6 +195,37 @@ service cloud.firestore {
         (!('order' in data) || data.order is number) &&
         (!('userId' in data) || (data.userId == userId || data.userId == request.auth.uid)) &&
         (!('elements' in data) || (data.elements is list && data.elements.size() <= 300));
+    }
+
+    // Galería de Momentos: el ID es un slot `YYYY-MM_NN` (NN = 01..15), lo que impone un máximo de 15 momentos por mes
+    function isValidMomentId(momentId) {
+      return momentId is string &&
+        momentId.matches('^[0-9]{4}-(0[1-9]|1[0-2])_(0[1-9]|1[0-5])$');
+    }
+
+    // Valida estructura, tipos, límites y coherencia ID/mes/foto de un momento privado
+    function isValidMomentDoc(data, userId, momentId) {
+      return isValidMomentId(momentId) &&
+        data is map &&
+        data.keys().hasOnly(['id', 'title', 'description', 'date', 'monthKey', 'facetId', 'facetName', 'photoPath', 'createdAtMs']) &&
+        data.keys().hasAll(['id', 'title', 'date', 'monthKey', 'createdAtMs']) &&
+        data.id is string &&
+        data.id == momentId &&
+        data.title is string &&
+        data.title.size() <= 120 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 600)) &&
+        data.date is string &&
+        data.date.size() == 10 &&
+        data.date.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$') &&
+        data.monthKey is string &&
+        data.monthKey == momentId.split('_')[0] &&
+        data.date[0:7] == data.monthKey &&
+        (!('facetId' in data) || data.facetId == null || (data.facetId is string && data.facetId.size() <= 120)) &&
+        (!('facetName' in data) || (data.facetName is string && data.facetName.size() <= 120)) &&
+        (!('photoPath' in data) || (data.photoPath is string &&
+          (data.photoPath == '' || data.photoPath == 'users/' + userId + '/moments/' + momentId + '.jpg'))) &&
+        data.createdAtMs is number &&
+        data.createdAtMs > 0;
     }
 
     // Valida la estructura, tipos y límites para documentos de tareas del usuario
@@ -300,11 +337,30 @@ service cloud.firestore {
       }
 
       // Facetas personalizadas del usuario (filtros, vistas y configuraciones)
+      // El documento legacy `__moments_gallery__` (galería antigua con fotos base64) es privado:
+      // solo el propietario puede leerlo/escribirlo/borrarlo; el acceso admin se excluye por ID.
+      // `list` queda restringido al propietario porque una consulta de colección no puede excluir
+      // ese documento para un administrador (el admin accede vía Admin SDK o `get` por ID).
       match /facetas/{facetId} {
-        allow get, list: if isOwner(userId) || isAdmin();
-        allow create: if (isOwner(userId) || isAdmin()) && isValidFacetDoc(request.resource.data);
-        allow update: if (isOwner(userId) || isAdmin()) && isValidFacetDoc(request.resource.data);
-        allow delete: if isOwner(userId) || isAdmin();
+        allow get: if isOwner(userId) || (isAdmin() && facetId != '__moments_gallery__');
+        allow list: if isOwner(userId);
+        allow create: if (isOwner(userId) || (isAdmin() && facetId != '__moments_gallery__')) && isValidFacetDoc(request.resource.data);
+        allow update: if (isOwner(userId) || (isAdmin() && facetId != '__moments_gallery__')) && isValidFacetDoc(request.resource.data);
+        allow delete: if isOwner(userId) || (isAdmin() && facetId != '__moments_gallery__');
+      }
+
+      // Galería de Momentos (diario fotográfico personal): SOLO propietario, sin acceso admin.
+      // Límite de 15 momentos/mes forzado por IDs-slot `YYYY-MM_01..15`.
+      match /moments/{momentId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId) && hasValidLimitUpTo(500);
+        allow create: if isOwner(userId) && isValidMomentDoc(request.resource.data, userId, momentId);
+        allow update: if isOwner(userId) &&
+          isValidMomentDoc(request.resource.data, userId, momentId) &&
+          request.resource.data.createdAtMs == resource.data.createdAtMs &&
+          request.resource.data.id == resource.data.id &&
+          request.resource.data.monthKey == resource.data.monthKey;
+        allow delete: if isOwner(userId);
       }
 
       // Tareas y compromisos de seguimiento del usuario

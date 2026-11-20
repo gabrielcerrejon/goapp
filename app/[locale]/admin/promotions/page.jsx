@@ -53,7 +53,7 @@ const PRESET_THRESHOLDS = [0, 30, 50, 75, 100, 120];
 
 export default function AdminPromotionsPage() {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState('shipping'); // 'shipping' | 'coupons' | 'first_order'
+  const [activeTab, setActiveTab] = useState('coupons'); // 'coupons' | 'first_order'
   const [isLoading, setIsLoading] = useState(true);
 
   // 1. Configuración de Envío Gratuito
@@ -396,11 +396,11 @@ export default function AdminPromotionsPage() {
         <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-white/60">
           <div className="flex items-center gap-2.5">
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-              Promociones y Envíos
+              Promociones y Cupones
             </h1>
             <AdminInfoButton
               title="Integración Stripe Promociones"
-              subtitle="Administra el umbral de envío gratuito y los cupones sincronizados con Stripe."
+              subtitle="Administra los cupones y descuentos sincronizados con Stripe."
               statusTone="ok"
               items={[
                 { label: "Portal", value: "Stripe Oficial (En vivo)", tone: "ok" },
@@ -429,8 +429,9 @@ export default function AdminPromotionsPage() {
         </div>
 
         {/* Tarjetas resumen KPI */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-5">
-          {/* KPI 1: Envío Gratis */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-5">
+          {/* KPI 1: Envío Gratis (Desactivado) */}
+          {false && (
           <div 
             onClick={() => setActiveTab('shipping')}
             className={`p-4 rounded-xl border transition-all duration-200 cursor-pointer liquid-glass-interactive ${
@@ -466,6 +467,7 @@ export default function AdminPromotionsPage() {
                 : `Envío gratis a partir de ${shippingConfig.minAmount} €`}
             </p>
           </div>
+          )}
 
           {/* KPI 2: Cupones Activos */}
           <div 
@@ -530,6 +532,7 @@ export default function AdminPromotionsPage() {
 
       {/* 2. Barra de pestañas sin cápsulas */}
       <div className="flex flex-wrap items-center gap-6 border-b border-black/[0.08] pb-0">
+        {false && (
         <button
           onClick={() => setActiveTab('shipping')}
           className={`flex items-center gap-2 pb-2.5 border-b-2 text-xs md:text-sm transition-colors cursor-pointer ${
@@ -541,6 +544,7 @@ export default function AdminPromotionsPage() {
           <Truck className="w-4 h-4" />
           <span>Envío Gratuito (Variable)</span>
         </button>
+        )}
 
         <button
           onClick={() => setActiveTab('coupons')}

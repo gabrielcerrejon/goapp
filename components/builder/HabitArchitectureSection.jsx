@@ -44,8 +44,8 @@ export default function HabitArchitectureSection({
     },
     {
       num: "03",
-      title: "Groq AI & Compromiso Real",
-      desc: "Evalúa tus tareas con 3 estados claros: ✓ Completado, ➖ Medio (Línea Naranja), o ✗ Omitido. Groq AI analiza semánticamente la tarea y actualiza el nivel de la dimensión correspondiente.",
+      title: "VAXUR AI & Compromiso Real",
+      desc: "Evalúa tus tareas con 3 estados claros: ✓ Completado, ➖ Medio (Línea Naranja), o ✗ Omitido. VAXUR AI analiza semánticamente la tarea y actualiza el nivel de la dimensión correspondiente.",
       tag: "Auditoría sin simulación",
     },
   ];
@@ -89,15 +89,15 @@ export default function HabitArchitectureSection({
               </div>
               <ShapeIcon size={40} className="group-hover/pillar:scale-115 transition-transform duration-300" />
             </div>
-            <h3 className="text-base sm:text-lg font-heading font-black uppercase tracking-tight text-neutral-950 dark:text-white">
+            <h3 className="ygt-text-hover-heading text-base sm:text-lg font-heading font-black uppercase tracking-tight text-neutral-950 dark:text-white">
               {pillar.title}
             </h3>
-            <p className="text-xs sm:text-sm font-sans text-neutral-600 dark:text-neutral-400 leading-relaxed">
+            <p className="ygt-text-hover-muted text-xs sm:text-sm font-sans text-neutral-600 dark:text-neutral-400 leading-relaxed">
               {pillar.desc}
             </p>
           </div>
           <div className="pt-2 border-t border-neutral-200/60 dark:border-neutral-800/60 font-sans text-[11px] font-medium uppercase tracking-wider text-neutral-400 flex items-center justify-between">
-            <span>{pillar.tag}</span>
+            <span className="ygt-text-hover-muted">{pillar.tag}</span>
             <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 opacity-60 group-hover/pillar:opacity-100 transition-opacity" />
           </div>
         </div>
@@ -118,10 +118,10 @@ export default function HabitArchitectureSection({
       }`}
     >
       <div className="space-y-1.5 mb-4 sm:mb-8">
-        <span className="font-sans text-xs font-semibold uppercase tracking-wider text-neutral-500">
+        <span className="ygt-text-hover font-sans text-xs font-semibold uppercase tracking-wider text-neutral-500">
           {eyebrow}
         </span>
-        <h2 className="text-xl sm:text-4xl lg:text-5xl font-heading font-black uppercase tracking-tight text-neutral-950 dark:text-white">
+        <h2 className="ygt-text-hover-heading text-xl sm:text-4xl lg:text-5xl font-heading font-black uppercase tracking-tight text-neutral-950 dark:text-white">
           {title}
         </h2>
       </div>

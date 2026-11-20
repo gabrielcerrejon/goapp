@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 import useStoreConfig from "@/hooks/useStoreConfig";
 import useI18n from "@/hooks/useI18n";
 import Link from "@/components/shared/LocalizedLink";
@@ -8,9 +10,16 @@ import { formatLegalDate, isMissingLegalValue } from "@/lib/utils/legalValidatio
 import AdminMissingLegalBanner from "@/components/legal/AdminMissingLegalBanner";
 
 export default function ShippingInfoPage() {
+  const router = useRouter();
   const storeConfig = useStoreConfig();
   const { locale } = useI18n();
   const policy = getReturnsPolicy(storeConfig);
+
+  useEffect(() => {
+    router.replace(`/${locale || "es-ES"}`);
+  }, [router, locale]);
+
+  if (true) return null;
 
   const storeName = storeConfig?.storeName || "PURO RESET";
   const legalName = !isMissingLegalValue(storeConfig?.legalName) ? storeConfig.legalName : null;

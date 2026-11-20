@@ -330,7 +330,7 @@ export default function ElementRenderer({
           "--line-height-tablet": tabletLineHeight,
           "--line-height-desktop": desktopLineHeight,
           ...dualColorVars,
-          ...(effectiveHeadingColor ? { color: effectiveHeadingColor } : {}),
+          ...(effectiveHeadingColor ? { color: effectiveHeadingColor, "--ygt-base-color": effectiveHeadingColor } : {}),
           ...(activeBgColor && activeBgColor !== "transparent" ? { backgroundColor: activeBgColor } : {}),
           ...(activePad ? { padding: activePad, borderRadius: style.borderRadius ? undefined : "8px" } : {}),
           ...resolveFontOverrides(style),
@@ -338,9 +338,12 @@ export default function ElementRenderer({
         };
 
         const hasExplicitTextWidth = Boolean(activeVp.width && activeVp.width !== "auto");
+        const headingHoverClass = !isEditMode
+          ? (effectiveHeadingColor ? "ygt-text-hover-custom" : "ygt-text-hover-heading")
+          : "";
         const headingClasses = `responsive-heading-size ${weightClass} ${trackingClass} ${fontFam} ${
           !effectiveHeadingColor ? fallbackColorClass : ""
-        } ${alignTextClass} ${responsiveClasses} ${style.borderRadius || ""} whitespace-pre-line outline-none ${hasExplicitTextWidth ? "w-full" : "w-fit max-w-full"} ${dualColorClass}`;
+        } ${headingHoverClass} ${alignTextClass} ${responsiveClasses} ${style.borderRadius || ""} whitespace-pre-line outline-none ${hasExplicitTextWidth ? "w-full" : "w-fit max-w-full"} ${dualColorClass}`;
 
         const hasTextEffect = style.textEffect && style.textEffect !== "none";
         const isPausedInEdit = isEditMode && style.textEffectPaused;
@@ -492,7 +495,7 @@ export default function ElementRenderer({
           "--line-height-tablet": tabletLineHeight,
           "--line-height-desktop": desktopLineHeight,
           ...dualColorVars,
-          ...(effectiveTextColor ? { color: effectiveTextColor } : {}),
+          ...(effectiveTextColor ? { color: effectiveTextColor, "--ygt-base-color": effectiveTextColor } : {}),
           ...(activeBgColor && activeBgColor !== "transparent" ? { backgroundColor: activeBgColor } : {}),
           ...(activePad ? { padding: activePad, borderRadius: style.borderRadius ? undefined : "8px" } : {}),
           ...resolveFontOverrides(style),
@@ -501,9 +504,12 @@ export default function ElementRenderer({
 
         const hasExplicitTextWidth = Boolean(activeVp.width && activeVp.width !== "auto");
         const maxWClass = hasExplicitTextWidth ? "w-full" : "w-fit max-w-2xl";
+        const textHoverClass = !isEditMode
+          ? (effectiveTextColor ? "ygt-text-hover-custom" : "ygt-text-hover-muted")
+          : "";
         const textClasses = `responsive-text-size ${weightClass} ${fontFam} ${
           !effectiveTextColor ? fallbackColorClass : ""
-        } ${alignTextClass} ${responsiveClasses} ${style.borderRadius || ""} whitespace-pre-line outline-none ${maxWClass} ${dualColorClass}`;
+        } ${textHoverClass} ${alignTextClass} ${responsiveClasses} ${style.borderRadius || ""} whitespace-pre-line outline-none ${maxWClass} ${dualColorClass}`;
 
         const hasTextEffect = style.textEffect && style.textEffect !== "none";
         const isPausedInEdit = isEditMode && style.textEffectPaused;
@@ -746,9 +752,9 @@ export default function ElementRenderer({
 
         const pureSvgInteractiveClass = isPureSvg
           ? "hover:scale-105 active:scale-95 transition-transform duration-200"
-          : "active:scale-[0.98] hover:opacity-95";
+          : "ygt-btn-bounce hover:opacity-95";
 
-        const btnClass = `${resolveFontClass(style)} group tactile-btn responsive-btn-size inline-flex items-center justify-center text-center whitespace-nowrap ${surfaceBtnClass} ${borderRadius} ${sizeClasses} ${tactileHighlight} cursor-pointer select-none transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${pureSvgInteractiveClass} tracking-tight`;
+        const btnClass = `${resolveFontClass(style)} group tactile-btn responsive-btn-size inline-flex items-center justify-center text-center whitespace-nowrap ${surfaceBtnClass} ${borderRadius} ${sizeClasses} ${tactileHighlight} cursor-pointer select-none transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${pureSvgInteractiveClass} tracking-tight`;
 
         const url = link?.url || content.url || "#";
         const target = link?.openInNewTab ? "_blank" : undefined;

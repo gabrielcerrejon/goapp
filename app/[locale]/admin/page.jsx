@@ -210,7 +210,7 @@ export default function AdminDashboardPage() {
             className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold uppercase tracking-[0.08em] text-white bg-neutral-950 hover:bg-neutral-800 rounded-md transition-colors corux-tactile"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2]" />
-            <span>Añadir Prenda</span>
+            <span>Nueva Función Freemium</span>
           </Link>
         </div>
       </div>

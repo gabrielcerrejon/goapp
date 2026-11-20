@@ -226,11 +226,11 @@ export default function ProductTable({
                 </button>
                 <AdminInfoButton
                   title={product.name}
-                  subtitle="Ficha técnica e integraciones"
-                  statusTone={isStripeSynced && isSendcloudSynced ? "ok" : "warn"}
+                  subtitle="Datos técnicos e integración Stripe"
+                  statusTone={isStripeSynced ? "ok" : "warn"}
                   size="sm"
                   items={[
-                    { label: "SKU / Slug", value: product.sku || product.slug || "—", mono: true },
+                    { label: "Código / Slug", value: product.sku || product.slug || "—", mono: true },
                     {
                       label: "Stripe",
                       value: isStripeSynced ? "Stripe OK" : "Sin Stripe",
@@ -238,14 +238,6 @@ export default function ProductTable({
                     },
                     ...(product.stripeProductId
                       ? [{ label: "ID Producto Stripe", value: product.stripeProductId, mono: true }]
-                      : []),
-                    {
-                      label: "Sendcloud",
-                      value: isSendcloudSynced ? "Sendcloud OK" : "Sin Sendcloud",
-                      tone: isSendcloudSynced ? "ok" : "warn",
-                    },
-                    ...(product.sendcloudSku || product.sku
-                      ? [{ label: "SKU Logístico", value: product.sendcloudSku || product.sku, mono: true }]
                       : []),
                   ]}
                 />
@@ -338,7 +330,7 @@ export default function ProductTable({
                                 ? 'text-slate-950'
                                 : 'text-slate-400 hover:text-slate-800'
                             }`}
-                            title={isFeatured ? 'Clic para quitar de destacados' : 'Clic para destacar prenda'}
+                            title={isFeatured ? 'Clic para quitar de destacados' : 'Clic para destacar función'}
                           >
                             <Star className={`w-3 h-3 ${isFeatured ? 'fill-amber-400 text-amber-500' : 'text-slate-400'}`} />
                             <span>{isFeatured ? 'Destacado' : 'Destacar'}</span>
@@ -357,11 +349,11 @@ export default function ProductTable({
                     <div className="inline-flex items-center justify-end gap-3">
                       <AdminInfoButton
                         title={product.name}
-                        subtitle="Datos técnicos e integraciones"
-                        statusTone={isStripeSynced && isSendcloudSynced ? "ok" : "warn"}
+                        subtitle="Datos técnicos e integración Stripe"
+                        statusTone={isStripeSynced ? "ok" : "warn"}
                         size="xs"
                         items={[
-                          { label: "SKU / Slug", value: product.sku || product.slug || "—", mono: true },
+                          { label: "Código / Slug", value: product.sku || product.slug || "—", mono: true },
                           {
                             label: "Stripe",
                             value: isStripeSynced ? "Stripe OK" : "Sin Stripe",
@@ -369,14 +361,6 @@ export default function ProductTable({
                           },
                           ...(product.stripeProductId
                             ? [{ label: "ID Producto Stripe", value: product.stripeProductId, mono: true }]
-                            : []),
-                          {
-                            label: "Sendcloud",
-                            value: isSendcloudSynced ? "Sendcloud OK" : "Sin Sendcloud",
-                            tone: isSendcloudSynced ? "ok" : "warn",
-                          },
-                          ...(product.sendcloudSku || product.sku
-                            ? [{ label: "SKU Logístico", value: product.sendcloudSku || product.sku, mono: true }]
                             : []),
                         ]}
                       />

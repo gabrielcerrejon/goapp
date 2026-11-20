@@ -53,6 +53,14 @@ export default function AdminCustomOrdersPage() {
   const { t, locale } = useI18n();
   const { user } = useAuth();
 
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      window.location.replace(`/${locale || "es-ES"}/admin`);
+    }
+  }, [locale]);
+
+  if (true) return null;
+
   const [orders, setOrders] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("all");

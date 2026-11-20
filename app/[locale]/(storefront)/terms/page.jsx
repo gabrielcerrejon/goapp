@@ -134,40 +134,23 @@ export default function TermsPage() {
 
         <section>
           <h2 className="text-xl font-bold mb-3 text-gray-900 dark:text-white">
-            6. Derecho Legal de Desistimiento, Devoluciones y Exclusiones
+            6. Suscripciones Freemium y Cancelación
           </h2>
           <p>
-            Conforme a los artículos 102 a 108 del Real Decreto Legislativo 1/2007 (TRLGDCU) y la Directiva (UE) 2023/2673, el consumidor dispone de un plazo de <strong>{withdrawalDays} días naturales</strong> desde la recepción del pedido para ejercer su derecho de desistimiento sin necesidad de justificación.
+            El usuario puede gestionar o cancelar sus funciones freemium y suscripciones en cualquier momento conforme a las condiciones del servicio digital a través de su Área Personal o soporte oficial.
           </p>
-          <ul className="list-disc pl-6 mt-2 space-y-1.5">
-            <li>
-              <strong>Costes de devolución por desistimiento:</strong>{" "}
-              {returnCostIsStore
-                ? "Asumidos íntegramente por la tienda (devolución gratuita para el cliente)."
-                : "Corren a cargo del comprador conforme al art. 108.1 TRLGDCU, salvo en caso de producto defectuoso o error de envío imputable a la tienda."}
-            </li>
-            <li>
-              <strong>Plazo y medio de reembolso:</strong> Máximo <strong>{refundTimeframeDays} días naturales</strong> mediante <strong>{refundMethod}</strong>.
-            </li>
-            {customOrdersExcluded && (
-              <li>
-                <strong>Excepción legal (Art. 103.c TRLGDCU):</strong> El derecho de desistimiento no será aplicable a las prendas confeccionadas conforme a las especificaciones del consumidor o claramente personalizadas (encargos a medida).
-              </li>
-            )}
-          </ul>
           <p className="mt-2">
-            Consulta el procedimiento completo y el formulario normalizado en nuestra{" "}
-            <Link href="/returns" className="text-[#FF5E00] underline">Política de Devoluciones y Reembolsos</Link> y{" "}
+            Consulta los detalles adicionales en nuestra{" "}
             <Link href="/cancellations" className="text-[#FF5E00] underline">Política de Cancelaciones</Link>.
           </p>
         </section>
 
         <section>
           <h2 className="text-xl font-bold mb-3 text-gray-900 dark:text-white">
-            7. Garantía Legal de Conformidad (3 Años)
+            7. Conformidad del Servicio Digital
           </h2>
           <p>
-            De conformidad con el Real Decreto Legislativo 1/2007 (modificado por el Real Decreto-ley 7/2021), todos los productos nuevos comercializados en <strong>{storeName}</strong> cuentan con una <strong>garantía legal de conformidad de tres (3) años</strong> desde la fecha de entrega frente a cualquier falta de conformidad o defecto de fabricación. En caso de producto defectuoso, la tienda asumirá íntegramente los gastos de recogida, reparación, sustitución o reembolso.
+            De conformidad con la normativa vigente sobre suministro de contenidos y servicios digitales, todos los planes y funcionalidades de <strong>{storeName}</strong> mantienen soporte continuo y disponibilidad garantizada durante todo el periodo de suscripción activo.
           </p>
         </section>
 

@@ -32,16 +32,17 @@ export default function SmoothScroll({ children }) {
     if (prefersReducedMotion) return;
 
     try {
-      // 2. Inicializar Lenis
+      // 2. Inicializar Lenis con inercia sedosa y respuesta elástica
       const lenis = new Lenis({
-        duration: 1.2,
+        duration: 1.35,
+        lerp: 0.08,
         easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)), // Easing suave tipo Apple
         direction: 'vertical',
         gestureDirection: 'vertical',
         smooth: true,
-        mouseMultiplier: 1,
+        mouseMultiplier: 0.95,
         smoothTouch: false,
-        touchMultiplier: 2,
+        touchMultiplier: 1.8,
         infinite: false,
         autoRaf: false, // Controlado exclusivamente por el ticker de GSAP
       });

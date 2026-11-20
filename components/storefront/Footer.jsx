@@ -42,7 +42,7 @@ export default function Footer({ isHomepageEmbedded = false }) {
 
             <div className="ygt-glass-pill gap-2 px-3 py-1 text-[11px] font-sans font-medium uppercase tracking-wider">
               <Shield className="w-3 h-3 text-emerald-500" />
-              <span>{translate("100% Privado · Datos Soberanos")}</span>
+              <span>{translate("Con la colaboración de Google")}</span>
             </div>
           </div>
 
@@ -62,7 +62,7 @@ export default function Footer({ isHomepageEmbedded = false }) {
               </li>
               <li className="flex items-center gap-2 text-neutral-600 dark:text-neutral-400">
                 <Sparkles className="w-3.5 h-3.5 text-neutral-400 dark:text-neutral-500" />
-                <span>{translate("Auditoría Semántica con Groq AI")}</span>
+                <span>{translate("Auditoría Semántica con VAXUR AI")}</span>
               </li>
             </ul>
           </div>

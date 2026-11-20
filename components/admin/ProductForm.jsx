@@ -868,48 +868,13 @@ export default function ProductForm({ product, categories: initialCategories, on
     }
   }, [autoHsInfo.code, formData.categoryId]);
 
-  // Validación en tiempo real de todos los aspectos importantes para permitir guardar el producto
+  // Validación en tiempo real de los campos de la función freemium / plan
   const missingImportantFields = [];
   if (!formData.name || String(formData.name).trim().length < 2) {
-    missingImportantFields.push("Nombre del producto");
+    missingImportantFields.push("Nombre de la función / plan");
   }
-  if (!formData.description || String(formData.description).trim().length < 5) {
-    missingImportantFields.push("Descripción del producto");
-  }
-  if (!formData.categoryId || !String(formData.categoryId).trim()) {
-    missingImportantFields.push("Categoría");
-  }
-  if (!Array.isArray(formData.images) || formData.images.filter(Boolean).length === 0) {
-    missingImportantFields.push("Al menos 1 foto en la galería");
-  }
-  if (!generalSpecs.material || !String(generalSpecs.material).trim()) {
-    missingImportantFields.push("Material y Composición");
-  }
-  if (!currentNormalizedSku) {
-    missingImportantFields.push("SKU único del producto");
-  }
-  if (!formData.hasVariants) {
-    if (formData.price === "" || formData.price === null || formData.price === undefined || Number(formData.price) <= 0) {
-      missingImportantFields.push("Precio (mayor que 0)");
-    }
-    if (!isCustomOrderEffective) {
-      if (stockMode === "sizes") {
-        const validSizes = (formData.options || []).filter((opt) => opt.name && opt.value);
-        if (validSizes.length === 0) {
-          missingImportantFields.push("Al menos 1 talla configurada en el desglose de tallas");
-        }
-      } else {
-        if (formData.stock === "" || formData.stock === null || formData.stock === undefined || Number(formData.stock) < 0) {
-          missingImportantFields.push("Stock disponible");
-        }
-      }
-    }
-  }
-  if (!formData.weightKg || isNaN(Number(formData.weightKg)) || Number(formData.weightKg) <= 0) {
-    missingImportantFields.push("Peso por unidad (kg)");
-  }
-  if (!formData.originCountry || !String(formData.originCountry).trim()) {
-    missingImportantFields.push("País de origen");
+  if (formData.price === "" || formData.price === null || formData.price === undefined || Number(formData.price) < 0) {
+    missingImportantFields.push("Precio válido");
   }
 
   const handleSubmit = (e) => {
@@ -1093,9 +1058,9 @@ export default function ProductForm({ product, categories: initialCategories, on
 
   return (
     <form onSubmit={handleSubmit} className="w-full max-w-full min-w-0 space-y-6 sm:space-y-8 bg-white p-4 sm:p-6 rounded-2xl sm:rounded-lg border border-gray-200">
-      {/* DATOS BÁSICOS DEL PRODUCTO */}
+      {/* DATOS BÁSICOS DE LA FUNCIÓN FREEMIUM / PLAN */}
       <div className="space-y-6">
-        <h3 className="text-lg font-bold border-b pb-2">Datos Generales</h3>
+        <h3 className="text-lg font-bold border-b pb-2">Configuración de la Función Freemium / Plan</h3>
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
@@ -1129,88 +1094,28 @@ export default function ProductForm({ product, categories: initialCategories, on
           <textarea required name="description" rows="3" value={formData.description} onChange={handleChange} className="mt-1 block w-full rounded-md border-gray-300 border px-3 py-2 text-sm focus:border-gray-900 focus:outline-none" />
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <div className="flex items-center justify-between">
-              <label className="block text-sm font-medium text-gray-700">Marca</label>
-              {selectedBrandObj && (
-                <span className={`text-[10px] font-mono uppercase font-bold px-1.5 py-0.5 rounded ${
-                  isBrandCustomOnly ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-gray-100 text-gray-700'
-                }`}>
-                  {isBrandCustomOnly ? 'Bajo Pedido' : 'Genérica'}
-                </span>
-              )}
-            </div>
-            <select
-              value={brandsList.some(b => b.name?.toLowerCase() === formData.brand?.toLowerCase()) ? formData.brand : (formData.brand ? '__CUSTOM__' : '')}
-              onChange={(e) => {
-                const val = e.target.value;
-                if (val === '__CUSTOM__') {
-                  // Admin enters custom brand name
-                  setFormData(prev => ({ ...prev, brand: prev.brand || '' }));
-                } else {
-                  const bObj = brandsList.find(b => b.name?.toLowerCase() === val?.toLowerCase());
-                  const isCustom = bObj?.orderType === 'custom';
-                  setFormData(prev => ({
-                    ...prev,
-                    brand: val,
-                    isCustomOrder: isCustom ? true : prev.isCustomOrder,
-                    orderType: isCustom ? 'custom' : (prev.isCustomOrder ? 'custom' : 'generic'),
-                  }));
-                }
-              }}
-              className="mt-1 block w-full rounded-md border-gray-300 border px-3 py-2 text-sm focus:border-gray-900 focus:outline-none bg-white"
-            >
-              <option value="">Selecciona una firma de la tienda...</option>
-              {brandsList.map(b => (
-                <option key={b.id || b.slug} value={b.name}>
-                  {b.name} ({b.orderType === 'custom' ? '100% Bajo Pedido' : 'Genérica'})
-                </option>
-              ))}
-              <option value="__CUSTOM__">Otra marca (escribir abajo)...</option>
-            </select>
-            {(!formData.brand || !brandsList.some(b => b.name?.toLowerCase() === formData.brand?.toLowerCase())) && (
-              <input
-                type="text"
-                name="brand"
-                placeholder="Escribe el nombre de la marca..."
-                value={formData.brand}
-                onChange={handleChange}
-                className="mt-2 block w-full rounded-md border-gray-300 border px-3 py-1.5 text-xs focus:border-gray-900 focus:outline-none"
-              />
-            )}
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700">Categoría</label>
-            <select required name="categoryId" value={formData.categoryId} onChange={handleChange} className="mt-1 block w-full rounded-md border-gray-300 border px-3 py-2 text-sm focus:border-gray-900 focus:outline-none bg-white">
-              <option value="" disabled>Seleccione una categoría</option>
-              {categories?.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-              <option value="CREATE_NEW_CATEGORY" className="font-bold text-blue-600">+ Crear categoría nueva...</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700">Etiqueta / Badge (Opcional)</label>
-            <input type="text" name="badge" placeholder="Ej: Bestseller, Nuevo, Oferta" value={formData.badge} onChange={handleChange} className="mt-1 block w-full rounded-md border-gray-300 border px-3 py-2 text-sm focus:border-gray-900 focus:outline-none" />
-            <div className="flex items-center gap-1.5 mt-2 flex-wrap">
-              {['Oferta', 'Novedad', 'Edición Limitada', 'Exclusivo', 'Bestseller'].map((badgeTag) => (
-                <button
-                  key={badgeTag}
-                  type="button"
-                  onClick={() => setFormData((prev) => ({ ...prev, badge: prev.badge === badgeTag ? '' : badgeTag }))}
-                  className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border transition cursor-pointer ${
-                    formData.badge === badgeTag
-                      ? 'bg-neutral-900 text-white border-neutral-900 shadow-2xs'
-                      : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400 hover:text-gray-900'
-                  }`}
-                >
-                  {badgeTag}
-                </button>
-              ))}
-            </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700">Etiqueta / Badge (Opcional)</label>
+          <input type="text" name="badge" placeholder="Ej: Popular, Pro, Oferta, Nuevo" value={formData.badge} onChange={handleChange} className="mt-1 block w-full sm:max-w-md rounded-md border-gray-300 border px-3 py-2 text-sm focus:border-gray-900 focus:outline-none" />
+          <div className="flex items-center gap-1.5 mt-2 flex-wrap">
+            {['Popular', 'Pro', 'Oferta', 'Novedad', 'Exclusivo'].map((badgeTag) => (
+              <button
+                key={badgeTag}
+                type="button"
+                onClick={() => setFormData((prev) => ({ ...prev, badge: prev.badge === badgeTag ? '' : badgeTag }))}
+                className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border transition cursor-pointer ${
+                  formData.badge === badgeTag
+                    ? 'bg-neutral-900 text-white border-neutral-900 shadow-2xs'
+                    : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400 hover:text-gray-900'
+                }`}
+              >
+                {badgeTag}
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* MODALIDAD DE PEDIDO / PRENDA BAJO ENCARGO */}
+        {false && (
         <div className={`p-4 rounded-xl border transition-all ${
           isCustomOrderEffective 
             ? 'bg-amber-50/80 border-amber-300 text-amber-950' 
@@ -1267,6 +1172,7 @@ export default function ProductForm({ product, categories: initialCategories, on
             )}
           </div>
         </div>
+        )}
 
         {/* GESTOR DE IMÁGENES (HASTA 5 FOTOS CON OPTIMIZACIÓN Y REORDENACIÓN) */}
         <div className="pt-4 border-t space-y-4">
@@ -1629,6 +1535,7 @@ export default function ProductForm({ product, categories: initialCategories, on
       </div>
 
       {/* ESPECIFICACIONES Y CARACTERÍSTICAS TÉCNICAS DE LA PRENDA */}
+      {false && (
       <div className="rounded-2xl border border-gray-200 bg-white overflow-hidden shadow-2xs">
         <button
           type="button"
@@ -1898,16 +1805,17 @@ export default function ProductForm({ product, categories: initialCategories, on
           </div>
         )}
       </div>
+      )}
 
-      {/* ARQUITECTURA DE VARIANTES VS PRODUCTO SIMPLE */}
+      {/* PRECIO Y MODALIDAD FREEMIUM */}
       <div className="space-y-6">
-        <h3 className="text-lg font-bold border-b pb-2">SKU Único, Precio, Inventario y Variantes</h3>
+        <h3 className="text-lg font-bold border-b pb-2">Identificador, Precio y Modalidad Freemium (Stripe)</h3>
 
         {/* CAMPO ÚNICO DE SKU (COMPARTIDO POR CATÁLOGO Y SENDCLOUD, ÚNICO E INMUTABLE TRAS CREARSE) */}
         <div className="p-4 rounded-xl border border-gray-200 bg-gray-50/70 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="block text-sm font-bold text-gray-900">
-              SKU Único del Producto (Tienda & Sendcloud) <span className="text-red-500">*</span>
+              Identificador Único de la Función (Código / SKU) <span className="text-red-500">*</span>
             </label>
             {isSkuLocked ? (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-neutral-200 text-neutral-800 border border-neutral-300">
@@ -1965,6 +1873,7 @@ export default function ProductForm({ product, categories: initialCategories, on
           )}
         </div>
         
+        {false && (
         <div className="bg-gray-50 p-4 rounded-xl border border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h4 className="font-semibold text-gray-800 text-sm sm:text-base">¿Este producto tiene diferentes colores o modelos?</h4>
@@ -1979,6 +1888,7 @@ export default function ProductForm({ product, categories: initialCategories, on
             <span className="ml-3 font-medium text-xs sm:text-sm">{formData.hasVariants ? 'Sí, usar variantes' : 'No, producto simple'}</span>
           </label>
         </div>
+        )}
 
         {!formData.hasVariants ? (
           <div className="space-y-6 animate-fade-in">
@@ -2109,7 +2019,7 @@ export default function ProductForm({ product, categories: initialCategories, on
             </div>
 
             {/* CONTROL DE STOCK E INVENTARIO */}
-            {isCustomOrderEffective ? (
+            {false && (isCustomOrderEffective ? (
               <div className="bg-amber-50/80 p-4 sm:p-5 rounded-xl border border-amber-300 space-y-4">
                 <div className="flex items-start gap-3">
                   <div className="w-8 h-8 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0 mt-0.5">
@@ -2220,7 +2130,7 @@ export default function ProductForm({ product, categories: initialCategories, on
                   </div>
                 )}
               </div>
-            )}
+            ))}
           </div>
         ) : (
           <div className="bg-blue-50 p-4 sm:p-6 rounded-xl border border-blue-100 text-center animate-fade-in">
@@ -2236,6 +2146,7 @@ export default function ProductForm({ product, categories: initialCategories, on
       </div>
 
       {/* ESPECIFICACIONES LOGÍSTICAS Y ADUANERAS PARA SENDCLOUD (SIN CAMPOS REPETIDOS) */}
+      {false && (
       <div className="rounded-2xl border border-gray-200 bg-white overflow-hidden shadow-2xs">
         <button
           type="button"
@@ -2533,6 +2444,7 @@ export default function ProductForm({ product, categories: initialCategories, on
       </div>
     )}
   </div>
+  )}
 
       {missingImportantFields.length > 0 && (
         <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs space-y-1.5">
@@ -2553,7 +2465,7 @@ export default function ProductForm({ product, categories: initialCategories, on
         type="submit"
         className="w-full md:w-auto px-8 py-3.5 sm:py-3 bg-gray-900 text-white rounded-xl sm:rounded-md text-sm sm:text-base font-bold hover:bg-black disabled:opacity-50 disabled:cursor-not-allowed shadow-sm transition"
       >
-        {isLoading ? 'Guardando y sincronizando con Stripe...' : (isEditing ? 'Guardar Cambios' : 'Guardar Producto')}
+        {isLoading ? 'Guardando y sincronizando con Stripe...' : (isEditing ? 'Guardar Cambios' : 'Guardar Función Freemium')}
       </button>
     </form>
   );

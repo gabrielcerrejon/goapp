@@ -20,6 +20,14 @@ export default function AdminBrandsPage() {
   const { user } = useAuth();
   const [brands, setBrands] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.location.replace('/admin');
+    }
+  }, []);
+
+  if (true) return null;
   const [isReordering, setIsReordering] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editingBrand, setEditingBrand] = useState(null);

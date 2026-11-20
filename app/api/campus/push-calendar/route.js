@@ -4,7 +4,10 @@ import {
   getEvaluatedTasksMap,
   markEvaluatedTaskCalendarSynced,
 } from '@/lib/campus/storage';
-import { pushEvaluatedTasksToGoogleCalendar } from '@/lib/campus/googleCalendarPush';
+import {
+  pushEvaluatedTasksToGoogleCalendar,
+  verifyGoogleCalendarToken,
+} from '@/lib/campus/googleCalendarPush';
 import { buildCampusCorsHeaders, authenticateCampusRequest } from '@/lib/campus/http';
 
 export const dynamic = 'force-dynamic';
@@ -35,6 +38,22 @@ export async function POST(request) {
       );
     }
 
+    const tokenCheck = await verifyGoogleCalendarToken(accessToken);
+    if (!tokenCheck.valid) {
+      return NextResponse.json(
+        {
+          ok: false,
+          tokenExpired: true,
+          insufficientScope: Boolean(tokenCheck.insufficientScope),
+          reasonCode: tokenCheck.reasonCode || 'expired_token',
+          error: tokenCheck.insufficientScope
+            ? 'Tu sesión actual de Google no incluye permiso de escritura en Calendar. Autoriza el acceso en la ventana de Google.'
+            : 'El token de Google Calendar ha caducado. Autoriza de nuevo con Google.',
+        },
+        { status: 401, headers: corsHeaders }
+      );
+    }
+
     const evaluatedMap = await getEvaluatedTasksMap(uid);
     const allTasks = Object.values(evaluatedMap);
     const targetTasks = Array.isArray(body.taskKeys) && body.taskKeys.length > 0
@@ -47,12 +66,30 @@ export async function POST(request) {
       markSyncedFn: (taskKey, calInfo) => markEvaluatedTaskCalendarSynced(uid, taskKey, calInfo),
     });
 
+    if (result.apiDisabled) {
+      return NextResponse.json(
+        {
+          ok: false,
+          apiDisabled: true,
+          reasonCode: result.reasonCode || 'accessNotConfigured',
+          details: result.googleError || '',
+          error: 'Google Calendar API no está activada en el proyecto de Firebase / Google Cloud.',
+        },
+        { status: 403, headers: corsHeaders }
+      );
+    }
+
     if (result.tokenExpired) {
       return NextResponse.json(
         {
           ok: false,
           tokenExpired: true,
-          error: 'El token de Google Calendar ha caducado o no tiene permiso de escritura.',
+          insufficientScope: Boolean(result.insufficientScope),
+          reasonCode: result.reasonCode || '',
+          details: result.googleError || '',
+          error: result.insufficientScope
+            ? 'Falta permiso de escritura en Google Calendar. Marca la casilla de Google Calendar al autorizar tu cuenta.'
+            : 'El token de Google Calendar ha caducado o no tiene permiso de escritura.',
           created: result.created,
           updated: result.updated,
         },
@@ -63,6 +100,7 @@ export async function POST(request) {
     return NextResponse.json(
       {
         ok: true,
+        fallbackMode: result.fallbackMode || null,
         created: result.created,
         updated: result.updated,
         skipped: result.skipped,

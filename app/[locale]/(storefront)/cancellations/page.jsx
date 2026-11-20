@@ -75,17 +75,11 @@ export default function CancellationsPage() {
 
         <section>
           <h2 className="text-xl font-bold mb-3 text-gray-900 dark:text-white">
-            3. Pedidos Ya Enviados (En Tránsito o Entregados)
+            3. Suscripciones y Funciones Freemium Activas
           </h2>
           <p>
-            Si el pedido ya ha sido expedido y entregado a la agencia de transporte, no es técnicamente posible detener el tránsito. En este caso, una vez recibido el paquete, el cliente dispone del plazo legal de <strong>{withdrawalDays} días naturales</strong> para acogerse a su derecho de desistimiento conforme a nuestra{" "}
-            <Link href="/returns" className="text-[#FF5E00] underline">Política de Devoluciones y Reembolsos</Link>.
+            El usuario puede cancelar la renovación de su suscripción freemium en cualquier momento desde su área personal sin permanencia ni penalización, manteniendo el acceso a las funciones desbloqueadas hasta la finalización del ciclo de facturación en curso.
           </p>
-          {customOrdersExcluded && (
-            <p className="mt-2 text-xs sm:text-sm text-gray-600 dark:text-gray-400">
-              <strong>Nota sobre encargos a medida (Art. 103.c TRLGDCU):</strong> Las solicitudes de prendas por encargo pueden cancelarse sin coste antes de abonar el presupuesto. Una vez abonado el presupuesto e iniciada la confección a medida, aplica la excepción legal del artículo 103.c del TRLGDCU.
-            </p>
-          )}
         </section>
 
         <section>

@@ -69,7 +69,7 @@ export default function AdminProductsPage() {
           prev.map((p) => (p.id === product.id ? { ...p, ...updated, active: nextActive } : p))
         );
       }
-      toast.success(nextActive ? 'Producto activado' : 'Producto desactivado (oculto en tienda)');
+      toast.success(nextActive ? 'Función activada' : 'Función desactivada');
     } catch (e) {
       toast.error('Error al actualizar estado activo');
       await fetchProducts();
@@ -92,7 +92,7 @@ export default function AdminProductsPage() {
           prev.map((p) => (p.id === product.id ? { ...p, ...updated, featured: nextFeatured } : p))
         );
       }
-      toast.success(nextFeatured ? 'Prenda destacada en la tienda' : 'Prenda quitada de destacados');
+      toast.success(nextFeatured ? 'Función destacada' : 'Función quitada de destacados');
     } catch (e) {
       toast.error('Error al actualizar estado destacado');
       await fetchProducts();
@@ -237,7 +237,7 @@ export default function AdminProductsPage() {
         <div className="flex items-center gap-2.5">
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">Productos</h1>
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">Precios &amp; Funciones Freemium</h1>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/80 text-slate-600 border border-slate-200/80">
                 {products.length}
               </span>
@@ -248,9 +248,9 @@ export default function AdminProductsPage() {
           </div>
 
           <AdminInfoButton
-            title="Integraciones y Utilidades"
-            subtitle="Sincronización automática al guardar y acciones avanzadas"
-            statusTone={hasPendingIntegrations ? "warn" : products.length > 0 ? "ok" : "neutral"}
+            title="Sincronización con Stripe"
+            subtitle="Sincronización automática de precios freemium con tu cuenta de Stripe"
+            statusTone={stripeSyncedCount < products.length ? "warn" : products.length > 0 ? "ok" : "neutral"}
             align="left"
             widthClass="w-80 sm:w-96"
             items={[
@@ -258,11 +258,6 @@ export default function AdminProductsPage() {
                 label: "Stripe",
                 value: `${stripeSyncedCount} / ${products.length} OK`,
                 tone: stripeSyncedCount === products.length ? "ok" : "warn",
-              },
-              {
-                label: "Sendcloud",
-                value: `${sendcloudSyncedCount} / ${products.length} OK`,
-                tone: sendcloudSyncedCount === products.length ? "ok" : "warn",
               },
             ]}
           >
@@ -274,16 +269,7 @@ export default function AdminProductsPage() {
                 className="w-full px-3.5 py-2 border border-emerald-200 text-emerald-800 bg-emerald-50/70 hover:bg-emerald-100 text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw className={`w-3.5 h-3.5 text-emerald-600 ${isSyncingStripe ? 'animate-spin' : ''}`} />
-                <span>{isSyncingStripe ? 'Sincronizando Stripe...' : 'Migrar a Stripe'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleDownloadSendcloudCsv}
-                className="w-full px-3.5 py-2 border border-sky-200 text-sky-800 bg-sky-50/70 hover:bg-sky-100 text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5 text-sky-600" />
-                <span>Descargar CSV Sendcloud</span>
+                <span>{isSyncingStripe ? 'Sincronizando Stripe...' : 'Sincronizar Precios con Stripe'}</span>
               </button>
 
               <button
@@ -293,7 +279,7 @@ export default function AdminProductsPage() {
                 className="w-full px-3.5 py-2 border border-rose-200 text-rose-700 bg-rose-50/60 hover:bg-rose-100 text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Vaciar Catálogo</span>
+                <span>Limpiar Funciones</span>
               </button>
             </div>
           </AdminInfoButton>
@@ -305,7 +291,7 @@ export default function AdminProductsPage() {
             className="flex-1 sm:flex-initial bg-neutral-950 hover:bg-neutral-800 text-white px-4 py-2 rounded-full text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-[0_8px_20px_-6px_rgba(15,23,42,0.3)] corux-tactile"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Nuevo Producto</span>
+            <span>Nueva Función Freemium</span>
           </Link>
         </div>
       </div>

@@ -3,7 +3,11 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { auth } from '@/lib/firebase/client';
-import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
+import {
+  GoogleAuthProvider,
+  signInWithPopup,
+  reauthenticateWithPopup,
+} from 'firebase/auth';
 import { 
   getTasksRealtime, 
   createTask as apiCreateTask, 
@@ -13,6 +17,76 @@ import {
   isDevMode
 } from '@/services/tasks';
 import { applyProgressionToUserFacets } from '@/services/facets';
+
+const GOOGLE_CAL_TOKEN_TTL_MS = 50 * 60 * 1000;
+
+function readStoredGoogleCalToken(uid, { requireWrite = false } = {}) {
+  if (typeof window === 'undefined' || !uid) return null;
+  const token =
+    localStorage.getItem(`ygt_google_calendar_token_${uid}`) ||
+    localStorage.getItem('ygt_google_calendar_token') ||
+    null;
+  if (!token) return null;
+
+  const metaRaw =
+    localStorage.getItem(`ygt_google_calendar_token_meta_${uid}`) ||
+    localStorage.getItem('ygt_google_calendar_token_meta');
+  if (!metaRaw) {
+    // Token legacy anterior a la migración (puede ser readonly o caducado)
+    if (requireWrite) {
+      clearStoredGoogleCalToken(uid);
+      return null;
+    }
+    return token;
+  }
+
+  try {
+    const meta = JSON.parse(metaRaw);
+    const expired =
+      !meta?.grantedAt || Date.now() - Number(meta.grantedAt) > GOOGLE_CAL_TOKEN_TTL_MS;
+    if (expired || (requireWrite && !meta?.hasWriteScope)) {
+      clearStoredGoogleCalToken(uid);
+      return null;
+    }
+    return token;
+  } catch {
+    clearStoredGoogleCalToken(uid);
+    return null;
+  }
+}
+
+function saveStoredGoogleCalToken(uid, token, hasWriteScope = true) {
+  if (typeof window === 'undefined' || !uid || !token) return;
+  const meta = JSON.stringify({ hasWriteScope: Boolean(hasWriteScope), grantedAt: Date.now() });
+  localStorage.setItem(`ygt_google_calendar_token_${uid}`, token);
+  localStorage.setItem('ygt_google_calendar_token', token);
+  localStorage.setItem(`ygt_google_calendar_token_meta_${uid}`, meta);
+  localStorage.setItem('ygt_google_calendar_token_meta', meta);
+}
+
+function clearStoredGoogleCalToken(uid) {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem('ygt_google_calendar_token');
+  localStorage.removeItem('ygt_google_calendar_token_meta');
+  if (uid) {
+    localStorage.removeItem(`ygt_google_calendar_token_${uid}`);
+    localStorage.removeItem(`ygt_google_calendar_token_meta_${uid}`);
+  }
+}
+
+function formatGooglePopupError(err) {
+  const code = err?.code || '';
+  if (code === 'auth/popup-blocked') {
+    return 'El navegador bloqueó la ventana emergente de Google. Permite las ventanas emergentes e inténtalo de nuevo.';
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Se cerró la ventana de autorización de Google antes de completar el permiso.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'Dominio no autorizado en Firebase Authentication para el flujo de Google Calendar.';
+  }
+  return err?.message || 'No se pudo obtener autorización de Google Calendar.';
+}
 
 export default function useTasks() {
   const { user } = useAuth();
@@ -24,8 +98,23 @@ export default function useTasks() {
   const [isGroqConnected, setIsGroqConnected] = useState(true);
   const [isSyncingCalendar, setIsSyncingCalendar] = useState(false);
   const [isPushingCampusCalendar, setIsPushingCampusCalendar] = useState(false);
+  const [calendarSyncState, setCalendarSyncState] = useState({
+    status: 'idle', // 'idle' | 'syncing' | 'connected' | 'needs_auth' | 'api_disabled' | 'error'
+    lastSyncedAt: null,
+    importedCount: 0,
+    exportedCount: 0,
+    source: null,
+    apiDisabled: false,
+    activationUrl: null,
+    error: '',
+  });
   const [error, setError] = useState(null);
   const campusStatusCacheRef = useRef({ uid: null, fetchedAt: 0, data: null });
+  const tasksRef = useRef([]);
+
+  useEffect(() => {
+    tasksRef.current = tasks;
+  }, [tasks]);
 
   // Verificar estado real de conexión del agente de IA (Groq) en el servidor
   useEffect(() => {
@@ -57,7 +146,11 @@ export default function useTasks() {
     const unsubscribe = getTasksRealtime(
       uid,
       (data) => {
-        setTasks(data || []);
+        setTasks(
+          (data || []).filter(
+            (t) => !t?.isFacultyInternal && t?.audience !== 'faculty_internal'
+          )
+        );
         setIsLoading(false);
         setError(null);
       },
@@ -76,30 +169,92 @@ export default function useTasks() {
     };
   }, [uid]);
 
-  const createTask = useCallback(async (taskData) => {
-    if (!uid) throw new Error('Usuario no autenticado.');
-    return apiCreateTask(uid, taskData);
-  }, [uid]);
+  const getFirebaseAuthHeaders = useCallback(async () => {
+    const headers = { 'Content-Type': 'application/json' };
+    if (auth?.currentUser && typeof auth.currentUser.getIdToken === 'function') {
+      const idToken = await auth.currentUser.getIdToken();
+      if (idToken) headers.Authorization = `Bearer ${idToken}`;
+    }
+    return headers;
+  }, []);
 
-  const updateTaskStatus = useCallback(async (taskId, status) => {
-    if (!uid) throw new Error('Usuario no autenticado.');
-    return apiUpdateTaskStatus(uid, taskId, status);
-  }, [uid]);
+  const mirrorSingleTaskToGoogle = useCallback(
+    async (action, payload) => {
+      if (!uid || isDevMode()) return;
+      const accessToken = readStoredGoogleCalToken(uid, { requireWrite: true });
+      if (!accessToken) return;
+      try {
+        const headers = await getFirebaseAuthHeaders();
+        await fetch('/api/calendar/events', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            uid,
+            action,
+            accessToken,
+            ...payload,
+          }),
+        });
+      } catch {
+        // Non-blocking mirror sync
+      }
+    },
+    [uid, getFirebaseAuthHeaders]
+  );
 
-  const updateTask = useCallback(async (taskId, updateData) => {
-    if (!uid) throw new Error('Usuario no autenticado.');
-    return apiUpdateTask(uid, taskId, updateData);
-  }, [uid]);
+  const createTask = useCallback(
+    async (taskData) => {
+      if (!uid) throw new Error('Usuario no autenticado.');
+      const created = await apiCreateTask(uid, taskData);
+      mirrorSingleTaskToGoogle('upsert_event', { task: created });
+      return created;
+    },
+    [uid, mirrorSingleTaskToGoogle]
+  );
 
-  const deleteTask = useCallback(async (taskId) => {
-    if (!uid) throw new Error('Usuario no autenticado.');
-    return apiDeleteTask(uid, taskId);
-  }, [uid]);
+  const updateTaskStatus = useCallback(
+    async (taskId, status) => {
+      if (!uid) throw new Error('Usuario no autenticado.');
+      const res = await apiUpdateTaskStatus(uid, taskId, status);
+      const existing = tasksRef.current.find((t) => t.id === taskId);
+      if (existing) {
+        mirrorSingleTaskToGoogle('upsert_event', { task: { ...existing, status } });
+      }
+      return res;
+    },
+    [uid, mirrorSingleTaskToGoogle]
+  );
+
+  const updateTask = useCallback(
+    async (taskId, updateData) => {
+      if (!uid) throw new Error('Usuario no autenticado.');
+      const res = await apiUpdateTask(uid, taskId, updateData);
+      const existing = tasksRef.current.find((t) => t.id === taskId);
+      if (existing) {
+        mirrorSingleTaskToGoogle('upsert_event', { task: { ...existing, ...updateData } });
+      }
+      return res;
+    },
+    [uid, mirrorSingleTaskToGoogle]
+  );
+
+  const deleteTask = useCallback(
+    async (taskId) => {
+      if (!uid) throw new Error('Usuario no autenticado.');
+      const existing = tasksRef.current.find((t) => t.id === taskId);
+      const res = await apiDeleteTask(uid, taskId);
+      if (existing?.googleEventId) {
+        mirrorSingleTaskToGoogle('delete_event', { googleEventId: existing.googleEventId });
+      }
+      return res;
+    },
+    [uid, mirrorSingleTaskToGoogle]
+  );
 
   /**
-   * Procesa una tarea con Groq AI para analizar la asociación conceptual
+   * Procesa una tarea con VAXUR AI para analizar la asociación conceptual
    * con las facetas visibles y calcular el progreso o caída del nivel.
-   * Si no hay clave de Groq configurada, reporta exactamente:
+   * Si no hay clave de IA configurada, reporta exactamente:
    * "No se ha conectado el agente de IA."
    */
   const processTaskWithGroq = useCallback(async (task, facets = []) => {
@@ -177,87 +332,215 @@ export default function useTasks() {
     }
   }, [uid]);
 
+  const acquireGoogleCalendarToken = useCallback(
+    async ({ forceConsent = true } = {}) => {
+      if (!auth) return null;
+      const provider = new GoogleAuthProvider();
+      provider.addScope('https://www.googleapis.com/auth/calendar.events');
+      provider.addScope('https://www.googleapis.com/auth/calendar.readonly');
+
+      const params = {
+        include_granted_scopes: 'true',
+      };
+      if (forceConsent) {
+        params.prompt = auth.currentUser?.email ? 'consent' : 'select_account consent';
+      }
+      if (auth.currentUser?.email) {
+        params.login_hint = auth.currentUser.email;
+      }
+      provider.setCustomParameters(params);
+
+      let result;
+      try {
+        const hasGoogleProvider = Boolean(
+          auth.currentUser?.providerData?.some((p) => p.providerId === 'google.com')
+        );
+        if (auth.currentUser && hasGoogleProvider) {
+          try {
+            result = await reauthenticateWithPopup(auth.currentUser, provider);
+          } catch (reauthErr) {
+            if (reauthErr?.code === 'auth/user-mismatch') {
+              result = await signInWithPopup(auth, provider);
+            } else {
+              throw reauthErr;
+            }
+          }
+        } else {
+          result = await signInWithPopup(auth, provider);
+        }
+      } catch (popupErr) {
+        throw new Error(formatGooglePopupError(popupErr));
+      }
+
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      const newToken = credential?.accessToken || null;
+      if (!newToken) {
+        throw new Error(
+          'Google no devolvió un token OAuth para Calendar. Marca la casilla de permisos de Google Calendar e inténtalo de nuevo.'
+        );
+      }
+
+      saveStoredGoogleCalToken(uid || result?.user?.uid, newToken, true);
+      return newToken;
+    },
+    [uid]
+  );
+
   /**
-   * Sincroniza eventos de Google Calendar del usuario autenticado con Google
-   * e importa aquellos que aún no existan en `users/{uid}/tasks`, clasificándolos con Groq AI.
+   * Sincronización bidireccional automática con Google Calendar (Google <-> App).
+   * Con `silent: true` nunca abre popups intrusivos y aprovecha token guardado o feed .ics.
    */
-  const syncCalendarEvents = useCallback(async (facets = []) => {
-    if (!uid) return { count: 0 };
-    setIsSyncingCalendar(true);
-    try {
-      let accessToken = null;
-      if (typeof window !== 'undefined') {
-        accessToken =
-          localStorage.getItem(`ygt_google_calendar_token_${uid}`) ||
-          localStorage.getItem('ygt_google_calendar_token') ||
-          null;
-      }
+  const syncCalendarEvents = useCallback(
+    async (facets = [], options = {}) => {
+      if (!uid) return { count: 0 };
+      const silent = Boolean(options?.silent);
+      const interactive = !silent;
 
-      const requestGoogleCalendarToken = async () => {
-        if (!auth) return null;
-        const provider = new GoogleAuthProvider();
-        provider.addScope('https://www.googleapis.com/auth/calendar.events');
-        provider.addScope('https://www.googleapis.com/auth/calendar.readonly');
-        const result = await signInWithPopup(auth, provider);
-        const credential = GoogleAuthProvider.credentialFromResult(result);
-        const newToken = credential?.accessToken || null;
-        if (newToken && typeof window !== 'undefined') {
-          localStorage.setItem(`ygt_google_calendar_token_${uid}`, newToken);
-          localStorage.setItem('ygt_google_calendar_token', newToken);
+      setIsSyncingCalendar(true);
+      setCalendarSyncState((prev) => ({ ...prev, status: 'syncing', error: '' }));
+
+      try {
+        let accessToken = readStoredGoogleCalToken(uid, { requireWrite: true });
+
+        if (!accessToken && !isDevMode() && interactive) {
+          accessToken = await acquireGoogleCalendarToken({ forceConsent: true });
         }
-        return newToken;
-      };
 
-      // Si no tenemos token guardado y no estamos en modo dev, solicitar permiso OAuth de Google Calendar
-      if (!accessToken && !isDevMode()) {
-        accessToken = await requestGoogleCalendarToken();
+        const headers = await getFirebaseAuthHeaders();
+        let res = await fetch('/api/calendar/events', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            uid,
+            action: 'two_way_sync',
+            accessToken,
+            facets,
+          }),
+        });
+
+        if (res.status === 401 && !isDevMode()) {
+          clearStoredGoogleCalToken(uid);
+          if (interactive) {
+            accessToken = await acquireGoogleCalendarToken({ forceConsent: true });
+            if (accessToken) {
+              res = await fetch('/api/calendar/events', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({
+                  uid,
+                  action: 'two_way_sync',
+                  accessToken,
+                  facets,
+                }),
+              });
+            }
+          } else {
+            const errData = await res.json().catch(() => ({}));
+            setCalendarSyncState((prev) => ({
+              ...prev,
+              status: 'needs_auth',
+              error: errData?.error || 'Autoriza Google Calendar para sincronización automática.',
+            }));
+            return { ok: false, needsGoogleAuth: true, count: 0 };
+          }
+        }
+
+        const data = await res.json().catch(() => ({}));
+
+        if (data?.apiDisabled) {
+          setCalendarSyncState((prev) => ({
+            ...prev,
+            status: 'api_disabled',
+            apiDisabled: true,
+            activationUrl: data.activationUrl || null,
+            error: data.error || 'Google Calendar API deshabilitada en Google Cloud.',
+          }));
+          if (!silent) {
+            throw new Error(data.error || 'Google Calendar API deshabilitada en Google Cloud.');
+          }
+          return {
+            ok: false,
+            apiDisabled: true,
+            activationUrl: data.activationUrl || null,
+            count: 0,
+          };
+        }
+
+        if (!res.ok || !data?.success) {
+          if (res.status === 401) clearStoredGoogleCalToken(uid);
+          if (silent && !accessToken) {
+            setCalendarSyncState((prev) => ({ ...prev, status: 'needs_auth' }));
+            return { ok: false, needsGoogleAuth: true, count: 0 };
+          }
+          throw new Error(data?.error || 'Error al sincronizar con Google Calendar');
+        }
+
+        const nextState = {
+          status:
+            data.source === 'none' && !accessToken && !isDevMode()
+              ? 'needs_auth'
+              : 'connected',
+          lastSyncedAt: data.syncedAt || new Date().toISOString(),
+          importedCount: data.importedCount ?? 0,
+          exportedCount: data.exportedCount ?? 0,
+          source: data.source || null,
+          apiDisabled: Boolean(data.apiDisabled),
+          activationUrl: data.activationUrl || null,
+          error: '',
+        };
+        setCalendarSyncState(nextState);
+
+        return {
+          ok: true,
+          count: data.importedCount ?? 0,
+          updatedCount: data.updatedCount ?? 0,
+          exportedCount: data.exportedCount ?? 0,
+          totalInCalendar: data.totalEvents ?? 0,
+          source: data.source,
+        };
+      } catch (err) {
+        if (!silent) {
+          console.error('[useTasks] Error al sincronizar Google Calendar:', err);
+          setError(err);
+          setCalendarSyncState((prev) => ({
+            ...prev,
+            status: 'error',
+            error: err?.message || 'Error al sincronizar Google Calendar',
+          }));
+          throw err;
+        }
+        return { ok: false, error: err?.message || '', count: 0 };
+      } finally {
+        setIsSyncingCalendar(false);
       }
+    },
+    [uid, acquireGoogleCalendarToken, getFirebaseAuthHeaders]
+  );
 
-      let res = await fetch('/api/calendar/events', {
+  const getCalendarConfig = useCallback(async () => {
+    if (!uid) return null;
+    const headers = await getFirebaseAuthHeaders();
+    const res = await fetch('/api/calendar/config', { method: 'GET', headers });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok) throw new Error(data?.error || 'No se pudo cargar configuración');
+    return data;
+  }, [uid, getFirebaseAuthHeaders]);
+
+  const saveCalendarConfig = useCallback(
+    async (privateIcalUrl) => {
+      if (!uid) throw new Error('Usuario no autenticado.');
+      const headers = await getFirebaseAuthHeaders();
+      const res = await fetch('/api/calendar/config', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ uid, accessToken, facets }),
+        headers,
+        body: JSON.stringify({ privateIcalUrl }),
       });
-
-      // Si el token había caducado (401), renovarlo mediante popup de Google y reintentar
-      if (res.status === 401 && !isDevMode()) {
-        accessToken = await requestGoogleCalendarToken();
-        if (accessToken) {
-          res = await fetch('/api/calendar/events', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ uid, accessToken, facets }),
-          });
-        }
-      }
-
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Error al sincronizar con Google Calendar');
-      }
-
-      return {
-        count: data.importedCount ?? 0,
-        totalInCalendar: data.totalEvents ?? 0,
-        source: data.source,
-      };
-    } catch (err) {
-      console.error('[useTasks] Error al sincronizar Google Calendar:', err);
-      setError(err);
-      throw err;
-    } finally {
-      setIsSyncingCalendar(false);
-    }
-  }, [uid]);
-
-  const getFirebaseAuthHeaders = useCallback(async () => {
-    const headers = { 'Content-Type': 'application/json' };
-    if (auth?.currentUser && typeof auth.currentUser.getIdToken === 'function') {
-      const idToken = await auth.currentUser.getIdToken();
-      if (idToken) headers.Authorization = `Bearer ${idToken}`;
-    }
-    return headers;
-  }, []);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) throw new Error(data?.error || 'No se pudo guardar URL .ics');
+      return data;
+    },
+    [uid, getFirebaseAuthHeaders]
+  );
 
   /**
    * Consulta estado de Campus Sync (staleness, tareas universitarias evaluadas) con caché de 60s.
@@ -349,34 +632,13 @@ export default function useTasks() {
     if (!uid) throw new Error('Usuario no autenticado.');
     setIsPushingCampusCalendar(true);
     try {
-      let accessToken = null;
-      if (typeof window !== 'undefined') {
-        accessToken =
-          localStorage.getItem(`ygt_google_calendar_token_${uid}`) ||
-          localStorage.getItem('ygt_google_calendar_token') ||
-          null;
-      }
-
-      const requestWriteToken = async () => {
-        if (!auth) return null;
-        const provider = new GoogleAuthProvider();
-        provider.addScope('https://www.googleapis.com/auth/calendar.events');
-        provider.addScope('https://www.googleapis.com/auth/calendar.readonly');
-        const result = await signInWithPopup(auth, provider);
-        const credential = GoogleAuthProvider.credentialFromResult(result);
-        const newToken = credential?.accessToken || null;
-        if (newToken && typeof window !== 'undefined') {
-          localStorage.setItem(`ygt_google_calendar_token_${uid}`, newToken);
-          localStorage.setItem('ygt_google_calendar_token', newToken);
-        }
-        return newToken;
-      };
+      let accessToken = readStoredGoogleCalToken(uid, { requireWrite: true });
 
       if (!accessToken && !isDevMode()) {
         if (silent) {
           return { ok: false, skipped: true, needsGoogleAuth: true };
         }
-        accessToken = await requestWriteToken();
+        accessToken = await acquireGoogleCalendarToken({ forceConsent: true });
       }
 
       const headers = await getFirebaseAuthHeaders();
@@ -387,10 +649,11 @@ export default function useTasks() {
       });
 
       if ((res.status === 401 || res.status === 400) && !isDevMode()) {
+        clearStoredGoogleCalToken(uid);
         if (silent) {
           return { ok: false, skipped: true, needsGoogleAuth: true };
         }
-        const freshToken = await requestWriteToken();
+        const freshToken = await acquireGoogleCalendarToken({ forceConsent: true });
         if (freshToken) {
           res = await fetch('/api/campus/push-calendar', {
             method: 'POST',
@@ -400,16 +663,90 @@ export default function useTasks() {
         }
       }
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.ok) {
-        throw new Error(data?.error || 'No se pudieron enviar las tareas a Google Calendar');
+        if (res.status === 401 || data?.insufficientScope) {
+          clearStoredGoogleCalToken(uid);
+        }
+        if (silent) {
+          return {
+            ok: false,
+            skipped: true,
+            needsGoogleAuth: res.status === 401 || Boolean(data?.insufficientScope),
+            apiDisabled: Boolean(data?.apiDisabled),
+          };
+        }
+        const detail = data?.details ? ` (${data.details})` : '';
+        throw new Error(
+          (data?.error || 'No se pudieron enviar las tareas a Google Calendar') + detail
+        );
       }
 
       campusStatusCacheRef.current = { uid: null, fetchedAt: 0, data: null };
       return data;
+    } catch (err) {
+      if (silent) {
+        return { ok: false, skipped: true, error: err?.message || '' };
+      }
+      throw err;
     } finally {
       setIsPushingCampusCalendar(false);
     }
+  }, [uid, getFirebaseAuthHeaders, acquireGoogleCalendarToken]);
+
+  const connectGoogleCalendar = useCallback(async () => {
+    if (!uid) throw new Error('Usuario no autenticado.');
+    clearStoredGoogleCalToken(uid);
+    return acquireGoogleCalendarToken({ forceConsent: true });
+  }, [uid, acquireGoogleCalendarToken]);
+
+  const getConfidentialCampusTasks = useCallback(async () => {
+    if (!uid) return { ok: true, unlocked: false, tasks: [], summary: { total: 0 } };
+    const headers = await getFirebaseAuthHeaders();
+    const res = await fetch(`/api/campus/confidential?uid=${encodeURIComponent(uid)}`, {
+      method: 'GET',
+      headers,
+      credentials: 'same-origin',
+    });
+    const data = await res.json();
+    if (!res.ok || !data?.ok) {
+      throw new Error(data?.error || 'No se pudo consultar el Área Confidencial');
+    }
+    return data;
+  }, [uid, getFirebaseAuthHeaders]);
+
+  const unlockConfidentialCampusArea = useCallback(
+    async (password) => {
+      if (!uid) throw new Error('Usuario no autenticado.');
+      const headers = await getFirebaseAuthHeaders();
+      const res = await fetch('/api/campus/confidential', {
+        method: 'POST',
+        headers,
+        credentials: 'same-origin',
+        body: JSON.stringify({ uid, password }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'Contraseña incorrecta.');
+      }
+      return data;
+    },
+    [uid, getFirebaseAuthHeaders]
+  );
+
+  const lockConfidentialCampusArea = useCallback(async () => {
+    if (!uid) return { ok: true, unlocked: false, tasks: [], summary: { total: 0 } };
+    const headers = await getFirebaseAuthHeaders();
+    const res = await fetch(`/api/campus/confidential?uid=${encodeURIComponent(uid)}`, {
+      method: 'DELETE',
+      headers,
+      credentials: 'same-origin',
+    });
+    const data = await res.json();
+    if (!res.ok || !data?.ok) {
+      throw new Error(data?.error || 'No se pudo bloquear el Área Confidencial');
+    }
+    return data;
   }, [uid, getFirebaseAuthHeaders]);
 
   /**
@@ -501,6 +838,7 @@ export default function useTasks() {
     isProcessingGroq,
     isGroqConnected,
     isSyncingCalendar,
+    calendarSyncState,
     isPushingCampusCalendar,
     error,
     stats,
@@ -510,10 +848,16 @@ export default function useTasks() {
     deleteTask,
     processTaskWithGroq,
     syncCalendarEvents,
+    getCalendarConfig,
+    saveCalendarConfig,
     getCampusSyncStatus,
     generateCampusSyncToken,
     updateCampusSyncSettings,
     reevaluateCampusTasks,
     pushCampusTasksToGoogleCalendar,
+    connectGoogleCalendar,
+    getConfidentialCampusTasks,
+    unlockConfidentialCampusArea,
+    lockConfidentialCampusArea,
   };
 }

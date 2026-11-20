@@ -10,6 +10,8 @@ import useFacets from "@/hooks/useFacets";
 import useTasks from "@/hooks/useTasks";
 import useMoments from "@/hooks/useMoments";
 import CampusSyncPanel from "@/components/account/CampusSyncPanel";
+import DashboardAssistantChat from "@/components/account/DashboardAssistantChat";
+import { getTaskCompactPresentation } from "@/lib/campus/taskPresentation";
 import {
   Cyan3DCylinderBar,
   Cyan3DSphere,
@@ -23,6 +25,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  ExternalLink,
   Layers,
   Minus,
   Plus,
@@ -45,6 +48,11 @@ export default function OverviewWorkspace() {
   } = useTasks();
   const { currentMonthMoments, MAX_MOMENTS_PER_MONTH } = useMoments();
   const [evaluatingId, setEvaluatingId] = useState(null);
+  const [expandedAgendaIds, setExpandedAgendaIds] = useState({});
+
+  const toggleAgendaInfo = (taskId) => {
+    setExpandedAgendaIds((prev) => ({ ...prev, [taskId]: !prev[taskId] }));
+  };
 
   const displayName =
     userData?.firstName ||
@@ -142,34 +150,79 @@ export default function OverviewWorkspace() {
 
   return (
     <div className="space-y-6 sm:space-y-8">
-      {/* ─── CABECERA DE BIENVENIDA Y AVANCE GENERAL (DOUBLE-BEZEL) ─── */}
+      {/* ─── CABECERA DE BIENVENIDA, BUSCADOR IA, MÉTRICAS Y EVOLUCIÓN (DOUBLE-BEZEL) ─── */}
       <section className="ygt-enter ygt-bezel-shell bg-neutral-100/80 dark:bg-white/[0.04] border border-neutral-200/80 dark:border-white/10 shadow-[0_12px_32px_-12px_rgba(15,23,42,0.06)] dark:shadow-[0_18px_42px_-16px_rgba(0,0,0,0.5)]">
         <div className="ygt-bezel-core bg-white dark:bg-neutral-900/95 border border-neutral-200/70 dark:border-white/[0.08] p-5 sm:p-8 space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-xs font-rounded font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
-                <span>Vista General</span>
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-heading font-black uppercase tracking-tight text-neutral-950 dark:text-white">
-                Hola, {displayName}
-              </h1>
-              <p className="text-xs sm:text-sm font-rounded text-neutral-600 dark:text-neutral-300 max-w-xl">
-                Tu progreso global, inercia diaria y avance consolidado en tus dimensiones activas.
+          {/* 1. Saludo creativo aleatorio + Buscador VAXUR AI */}
+          <DashboardAssistantChat displayName={displayName} />
+
+          {/* 2. Métricas Rápidas (Compromiso Real, Dimensiones, Pendientes, Momentos / Mes) */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 pt-1">
+            <div className="ygt-card-3d p-4 rounded-2xl bg-neutral-50/95 dark:bg-neutral-950/75 border border-neutral-200/80 dark:border-white/12 space-y-1">
+              <span className="text-[11px] font-rounded font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                Compromiso Real
+              </span>
+              <p className="text-2xl sm:text-3xl font-rounded font-black text-neutral-950 dark:text-white tabular-nums">
+                {stats.evaluatedCount > 0 ? `${stats.overallCommitmentScore}%` : "0%"}
+              </p>
+              <p className="text-xs font-rounded font-semibold text-neutral-500 dark:text-neutral-400 tabular-nums">
+                {stats.completed} completadas
               </p>
             </div>
 
             <Link
               href={`/${locale}/account/facets`}
-              className="group inline-flex items-center justify-between gap-3 pl-5 pr-2 py-2 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 font-heading font-bold text-xs uppercase tracking-wider hover:opacity-95 active:scale-[0.98] transition-[transform,opacity] duration-200 shrink-0 self-start sm:self-center"
+              className="ygt-card-3d p-4 rounded-2xl bg-neutral-50/95 dark:bg-neutral-950/75 border border-neutral-200/80 dark:border-white/12 hover:border-cyan-500/50 space-y-1 block"
             >
-              <span>Gestionar Dimensiones</span>
-              <span className="w-7 h-7 rounded-full bg-white/15 dark:bg-neutral-950/10 flex items-center justify-center transition-transform duration-200 group-hover:translate-x-0.5">
-                <ArrowRight className="w-3.5 h-3.5" />
+              <span className="text-[11px] font-rounded font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 flex items-center justify-between">
+                <span>Dimensiones</span>
+                <Layers className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
               </span>
+              <p className="text-2xl sm:text-3xl font-rounded font-black text-neutral-950 dark:text-white tabular-nums">
+                {facets.length}
+              </p>
+              <p className="text-xs font-rounded font-bold text-cyan-600 dark:text-cyan-400">
+                Áreas activas →
+              </p>
+            </Link>
+
+            <Link
+              href={`/${locale}/account/calendar`}
+              className="ygt-card-3d p-4 rounded-2xl bg-neutral-50/95 dark:bg-neutral-950/75 border border-neutral-200/80 dark:border-white/12 hover:border-cyan-500/50 space-y-1 block"
+            >
+              <span className="text-[11px] font-rounded font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 flex items-center justify-between">
+                <span>Pendientes</span>
+                <Calendar className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+              </span>
+              <p className="text-2xl sm:text-3xl font-rounded font-black text-neutral-950 dark:text-white tabular-nums">
+                {stats.pending}
+              </p>
+              <p className="text-xs font-rounded font-bold text-cyan-600 dark:text-cyan-400">
+                Ver calendario →
+              </p>
+            </Link>
+
+            <Link
+              href={`/${locale}/account/moments`}
+              className="ygt-card-3d p-4 rounded-2xl bg-neutral-50/95 dark:bg-neutral-950/75 border border-neutral-200/80 dark:border-white/12 hover:border-cyan-500/50 space-y-1 block"
+            >
+              <span className="text-[11px] font-rounded font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 flex items-center justify-between">
+                <span>Momentos / Mes</span>
+                <Camera className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+              </span>
+              <p className="text-2xl sm:text-3xl font-rounded font-black text-neutral-950 dark:text-white tabular-nums">
+                {currentMonthMoments.length}{" "}
+                <span className="text-xs font-rounded font-bold text-neutral-400">
+                  / {MAX_MOMENTS_PER_MONTH}
+                </span>
+              </p>
+              <p className="text-xs font-rounded font-bold text-cyan-600 dark:text-cyan-400">
+                Abrir galería →
+              </p>
             </Link>
           </div>
 
-          {/* Barra cilíndrica 3D global */}
+          {/* 3. Barra cilíndrica 3D global */}
           <Cyan3DCylinderBar
             progress={overallProgress}
             level={overallLevel}
@@ -177,7 +230,7 @@ export default function OverviewWorkspace() {
             className="pt-1"
           />
 
-          {/* Strip de Progresión Geométrica de 4 Fases */}
+          {/* 4. Strip de Progresión Geométrica de 4 Fases */}
           <div className="pt-1">
             <div className="flex items-center justify-between gap-2 mb-2.5">
               <span className="text-xs font-rounded font-bold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
@@ -217,68 +270,6 @@ export default function OverviewWorkspace() {
                 );
               })}
             </div>
-          </div>
-
-          {/* ─── MÉTRICAS RÁPIDAS ─── */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 pt-1">
-            <div className="ygt-card-3d p-4 rounded-2xl bg-neutral-50/95 dark:bg-neutral-950/75 border border-neutral-200/80 dark:border-white/12 space-y-1">
-              <span className="text-[11px] font-rounded font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                Compromiso Real
-              </span>
-              <p className="text-2xl sm:text-3xl font-rounded font-black text-neutral-950 dark:text-white tabular-nums">
-                {stats.evaluatedCount > 0 ? `${stats.overallCommitmentScore}%` : "0%"}
-              </p>
-              <p className="text-xs font-rounded font-semibold text-neutral-500 dark:text-neutral-400 tabular-nums">
-                {stats.completed} completadas
-              </p>
-            </div>
-
-            <div className="ygt-card-3d p-4 rounded-2xl bg-neutral-50/95 dark:bg-neutral-950/75 border border-neutral-200/80 dark:border-white/12 space-y-1">
-              <span className="text-[11px] font-rounded font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                Dimensiones
-              </span>
-              <p className="text-2xl sm:text-3xl font-rounded font-black text-neutral-950 dark:text-white tabular-nums">
-                {facets.length}
-              </p>
-              <p className="text-xs font-rounded font-semibold text-neutral-500 dark:text-neutral-400">
-                Áreas activas
-              </p>
-            </div>
-
-            <Link
-              href={`/${locale}/account/calendar`}
-              className="ygt-card-3d p-4 rounded-2xl bg-neutral-50/95 dark:bg-neutral-950/75 border border-neutral-200/80 dark:border-white/12 hover:border-cyan-500/50 space-y-1 block"
-            >
-              <span className="text-[11px] font-rounded font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 flex items-center justify-between">
-                <span>Pendientes</span>
-                <Calendar className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-              </span>
-              <p className="text-2xl sm:text-3xl font-rounded font-black text-neutral-950 dark:text-white tabular-nums">
-                {stats.pending}
-              </p>
-              <p className="text-xs font-rounded font-bold text-cyan-600 dark:text-cyan-400">
-                Ver calendario →
-              </p>
-            </Link>
-
-            <Link
-              href={`/${locale}/account/moments`}
-              className="ygt-card-3d p-4 rounded-2xl bg-neutral-50/95 dark:bg-neutral-950/75 border border-neutral-200/80 dark:border-white/12 hover:border-cyan-500/50 space-y-1 block"
-            >
-              <span className="text-[11px] font-rounded font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 flex items-center justify-between">
-                <span>Momentos / Mes</span>
-                <Camera className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-              </span>
-              <p className="text-2xl sm:text-3xl font-rounded font-black text-neutral-950 dark:text-white tabular-nums">
-                {currentMonthMoments.length}{" "}
-                <span className="text-xs font-rounded font-bold text-neutral-400">
-                  / {MAX_MOMENTS_PER_MONTH}
-                </span>
-              </p>
-              <p className="text-xs font-rounded font-bold text-cyan-600 dark:text-cyan-400">
-                Abrir galería →
-              </p>
-            </Link>
           </div>
         </div>
       </section>
@@ -333,7 +324,7 @@ export default function OverviewWorkspace() {
               </div>
               <Link
                 href={`/${locale}/account/facets`}
-                className="group inline-flex items-center gap-2.5 pl-5 pr-2 py-2 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 font-heading font-bold text-xs uppercase tracking-wider hover:opacity-95 active:scale-[0.98] transition-[transform,opacity] duration-200"
+                className="ygt-btn-bounce group inline-flex items-center gap-2.5 pl-5 pr-2 py-2 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 font-heading font-bold text-xs uppercase tracking-wider hover:opacity-95"
               >
                 <span>Crear Primera Dimensión</span>
                 <span className="w-6 h-6 rounded-full bg-white/15 dark:bg-neutral-950/10 flex items-center justify-center">
@@ -432,60 +423,140 @@ export default function OverviewWorkspace() {
               <div className="space-y-2.5">
                 {pendingTasks.map((task) => {
                   const isBusy = evaluatingId === task.id;
+                  const isCampusTask = Boolean(
+                    task.campusTaskKey ||
+                      task.moodleUrl ||
+                      task.professor ||
+                      task.courseName ||
+                      /^\[[^\]]+\]/.test(String(task.title || ""))
+                  );
+                  const p = isCampusTask ? getTaskCompactPresentation(task) : null;
+                  const isExpanded = Boolean(expandedAgendaIds[task.id]);
+
                   return (
                     <div
                       key={task.id}
-                      className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/65 border border-neutral-200/70 dark:border-white/[0.07]"
+                      className="p-3.5 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/65 border border-neutral-200/70 dark:border-white/[0.07] space-y-2.5"
                     >
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs sm:text-sm font-semibold text-neutral-950 dark:text-white truncate">
-                          {task.title}
-                        </p>
-                        <p className="text-[11px] font-sans text-neutral-500 dark:text-neutral-400 truncate tabular-nums">
-                          {task.facetName || "Dimensión general"}
-                          {task.dueDate ? ` · ${task.dueDate}` : ""}
-                        </p>
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          {p ? (
+                            <p className="text-xs sm:text-sm font-rounded font-semibold text-neutral-950 dark:text-white truncate">
+                              <span className="font-bold text-cyan-700 dark:text-cyan-400">
+                                {p.courseAbbr};
+                              </span>{" "}
+                              <span>{p.generalConcept}</span>
+                            </p>
+                          ) : (
+                            <p className="text-xs sm:text-sm font-semibold text-neutral-950 dark:text-white truncate">
+                              {task.title}
+                            </p>
+                          )}
+                          <p className="text-[11px] font-rounded text-neutral-500 dark:text-neutral-400 truncate tabular-nums">
+                            {p
+                              ? p.dueFormatted
+                              : `${task.facetName || "Dimensión general"}${
+                                  task.dueDate ? ` · ${task.dueDate}` : ""
+                                }`}
+                          </p>
+                        </div>
+
+                        {/* Más info + Evaluación Rápida en un Toque */}
+                        <div
+                          className="flex items-center gap-1.5 shrink-0"
+                          role="group"
+                          aria-label={`Evaluar ${task.title}`}
+                        >
+                          {p && (
+                            <button
+                              type="button"
+                              onClick={() => toggleAgendaInfo(task.id)}
+                              className="ygt-glass-btn min-h-[28px] px-2.5 py-1 text-[11px] font-rounded font-semibold"
+                            >
+                              {isExpanded ? "Ocultar info" : "Más info"}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              handleQuickEvaluate(task.id, "completed")
+                            }
+                            title="Completada (100%)"
+                            aria-label="Completada"
+                            className="ygt-glass-icon-btn ygt-glass-pill-success w-8 h-8"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleQuickEvaluate(task.id, "half")}
+                            title="Parcial (50%)"
+                            aria-label="Parcial"
+                            className="ygt-glass-icon-btn ygt-glass-pill-warn w-8 h-8"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleQuickEvaluate(task.id, "missed")}
+                            title="Fallida (0%)"
+                            aria-label="Fallida"
+                            className="ygt-glass-icon-btn ygt-glass-pill-danger w-8 h-8"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
 
-                      {/* Evaluación Rápida en un Toque */}
-                      <div
-                        className="flex items-center gap-1.5 shrink-0"
-                        role="group"
-                        aria-label={`Evaluar ${task.title}`}
-                      >
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() =>
-                            handleQuickEvaluate(task.id, "completed")
-                          }
-                          title="Completada (100%)"
-                          aria-label="Completada"
-                          className="ygt-glass-icon-btn ygt-glass-pill-success w-8 h-8"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleQuickEvaluate(task.id, "half")}
-                          title="Parcial (50%)"
-                          aria-label="Parcial"
-                          className="ygt-glass-icon-btn ygt-glass-pill-warn w-8 h-8"
-                        >
-                          <Minus className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleQuickEvaluate(task.id, "missed")}
-                          title="Fallida (0%)"
-                          aria-label="Fallida"
-                          className="ygt-glass-icon-btn ygt-glass-pill-danger w-8 h-8"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                      {p && isExpanded && (
+                        <div className="pt-2.5 border-t border-neutral-200/70 dark:border-white/[0.08] grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-rounded text-neutral-600 dark:text-neutral-300">
+                          <div>
+                            <span className="font-bold uppercase tracking-wider text-[10px] text-neutral-400 block">
+                              Asignatura en el Aula
+                            </span>
+                            <p className="font-medium text-neutral-900 dark:text-white">
+                              {p.rawCourseName}
+                            </p>
+                          </div>
+                          <div>
+                            <span className="font-bold uppercase tracking-wider text-[10px] text-neutral-400 block">
+                              Profesorado
+                            </span>
+                            <p className="font-medium text-neutral-900 dark:text-white">
+                              {p.professor}
+                            </p>
+                          </div>
+                          <div className="sm:col-span-2">
+                            <span className="font-bold uppercase tracking-wider text-[10px] text-neutral-400 block">
+                              Tarea y detalles del Aula
+                            </span>
+                            <p className="font-semibold text-neutral-900 dark:text-white">
+                              {p.rawTaskTitle}
+                            </p>
+                            {p.rawDetails && (
+                              <p className="text-neutral-500 dark:text-neutral-400 leading-relaxed mt-0.5">
+                                {p.rawDetails}
+                              </p>
+                            )}
+                          </div>
+                          {p.moodleUrl && (
+                            <div className="sm:col-span-2 pt-1 flex justify-end">
+                              <a
+                                href={p.moodleUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="ygt-glass-btn min-h-[30px] px-3 py-1 text-[11px] font-rounded font-semibold gap-1.5 text-neutral-900 dark:text-white"
+                              >
+                                <span>Ir a la tarea</span>
+                                <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                              </a>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}

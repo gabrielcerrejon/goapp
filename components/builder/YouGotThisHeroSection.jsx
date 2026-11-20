@@ -23,8 +23,8 @@ export default function YouGotThisHeroSection({
   const isEditMode = mode === "edit";
 
   const content = section?.content || {};
-  const rawTag = content.tag ?? section?.tag ?? "Sistema de Vida y Auditoría de Hábitos";
-  const rawTitle = content.title ?? section?.title ?? "El videojuego de tu vida.";
+  const rawTag = content.tag ?? section?.tag ?? "El videojuego de tu vida";
+  const rawTitle = content.title ?? section?.title ?? "Ponte las p**** pilas.";
   const rawSubtitle = content.subtitle ?? section?.subtitle ?? "Tú eliges en qué niveles subes. Solo para ti. Sin algoritmos de validación externa, sin métricas vacías ni comparación social.";
   const rawManifesto = content.manifesto ?? section?.manifesto ?? "Tú sabes la verdad, tú ves el progreso.";
   const manifestoBadge = content.manifestoBadge ?? section?.manifestoBadge ?? "YOU GOT THIS";
@@ -73,9 +73,9 @@ export default function YouGotThisHeroSection({
           : ""
       }`}
     >
-      {/* ─── 3D ORGANIC CYAN ELEMENT (SUBTLE FLOATING IN PLACE, DESKTOP/TABLET) ─── */}
+      {/* ─── 3D ORGANIC ELEMENT (FLOATING IN BACKGROUND ACROSS MOBILE, TABLET & DESKTOP) ─── */}
       <div
-        className="hidden md:block absolute -right-24 sm:-right-36 md:-right-48 lg:-right-60 xl:-right-72 top-1/2 -translate-y-1/2 w-[650px] sm:w-[780px] md:w-[900px] lg:w-[1050px] xl:w-[1200px] aspect-square pointer-events-none select-none z-0"
+        className="block absolute -right-24 sm:-right-36 md:-right-48 lg:-right-60 xl:-right-72 top-1/2 -translate-y-1/2 w-[480px] sm:w-[780px] md:w-[900px] lg:w-[1050px] xl:w-[1200px] aspect-square pointer-events-none select-none z-0 opacity-50 sm:opacity-75 md:opacity-100"
         aria-hidden="true"
       >
         <div className="relative w-full h-full animate-float-3d">
@@ -110,20 +110,20 @@ export default function YouGotThisHeroSection({
 
         {/* Gran Titular Tipográfico */}
         <div className="ygt-hero-reveal space-y-2 sm:space-y-3">
-          <p className="font-sans text-xs sm:text-sm font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+          <p className="ygt-text-hover font-sans text-xs sm:text-sm font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
             {tag}
           </p>
-          <h1 className="text-4xl sm:text-6xl lg:text-7xl xl:text-8xl font-black font-heading tracking-[-0.04em] uppercase text-neutral-950 dark:text-white leading-[0.94]">
+          <h1 className="ygt-text-hover-heading text-4xl sm:text-6xl lg:text-7xl xl:text-8xl font-black font-heading tracking-[-0.04em] uppercase text-neutral-950 dark:text-white leading-[0.94]">
             {title}
           </h1>
         </div>
 
         {/* Manifiesto y Filosofía Editorial */}
         <div className="ygt-hero-reveal space-y-3 max-w-2xl">
-          <p className="text-base sm:text-xl lg:text-2xl font-light text-neutral-600 dark:text-neutral-200 leading-relaxed tracking-tight">
+          <p className="ygt-text-hover text-base sm:text-xl lg:text-2xl font-light text-neutral-600 dark:text-neutral-200 leading-relaxed tracking-tight">
             {subtitle}
           </p>
-          <p className="font-heading font-black text-lg sm:text-xl lg:text-2xl uppercase tracking-tight text-neutral-950 dark:text-white">
+          <p className="ygt-text-hover-heading font-heading font-black text-lg sm:text-xl lg:text-2xl uppercase tracking-tight text-neutral-950 dark:text-white">
             {manifesto}
           </p>
         </div>
@@ -134,10 +134,10 @@ export default function YouGotThisHeroSection({
             <Link
               href={`/${locale}/account`}
               onClick={isEditMode ? (e) => e.preventDefault() : undefined}
-              className="group relative inline-flex items-center justify-between sm:justify-start gap-5 pl-7 pr-3.5 py-3.5 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 font-heading font-bold text-xs sm:text-sm tracking-wider uppercase shadow-[0_16px_36px_-10px_rgba(0,0,0,0.35)] dark:shadow-[0_16px_36px_-10px_rgba(255,255,255,0.2)] hover:scale-[1.02] active:scale-[0.98] transition-all duration-300"
+              className="ygt-btn-bounce group relative inline-flex items-center justify-between sm:justify-start gap-5 pl-7 pr-3.5 py-3.5 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 font-heading font-bold text-xs sm:text-sm tracking-wider uppercase shadow-[0_16px_36px_-10px_rgba(0,0,0,0.35)] dark:shadow-[0_16px_36px_-10px_rgba(255,255,255,0.2)]"
             >
               <span>{translate("Entrar a mi Área Personal")}</span>
-              <span className="flex items-center justify-center w-9 h-9 rounded-full bg-white/20 dark:bg-neutral-950/10 group-hover:translate-x-1 group-hover:scale-105 transition-all duration-300 shrink-0">
+              <span className="flex items-center justify-center w-9 h-9 rounded-full bg-white/20 dark:bg-neutral-950/10 group-hover:translate-x-1 group-hover:scale-105 transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] shrink-0">
                 <ArrowRight className="w-4 h-4" />
               </span>
             </Link>
@@ -145,7 +145,7 @@ export default function YouGotThisHeroSection({
             <Link
               href={isEditMode ? "#" : `/${locale}${ctaPrimaryUrl}`}
               onClick={isEditMode ? (e) => e.preventDefault() : undefined}
-              className="group relative inline-flex items-center justify-between sm:justify-start gap-4 pl-7 pr-3.5 py-3.5 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 font-heading font-bold text-xs sm:text-sm tracking-wider uppercase shadow-[0_16px_36px_-10px_rgba(0,0,0,0.35)] dark:shadow-[0_16px_36px_-10px_rgba(255,255,255,0.2)] hover:scale-[1.02] active:scale-[0.98] transition-all duration-300"
+              className="ygt-btn-bounce group relative inline-flex items-center justify-between sm:justify-start gap-4 pl-7 pr-3.5 py-3.5 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 font-heading font-bold text-xs sm:text-sm tracking-wider uppercase shadow-[0_16px_36px_-10px_rgba(0,0,0,0.35)] dark:shadow-[0_16px_36px_-10px_rgba(255,255,255,0.2)]"
             >
               <div className="flex items-center gap-3">
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
@@ -156,7 +156,7 @@ export default function YouGotThisHeroSection({
                 </svg>
                 <span>{ctaPrimaryText}</span>
               </div>
-              <span className="flex items-center justify-center w-9 h-9 rounded-full bg-white/20 dark:bg-neutral-950/10 group-hover:translate-x-1 group-hover:scale-105 transition-all duration-300 shrink-0">
+              <span className="flex items-center justify-center w-9 h-9 rounded-full bg-white/20 dark:bg-neutral-950/10 group-hover:translate-x-1 group-hover:scale-105 transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] shrink-0">
                 <ArrowRight className="w-4 h-4" />
               </span>
             </Link>
@@ -165,7 +165,7 @@ export default function YouGotThisHeroSection({
           <a
             href={ctaSecondaryUrl}
             onClick={isEditMode ? (e) => e.preventDefault() : undefined}
-            className="ygt-glass-btn gap-2 px-7 py-3.5 text-xs sm:text-sm font-heading font-semibold uppercase tracking-wider"
+            className="ygt-glass-btn ygt-btn-bounce gap-2 px-7 py-3.5 text-xs sm:text-sm font-heading font-semibold uppercase tracking-wider"
           >
             <span>{ctaSecondaryText}</span>
           </a>
@@ -173,12 +173,12 @@ export default function YouGotThisHeroSection({
 
         {/* Micro-nota de Privacidad y Google Calendar */}
         <div className="ygt-hero-reveal flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] font-sans font-medium text-neutral-600 dark:text-neutral-300 pt-2">
-          <span className="flex items-center gap-1.5">
+          <span className="ygt-text-hover flex items-center gap-1.5">
             <ShieldCheck className="w-3.5 h-3.5 text-neutral-700 dark:text-neutral-200" />
             {note1}
           </span>
           <span className="text-neutral-300 dark:text-neutral-600">•</span>
-          <span className="flex items-center gap-1.5">
+          <span className="ygt-text-hover flex items-center gap-1.5">
             <Calendar className="w-3.5 h-3.5 text-neutral-700 dark:text-neutral-200" />
             {note2}
           </span>

@@ -44,7 +44,7 @@ export default function AccountLayout({ children }) {
   }
 
   return (
-    <div className="flex w-full min-h-screen bg-gradient-to-br from-neutral-50 via-white to-neutral-100 dark:from-[#050811] dark:via-[#070B14] dark:to-[#0A1020] flex-col">
+    <div className="ygt-interactive-typography flex w-full min-h-screen bg-gradient-to-br from-neutral-50 via-white to-neutral-100 dark:from-[#050811] dark:via-[#070B14] dark:to-[#0A1020] flex-col">
       <AccountTopNav />
       <main className="w-full flex-1 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {children}

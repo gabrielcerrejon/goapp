@@ -16,6 +16,14 @@ export default function AdminInventoryPage() {
   const [products, setProducts] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.location.replace('/admin');
+    }
+  }, []);
+
+  if (true) return null;
+
   // Filtros y búsqueda
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState('all'); // 'all', 'in_cart', 'low_stock', 'out_of_stock_cart', 'out_of_stock_real', or categoryId
