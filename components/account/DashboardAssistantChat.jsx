@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import toast from "react-hot-toast";
 import { useLocale } from "next-intl";
 import { ArrowUp, Clock, ExternalLink, RotateCcw, Search } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";

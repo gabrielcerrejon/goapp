@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import toast from "react-hot-toast";
 import { getPaymentMethodsRealtime } from "@/services/paymentMethods";
 import { useAuth } from "@/contexts/AuthContext";
 import useI18n from "@/hooks/useI18n";
