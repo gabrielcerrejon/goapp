@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { flushSync } from "react-dom";
 import { usePathname } from "next/navigation";
 import { useAuth } from "./AuthContext";
@@ -16,28 +16,26 @@ import {
 
 const ThemeContext = createContext();
 
-export function ThemeProvider({ children, initialTheme = "system" }) {
+export function ThemeProvider({ children, initialTheme = "light" }) {
   const authContext = useAuth();
   const user = authContext?.user;
   const storeConfig = useStoreConfig();
   const pathname = usePathname();
+  const prevUidRef = useRef(null);
 
   const lightTone = storeConfig?.themeLightTone || "#ffffff";
   const darkTone = storeConfig?.themeDarkTone || "#09090b";
 
   // 1. Estado inicial del tema ('light' | 'dark' | 'system')
+  // El tema claro es siempre el preset para visitantes y usuarios salvo cambio expreso en su perfil.
   const [theme, setThemeState] = useState(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("store_theme");
       if (saved && ["light", "dark", "system"].includes(saved)) {
         return saved;
       }
-      const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(navigator.userAgent) || window.innerWidth <= 768;
-      if (isMobile) {
-        return "dark";
-      }
     }
-    return initialTheme;
+    return initialTheme && ["light", "dark", "system"].includes(initialTheme) ? initialTheme : "light";
   });
 
   // 1b. Estado del color favorito / identidad visual (6 colores, azul como base)
@@ -59,18 +57,17 @@ export function ThemeProvider({ children, initialTheme = "system" }) {
 
   // 2. Estado resuelto del tema ('light' | 'dark')
   const [resolvedTheme, setResolvedTheme] = useState(() => {
+    const fallbackTheme = initialTheme && ["light", "dark", "system"].includes(initialTheme) ? initialTheme : "light";
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("store_theme");
-      const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(navigator.userAgent) || window.innerWidth <= 768;
-      if (!saved && isMobile) return "dark";
-      if (saved === "dark") return "dark";
-      if (saved === "light") return "light";
-      if (theme === "dark") return "dark";
-      if (theme === "light") return "light";
-      if (isMobile) return "dark";
-      return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      const effectiveChoice = (saved && ["light", "dark", "system"].includes(saved)) ? saved : fallbackTheme;
+      if (effectiveChoice === "dark") return "dark";
+      if (effectiveChoice === "light") return "light";
+      if (effectiveChoice === "system") {
+        return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
     }
-    return initialTheme === "dark" ? "dark" : "light";
+    return fallbackTheme === "dark" ? "dark" : "light";
   });
 
   // 3. Función auxiliar para aplicar las clases CSS y variables del tema al documento
@@ -314,22 +311,50 @@ export function ThemeProvider({ children, initialTheme = "system" }) {
     };
   }, [applyThemeToDOM, applyAccentToDOM]);
 
-  // 9. Sincronizar preferencia guardada del perfil del usuario si existe
+  // 9. Sincronizar preferencia guardada del perfil del usuario si existe;
+  //    si el usuario no tiene tema guardado en su perfil o cierra sesión, el preset es 'light'.
   useEffect(() => {
-    if (!user?.uid) return;
+    if (!user?.uid) {
+      if (prevUidRef.current) {
+        prevUidRef.current = null;
+        setThemeState("light");
+        setResolvedTheme("light");
+        applyThemeToDOM("light");
+        if (typeof window !== "undefined") {
+          localStorage.removeItem("store_theme");
+          document.cookie = "store_theme=; path=/; max-age=0; SameSite=Lax";
+        }
+      }
+      return;
+    }
 
+    prevUidRef.current = user.uid;
     let unsubscribe;
     try {
       unsubscribe = getUserRealtime(user.uid, (userData) => {
-        if (userData?.theme && ["light", "dark", "system"].includes(userData.theme)) {
-          setThemeState(userData.theme);
-          let effective = userData.theme;
-          if (userData.theme === "system") {
-            effective = typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-          }
-          setResolvedTheme(effective);
-          applyThemeToDOM(effective);
+        if (!userData) return;
+
+        const hasExplicitProfileTheme = userData.theme && ["light", "dark", "system"].includes(userData.theme);
+        const profileTheme = hasExplicitProfileTheme ? userData.theme : "light";
+
+        setThemeState(profileTheme);
+        let effective = profileTheme;
+        if (profileTheme === "system") {
+          effective = typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
         }
+        setResolvedTheme(effective);
+        applyThemeToDOM(effective);
+
+        if (typeof window !== "undefined") {
+          if (hasExplicitProfileTheme) {
+            localStorage.setItem("store_theme", userData.theme);
+            document.cookie = `store_theme=${userData.theme}; path=/; max-age=31536000; SameSite=Lax`;
+          } else {
+            localStorage.removeItem("store_theme");
+            document.cookie = "store_theme=; path=/; max-age=0; SameSite=Lax";
+          }
+        }
+
         if (userData?.accentColor && VALID_ACCENT_COLOR_IDS.includes(userData.accentColor)) {
           setAccentColorState(userData.accentColor);
           applyAccentToDOM(userData.accentColor);

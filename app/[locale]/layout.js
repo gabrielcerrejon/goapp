@@ -200,8 +200,9 @@ export default async function RootLayout({ children, params }) {
     },
   };
 
-  const savedTheme = initialStoreConfig.defaultTheme || 'dark';
-  const isDarkInitial = savedTheme === 'dark';
+  // El tema claro es siempre el preset para visitantes y usuarios salvo cambio expreso en su perfil
+  const savedTheme = 'light';
+  const isDarkInitial = false;
 
   const messages = await getMessages();
 
@@ -248,14 +249,14 @@ export default async function RootLayout({ children, params }) {
                     document.documentElement.style.colorScheme = 'light';
                     return;
                   }
-                  var isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(navigator.userAgent) || (window.innerWidth <= 768);
                   var storedTheme = localStorage.getItem('store_theme');
                   var cookieMatch = document.cookie.match(/(?:^|; )store_theme=([^;]*)/);
                   var cookieTheme = cookieMatch ? decodeURIComponent(cookieMatch[1]) : null;
                   var userExplicitChoice = storedTheme || cookieTheme;
-                  var saved = userExplicitChoice || (isMobile ? 'dark' : '${savedTheme}');
+                  var isValidChoice = userExplicitChoice === 'light' || userExplicitChoice === 'dark' || userExplicitChoice === 'system';
+                  var saved = isValidChoice ? userExplicitChoice : '${savedTheme}';
                   var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-                  var isDark = saved === 'dark' || (saved === 'system' && (isMobile ? true : prefersDark)) || (isMobile && !userExplicitChoice);
+                  var isDark = saved === 'dark' || (saved === 'system' && prefersDark);
                   var lightTone = '${initialStoreConfig.themeLightTone || "#ffffff"}';
                   var darkTone = '${initialStoreConfig.themeDarkTone || "#09090b"}';
                   if (isDark) {

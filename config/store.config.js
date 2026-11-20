@@ -241,7 +241,7 @@ const defaultStoreConfig = {
   currency: "eur",
   locale: "es-ES",
   country: "ES",
-  defaultTheme: "dark",
+  defaultTheme: "light",
   mainBgColor: "#0A0E17",
   themeLightTone: "#F3F4F6",
   themeDarkTone: "#0A0E17",

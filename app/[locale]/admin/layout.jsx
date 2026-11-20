@@ -39,7 +39,7 @@ export default function AdminLayout({ children }) {
     return () => {
       // Al salir del área de administración, restaurar el tema configurado para la tienda
       try {
-        const saved = localStorage.getItem('store_theme') || 'system';
+        const saved = localStorage.getItem('store_theme') || 'light';
         const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
         const isDark = saved === 'dark' || (saved === 'system' && prefersDark);
         if (isDark) {
