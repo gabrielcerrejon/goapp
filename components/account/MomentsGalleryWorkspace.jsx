@@ -17,6 +17,8 @@ import {
   X,
   Lock,
   ShieldCheck,
+  RefreshCw,
+  Image as ImageIcon,
 } from "lucide-react";
 
 const MONTH_NAMES_ES = [
@@ -146,34 +148,84 @@ async function compressImageFile(file) {
  */
 function MomentPhoto({ moment, alt, className }) {
   const [src, setSrc] = useState(moment.photoUrl || "");
+  const [status, setStatus] = useState(moment.photoUrl ? "loaded" : "loading"); // 'loading' | 'loaded' | 'error'
+  const [retryIndex, setRetryIndex] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     if (moment.photoUrl) {
       setSrc(moment.photoUrl);
+      setStatus("loaded");
       return undefined;
     }
     if (!moment.photoPath) {
       setSrc("");
+      setStatus("error");
       return undefined;
     }
+
+    setStatus("loading");
+
+    // Timeout de seguridad: si tras 8 segundos no responde, evitar carga infinita
+    const safetyTimer = setTimeout(() => {
+      if (!cancelled && status === "loading") {
+        setStatus("error");
+      }
+    }, 8000);
+
     getMomentPhotoObjectUrl(moment.photoPath)
       .then((url) => {
-        if (!cancelled) setSrc(url);
+        if (cancelled) return;
+        clearTimeout(safetyTimer);
+        if (url) {
+          setSrc(url);
+        } else {
+          setStatus("error");
+        }
       })
       .catch(() => {
-        if (!cancelled) setSrc("");
+        if (cancelled) return;
+        clearTimeout(safetyTimer);
+        setStatus("error");
       });
+
     return () => {
       cancelled = true;
+      clearTimeout(safetyTimer);
     };
-  }, [moment.photoUrl, moment.photoPath]);
+  }, [moment.photoUrl, moment.photoPath, retryIndex]);
 
-  if (!src) {
+  if (status === "error") {
+    return (
+      <div className="w-full h-full flex flex-col items-center justify-center p-3 bg-neutral-100 dark:bg-neutral-950 text-neutral-400 gap-1.5">
+        <ImageIcon className="w-6 h-6 opacity-40" />
+        <span className="text-[10px] font-sans font-medium text-center">Foto no disponible</span>
+        <button
+          type="button"
+          onClick={() => setRetryIndex((i) => i + 1)}
+          className="text-[10px] font-heading font-bold uppercase underline underline-offset-2 hover:text-neutral-900 dark:hover:text-white transition-colors cursor-pointer inline-flex items-center gap-1"
+        >
+          <RefreshCw className="w-2.5 h-2.5" />
+          <span>Reintentar</span>
+        </button>
+      </div>
+    );
+  }
+
+  if (!src || status === "loading") {
     return <div className="w-full h-full animate-pulse bg-neutral-100 dark:bg-neutral-900" />;
   }
+
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt={alt} className={className} />;
+  return (
+    <img
+      src={src}
+      alt={alt}
+      className={className}
+      onLoad={() => setStatus("loaded")}
+      onError={() => setStatus("error")}
+    />
+  );
 }
 
 export default function MomentsGalleryWorkspace() {

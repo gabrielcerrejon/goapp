@@ -12,7 +12,7 @@ import {
   limit,
   writeBatch,
 } from 'firebase/firestore';
-import { ref, uploadBytes, getBlob, deleteObject } from 'firebase/storage';
+import { ref, uploadBytes, getBlob, getDownloadURL, deleteObject } from 'firebase/storage';
 import * as devAdapter from '@/lib/dev/adapter';
 import { isDevMode } from '@/lib/dev/isDevMode';
 
@@ -63,13 +63,21 @@ function sortMoments(items) {
   );
 }
 
-function blobToDataUrl(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = reject;
-    reader.readAsDataURL(blob);
-  });
+async function blobToDataUrl(blob) {
+  if (typeof FileReader !== 'undefined') {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }
+  if (blob && typeof blob.arrayBuffer === 'function') {
+    const buf = await blob.arrayBuffer();
+    const type = blob.type || 'image/jpeg';
+    return `data:${type};base64,${Buffer.from(buf).toString('base64')}`;
+  }
+  return '';
 }
 
 /**
@@ -183,14 +191,32 @@ export function getMomentsRealtime(uid, callback, onError) {
 const photoUrlCache = new Map();
 
 /**
- * Descarga la foto privada y devuelve un object URL local. Cacheado en memoria.
+ * Descarga la foto privada y devuelve su URL utilizable en un tag <img>. Cacheado en memoria.
+ * Intenta primero getDownloadURL (URL pública con token directo que no sufre de CORS al usarse en <img>).
+ * Si falla, recurre a getBlob como alternativa.
  */
 export async function getMomentPhotoObjectUrl(photoPath) {
   if (!photoPath) return '';
   if (photoUrlCache.has(photoPath)) return photoUrlCache.get(photoPath);
   if (!storage) throw new Error('Firebase Storage no disponible.');
 
-  const promise = getBlob(ref(storage, photoPath)).then((blob) => URL.createObjectURL(blob));
+  const storageRef = ref(storage, photoPath);
+  const promise = (async () => {
+    try {
+      // 1. Preferir URL de descarga directa autenticada (no sufre de bloqueos CORS en <img src>)
+      const downloadUrl = await getDownloadURL(storageRef);
+      if (downloadUrl) return downloadUrl;
+    } catch (dlErr) {
+      // 2. Fallback a getBlob si downloadURL falla
+      try {
+        const blob = await getBlob(storageRef);
+        return URL.createObjectURL(blob);
+      } catch (blobErr) {
+        throw new Error(dlErr?.message || blobErr?.message || 'No se pudo obtener la foto');
+      }
+    }
+  })();
+
   photoUrlCache.set(photoPath, promise);
   try {
     const url = await promise;
@@ -289,6 +315,15 @@ export async function createMoment(uid, momentData) {
   if (momentData.photoBlob) {
     if (!storage) throw new Error('Firebase Storage no disponible.');
     photoPath = photoPathFor(uid, id);
+    // Pre-cachear el Object URL en memoria inmediatamente para que la UI
+    // muestre la foto al instante tras guardar, sin esperar descarga remota.
+    try {
+      const localUrl = URL.createObjectURL(momentData.photoBlob);
+      photoUrlCache.set(photoPath, Promise.resolve(localUrl));
+    } catch (_) {
+      /* noop */
+    }
+
     await withTimeout(
       uploadBytes(ref(storage, photoPath), momentData.photoBlob, {
         contentType: 'image/jpeg',

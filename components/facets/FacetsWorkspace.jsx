@@ -155,7 +155,17 @@ export default function FacetsWorkspace() {
   const [taskFormTitle, setTaskFormTitle] = useState('');
   const [taskFormDesc, setTaskFormDesc] = useState('');
   const [taskFormFacetId, setTaskFormFacetId] = useState('');
+  const [taskFormElementId, setTaskFormElementId] = useState('');
   const [taskFormStatus, setTaskFormStatus] = useState('pending');
+
+  // Edit Task Modal State
+  const [isEditTaskModalOpen, setIsEditTaskModalOpen] = useState(false);
+  const [editingTaskId, setEditingTaskId] = useState(null);
+  const [editTaskTitle, setEditTaskTitle] = useState('');
+  const [editTaskDesc, setEditTaskDesc] = useState('');
+  const [editTaskFacetId, setEditTaskFacetId] = useState('');
+  const [editTaskElementId, setEditTaskElementId] = useState('');
+  const [editTaskStatus, setEditTaskStatus] = useState('pending');
 
   // Task filter state
   const [taskFilter, setTaskFilter] = useState('all'); // 'all' | 'pending' | 'completed' | 'half' | 'missed'
@@ -276,21 +286,17 @@ export default function FacetsWorkspace() {
 
     setSubmitting(true);
     try {
+      const payload = {
+        name: elementFormName.trim(),
+        photo: (elementFormPhoto || '').trim(),
+        level: Math.max(1, Number(elementFormLevel) || 1),
+        notes: (elementFormNotes || '').trim(),
+      };
       if (editingElementId) {
-        await updateElement(selectedFacet.id, editingElementId, {
-          name: elementFormName.trim(),
-          photo: elementFormPhoto.trim(),
-          level: Number(elementFormLevel) || 1,
-          notes: elementFormNotes.trim(),
-        });
+        await updateElement(selectedFacet.id, editingElementId, payload);
         toast.success('Elemento actualizado.');
       } else {
-        await addElement(selectedFacet.id, {
-          name: elementFormName.trim(),
-          photo: elementFormPhoto.trim(),
-          level: Number(elementFormLevel) || 1,
-          notes: elementFormNotes.trim(),
-        });
+        await addElement(selectedFacet.id, payload);
         toast.success('Elemento añadido a la dimensión.');
       }
       setIsElementModalOpen(false);
@@ -433,37 +439,82 @@ export default function FacetsWorkspace() {
     setSubmitting(true);
     try {
       const targetFacet = facets.find(f => f.id === taskFormFacetId);
+      const targetElement = targetFacet?.elements?.find(el => el.id === taskFormElementId);
       const newTask = await createTask({
         title: taskFormTitle.trim(),
         description: taskFormDesc.trim(),
         status: taskFormStatus,
         facetId: targetFacet?.id || '',
         facetName: targetFacet?.name || '',
+        elementId: targetElement?.id || '',
+        elementName: targetElement?.name || '',
         source: 'manual',
         date: new Date().toISOString()
       });
 
-      // Procesar automáticamente con Groq AI usando las facetas visibles (incluso si hay 0 facetas -> buzón)
-      processTaskWithGroq(newTask, facets)
-        .then((res) => {
-          if (res?.connected && res.needsFacetInbox) {
-            toast(
-              `Sin colección compatible · Guardada en el buzón IA ("${
-                res.suggestion?.name || 'Nueva colección'
-              }")`
-            );
-          }
-        })
-        .catch(() => {});
+      // Procesar automáticamente con Groq AI usando las facetas visibles si no se eligió manualmente
+      if (!targetFacet) {
+        processTaskWithGroq(newTask, facets)
+          .then((res) => {
+            if (res?.connected && res.needsFacetInbox) {
+              toast(
+                `Sin colección compatible · Guardada en el buzón IA ("${
+                  res.suggestion?.name || 'Nueva colección'
+                }")`
+              );
+            }
+          })
+          .catch(() => {});
+      }
 
       toast.success('Tarea creada correctamente.');
       setIsTaskModalOpen(false);
       setTaskFormTitle('');
       setTaskFormDesc('');
       setTaskFormFacetId('');
+      setTaskFormElementId('');
       setTaskFormStatus('pending');
     } catch (err) {
       toast.error(err.message || 'Error al crear la tarea.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleOpenEditTask = (task) => {
+    setEditingTaskId(task.id);
+    setEditTaskTitle(task.title || '');
+    setEditTaskDesc(task.description || '');
+    setEditTaskFacetId(task.facetId || '');
+    setEditTaskElementId(task.elementId || '');
+    setEditTaskStatus(task.status || 'pending');
+    setIsEditTaskModalOpen(true);
+  };
+
+  const handleSaveEditTask = async (e) => {
+    e.preventDefault();
+    if (!editTaskTitle.trim()) {
+      toast.error('El título de la tarea es obligatorio.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const targetFacet = facets.find(f => f.id === editTaskFacetId);
+      const targetElement = targetFacet?.elements?.find(el => el.id === editTaskElementId);
+      await updateTask(editingTaskId, {
+        title: editTaskTitle.trim(),
+        description: editTaskDesc.trim(),
+        status: editTaskStatus,
+        facetId: targetFacet?.id || '',
+        facetName: targetFacet?.name || '',
+        elementId: targetElement?.id || '',
+        elementName: targetElement?.name || '',
+      });
+      toast.success('Tarea y asignación de dimensión actualizadas.');
+      setIsEditTaskModalOpen(false);
+      setEditingTaskId(null);
+    } catch (err) {
+      toast.error(err.message || 'Error al actualizar la tarea.');
     } finally {
       setSubmitting(false);
     }
@@ -1524,6 +1575,16 @@ export default function FacetsWorkspace() {
 
                         <button
                           type="button"
+                          onClick={() => handleOpenEditTask(task)}
+                          className="p-1 hover:text-cyan-600 dark:hover:text-cyan-400 text-neutral-400 transition-colors cursor-pointer"
+                          title="Editar tarea y dimensión / colección"
+                          aria-label="Editar tarea"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+
+                        <button
+                          type="button"
                           onClick={() => handleDeleteTask(task.id)}
                           className="p-1 hover:text-red-600 text-neutral-400 transition-colors cursor-pointer"
                           title="Eliminar tarea"
@@ -1703,7 +1764,7 @@ export default function FacetsWorkspace() {
                       URL de Foto (Opcional)
                     </label>
                     <input
-                      type="url"
+                      type="text"
                       placeholder="https://..."
                       value={elementFormPhoto}
                       onChange={(e) => setElementFormPhoto(e.target.value)}
@@ -1796,14 +1857,17 @@ export default function FacetsWorkspace() {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-neutral-500 uppercase tracking-wider mb-1.5">
                       Asignar Dimensión
                     </label>
                     <select
                       value={taskFormFacetId}
-                      onChange={(e) => setTaskFormFacetId(e.target.value)}
+                      onChange={(e) => {
+                        setTaskFormFacetId(e.target.value);
+                        setTaskFormElementId('');
+                      }}
                       className="w-full rounded-xl px-3 py-2.5 border border-neutral-300 dark:border-neutral-700 bg-background text-neutral-900 dark:text-white"
                     >
                       <option value="">Auto (VAXUR AI)</option>
@@ -1812,6 +1876,29 @@ export default function FacetsWorkspace() {
                       ))}
                     </select>
                   </div>
+
+                  {(() => {
+                    const chosenFacet = facets.find((f) => f.id === taskFormFacetId);
+                    const facetElems = Array.isArray(chosenFacet?.elements) ? chosenFacet.elements : [];
+                    if (!taskFormFacetId || facetElems.length === 0) return null;
+                    return (
+                      <div>
+                        <label className="block text-neutral-500 uppercase tracking-wider mb-1.5">
+                          Colección / Elemento
+                        </label>
+                        <select
+                          value={taskFormElementId}
+                          onChange={(e) => setTaskFormElementId(e.target.value)}
+                          className="w-full rounded-xl px-3 py-2.5 border border-neutral-300 dark:border-neutral-700 bg-background text-neutral-900 dark:text-white"
+                        >
+                          <option value="">Sin elemento específico</option>
+                          {facetElems.map((el) => (
+                            <option key={el.id} value={el.id}>{el.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })()}
 
                   <div>
                     <label className="block text-neutral-500 uppercase tracking-wider mb-1.5">
@@ -1851,6 +1938,135 @@ export default function FacetsWorkspace() {
           </div>
         </div>
       )}
+      {/* ============================================================== */}
+      {/* MODAL: EDITAR TAREA & ASIGNACIÓN DE DIMENSIÓN / COLECCIÓN */}
+      {/* ============================================================== */}
+      {isEditTaskModalOpen && (
+        <div className="ygt-backdrop-enter fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm">
+          <div className="ygt-modal-enter ygt-bezel-shell w-full max-w-md bg-neutral-100/90 dark:bg-neutral-900/90 border border-neutral-200 dark:border-white/15 shadow-2xl">
+            <div className="ygt-bezel-core bg-background p-6 space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-neutral-200 dark:border-neutral-800">
+                <h3 className="font-heading text-sm font-black uppercase tracking-wider text-neutral-950 dark:text-white">
+                  Editar Tarea
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setIsEditTaskModalOpen(false)}
+                  className="ygt-glass-icon-btn w-8 h-8 text-neutral-500 dark:text-neutral-300"
+                  aria-label="Cerrar modal"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveEditTask} className="space-y-4 font-sans text-xs">
+                <div>
+                  <label className="block text-neutral-500 uppercase tracking-wider mb-1.5">
+                    Título de la Tarea *
+                  </label>
+                  <input
+                    type="text"
+                    value={editTaskTitle}
+                    onChange={(e) => setEditTaskTitle(e.target.value)}
+                    required
+                    autoFocus
+                    className="w-full rounded-xl px-3.5 py-2.5 border border-neutral-300 dark:border-neutral-700 bg-neutral-50/70 dark:bg-neutral-950/60 text-neutral-900 dark:text-white focus:outline-none focus:border-neutral-950 dark:focus:border-white transition-colors"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-neutral-500 uppercase tracking-wider mb-1.5">
+                    Descripción (Opcional)
+                  </label>
+                  <textarea
+                    rows="2"
+                    value={editTaskDesc}
+                    onChange={(e) => setEditTaskDesc(e.target.value)}
+                    className="w-full rounded-xl px-3.5 py-2.5 border border-neutral-300 dark:border-neutral-700 bg-neutral-50/70 dark:bg-neutral-950/60 text-neutral-900 dark:text-white focus:outline-none focus:border-neutral-950 dark:focus:border-white resize-none"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-neutral-500 uppercase tracking-wider mb-1.5">
+                      Dimensión / Faceta
+                    </label>
+                    <select
+                      value={editTaskFacetId}
+                      onChange={(e) => {
+                        setEditTaskFacetId(e.target.value);
+                        setEditTaskElementId('');
+                      }}
+                      className="w-full rounded-xl px-3 py-2.5 border border-neutral-300 dark:border-neutral-700 bg-background text-neutral-900 dark:text-white"
+                    >
+                      <option value="">Sin dimensión</option>
+                      {facets.map((f) => (
+                        <option key={f.id} value={f.id}>{f.name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {(() => {
+                    const chosenFacet = facets.find((f) => f.id === editTaskFacetId);
+                    const facetElems = Array.isArray(chosenFacet?.elements) ? chosenFacet.elements : [];
+                    if (!editTaskFacetId || facetElems.length === 0) return null;
+                    return (
+                      <div>
+                        <label className="block text-neutral-500 uppercase tracking-wider mb-1.5">
+                          Colección / Elemento
+                        </label>
+                        <select
+                          value={editTaskElementId}
+                          onChange={(e) => setEditTaskElementId(e.target.value)}
+                          className="w-full rounded-xl px-3 py-2.5 border border-neutral-300 dark:border-neutral-700 bg-background text-neutral-900 dark:text-white"
+                        >
+                          <option value="">Sin elemento específico</option>
+                          {facetElems.map((el) => (
+                            <option key={el.id} value={el.id}>{el.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })()}
+
+                  <div>
+                    <label className="block text-neutral-500 uppercase tracking-wider mb-1.5">
+                      Estado
+                    </label>
+                    <select
+                      value={editTaskStatus}
+                      onChange={(e) => setEditTaskStatus(e.target.value)}
+                      className="w-full rounded-xl px-3 py-2.5 border border-neutral-300 dark:border-neutral-700 bg-background text-neutral-900 dark:text-white"
+                    >
+                      <option value="pending">Pendiente</option>
+                      <option value="completed">✓ Completada</option>
+                      <option value="half">➖ Medio / Naranja</option>
+                      <option value="missed">✗ Omitida / No</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsEditTaskModalOpen(false)}
+                    className="ygt-glass-btn px-4 py-2 text-xs font-heading font-bold uppercase tracking-wider"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="px-5 py-2 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 font-heading font-bold uppercase hover:opacity-95 active:scale-[0.98] disabled:opacity-50 transition-[transform,opacity] cursor-pointer"
+                  >
+                    {submitting ? 'Guardando...' : 'Guardar Cambios'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }
