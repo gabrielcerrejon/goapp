@@ -110,8 +110,8 @@ describe("Daily today-agenda mobile notifications & per-user scoping", () => {
     const now = new Date("2026-11-20T09:00:00Z");
     const todayMadrid = getDateStrInMadrid(now);
     const tasks = [
-      { id: "t-regular-today", title: "Clase Redes", status: "pending", isImportant: false, dueDate: todayMadrid, startIso: `${todayMadrid}T10:30:00+01:00` },
-      { id: "t-imp-today", title: "Entrega TFG", status: "pending", isImportant: true, dueDate: todayMadrid },
+      { id: "t-regular-today", title: "Clase Redes", elementName: "Redes", status: "pending", isImportant: false, dueDate: todayMadrid, startIso: `${todayMadrid}T10:30:00+01:00` },
+      { id: "t-imp-today", title: "Entrega TFG", elementName: "Aerodinámica", status: "pending", isImportant: true, dueDate: todayMadrid },
       { id: "t-done-today", title: "Completada", status: "completed", isImportant: true, dueDate: todayMadrid },
       { id: "t-future-regular", title: "Próxima semana", status: "pending", isImportant: false, dueDate: "2026-11-29" },
       { id: "t-faculty-hidden", title: "Interna", status: "pending", isImportant: true, isFacultyInternal: true, dueDate: todayMadrid },
@@ -121,9 +121,8 @@ describe("Daily today-agenda mobile notifications & per-user scoping", () => {
     expect(selected.map((t) => t.id)).toEqual(["t-imp-today", "t-regular-today"]);
 
     const payload = buildDailyAgendaNotificationPayload(selected, "es-ES");
-    expect(payload.title).toContain("Hoy tienes 2 tareas en tu agenda");
-    expect(payload.body).toContain("Entrega TFG");
-    expect(payload.body).toContain("Clase Redes");
+    expect(payload.title).toBe("Entrega TFG (Aerodinámica)");
+    expect(payload.body).toBe("Entrega TFG (Aerodinámica)\nClase Redes (Redes)");
     expect(payload.url).toBe("/es-ES/account/calendar?view=agenda");
   });
 

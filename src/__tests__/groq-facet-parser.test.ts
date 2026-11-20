@@ -114,6 +114,23 @@ describe('Groq Facet Parser & Progression Engine', () => {
     expect(suggestion.subfacetName).toBe('Ahorro mensual');
   });
 
+  it('no asocia solo a la faceta "Universidad" si la subfaceta ("Aerodinámica") no existe: queda para notificaciones', () => {
+    const userFacets = [
+      {
+        id: 'f_uni',
+        name: 'Universidad',
+        elements: [{ id: 'el_alg', name: 'Álgebra Lineal y Geometría', level: 2 }],
+      },
+    ];
+    const parsed = parseGroqResponse('universidad, aerodinámica.');
+    const matched = matchAssociations(parsed.pairs, userFacets);
+
+    expect(matched).toEqual([]);
+    const suggestion = buildSuggestedFacetFallback({ title: 'Práctica de túnel de viento' }, parsed);
+    expect(suggestion.name).toBe('Universidad');
+    expect(suggestion.subfacetName).toBe('Aerodinámica');
+  });
+
   it('calcula correctamente el delta de progreso (+1), neutro (0) y caída (-1)', () => {
     expect(calculateProgressionDelta('completed')).toBe(1);
     expect(calculateProgressionDelta('half')).toBe(0);

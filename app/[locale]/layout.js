@@ -225,7 +225,7 @@ export default async function RootLayout({ children, params }) {
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="apple-mobile-web-app-title" content={title} />
+        <meta name="apple-mobile-web-app-title" content={storeName} />
 
         {/* Structured Data (Schema.org JSON-LD for Google & GEO) */}
         <script

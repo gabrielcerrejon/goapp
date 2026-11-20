@@ -322,8 +322,8 @@ export default function useTasks() {
       const primary = associations[0] || null;
       const prevAppliedDelta = Number(effectiveTask.appliedDelta) || 0;
 
-      // Caso A: Existe al menos una faceta/subfaceta coincidente -> asociar y aplicar delta (+1 / 0 / -1)
-      if (associations.length > 0 && primary?.facetId) {
+      // Caso A: Existe al menos una subfaceta coincidente -> asociar y aplicar delta (+1 / 0 / -1)
+      if (associations.length > 0 && primary?.facetId && primary?.elementId) {
         const deltaToApply = progressDelta - prevAppliedDelta;
         let appliedChanges = [];
         if (deltaToApply !== 0) {
@@ -331,8 +331,8 @@ export default function useTasks() {
         }
 
         const primaryApplied = appliedChanges[0] || null;
-        const resolvedElementId = primary.elementId || primaryApplied?.elementId || effectiveTask.elementId || '';
-        const resolvedElementName = primary.elementName || primaryApplied?.elementName || effectiveTask.elementName || '';
+        const resolvedElementId = primary.elementId || primaryApplied?.elementId || '';
+        const resolvedElementName = primary.elementName || primaryApplied?.elementName || '';
 
         const updatePayload = {
           groqStatus: 'analyzed',
@@ -460,12 +460,23 @@ export default function useTasks() {
         updatedAt: nowIso,
       };
 
-      const createdFacet = await apiCreateFacet(uid, {
-        name: cleanFacetName,
-        description: description ? String(description).trim().slice(0, 1000) : '',
-        order: Array.isArray(currentFacets) ? currentFacets.length : 0,
-        elements: [initialElement],
-      });
+      const existingFacet = (Array.isArray(currentFacets) ? currentFacets : []).find(
+        (f) => String(f?.name || '').trim().toLowerCase() === cleanFacetName.toLowerCase()
+      );
+
+      let createdFacet;
+      if (existingFacet?.id) {
+        const nextElements = [...(Array.isArray(existingFacet.elements) ? existingFacet.elements : []), initialElement];
+        await apiUpdateFacet(uid, existingFacet.id, { elements: nextElements });
+        createdFacet = { ...existingFacet, elements: nextElements };
+      } else {
+        createdFacet = await apiCreateFacet(uid, {
+          name: cleanFacetName,
+          description: description ? String(description).trim().slice(0, 1000) : '',
+          order: Array.isArray(currentFacets) ? currentFacets.length : 0,
+          elements: [initialElement],
+        });
+      }
 
       const canonicalRaw = `${cleanFacetName.toLowerCase()}, ${cleanSubName.toLowerCase()}.`;
       const association = {
@@ -1071,7 +1082,12 @@ export default function useTasks() {
   }, [tasks]);
 
   const facetInboxTasks = useMemo(
-    () => tasks.filter((t) => Boolean(t.needsFacetInbox) && (!t.facetId || !t.elementId)),
+    () =>
+      tasks.filter(
+        (t) =>
+          (Boolean(t.needsFacetInbox) && (!t.facetId || !t.elementId)) ||
+          (Boolean(t.facetId) && !t.elementId)
+      ),
     [tasks]
   );
 
