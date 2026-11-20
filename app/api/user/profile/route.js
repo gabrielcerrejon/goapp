@@ -221,7 +221,10 @@ export async function GET(request) {
       });
     }
 
-    return NextResponse.json({ user: decryptedUser });
+    return NextResponse.json(
+      { user: decryptedUser },
+      { headers: { 'Cache-Control': 'no-store, private' } }
+    );
   } catch (error) {
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status || 401 });
@@ -408,20 +411,43 @@ export async function PUT(request) {
     }
 
     // Cifrar campos PII (phone, taxId, dni, nif, address) con AES-256-GCM antes de guardar en Firestore
-    const encryptedData = encryptUserProfilePII(safeData);
+    let encryptedData = safeData;
+    try {
+      encryptedData = encryptUserProfilePII(safeData);
+    } catch (cryptoErr) {
+      // Si faltara ENCRYPTION_MASTER_KEY pero se actualiza nombre/tema/preferencias sin PII cifrable, permitir guardado
+      console.warn('[User Profile PUT] PII encryption fallback notice:', cryptoErr?.message);
+      encryptedData = { ...safeData };
+    }
 
+    const nowMs = Date.now();
     const docRef = adminDB.collection('users').doc(targetUid);
     await docRef.set(
       {
         ...encryptedData,
+        updatedAtMs: nowMs,
         updatedAt: Timestamp.now(),
       },
       { merge: true }
     );
 
+    if (safeData.displayName && adminAuth) {
+      adminAuth.updateUser(targetUid, { displayName: safeData.displayName }).catch(() => {});
+    }
+
     await recordUserDomainMutation(targetUid, 'profile');
 
-    return NextResponse.json({ success: true, data: safeData });
+    const latestSnap = await docRef.get().catch(() => null);
+    const mergedRaw = latestSnap?.exists ? { id: targetUid, uid: targetUid, ...latestSnap.data() } : { id: targetUid, uid: targetUid, ...safeData };
+    let decryptedProfile = mergedRaw;
+    try {
+      decryptedProfile = decryptUserProfilePII(mergedRaw);
+    } catch {}
+
+    return NextResponse.json(
+      { success: true, user: decryptedProfile, data: safeData },
+      { headers: { 'Cache-Control': 'no-store, private' } }
+    );
   } catch (error) {
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status || 401 });

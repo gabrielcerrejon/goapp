@@ -589,97 +589,127 @@ export async function getHomepage(mode = 'published', forceRefresh = false) {
 }
 
 /**
- * Carga de portada para el Editor de Administración basada en configuración local (0 lecturas Firestore).
+ * Carga de portada para el Editor de Administración desde Firestore (`pages/home`).
  */
 export async function getAdminHomepage(user, mode = 'draft') {
-  try {
-    const authUser = user || (typeof window !== 'undefined' && auth?.currentUser);
-    const headers = {};
-    if (authUser && typeof authUser.getIdToken === 'function') {
-      try {
-        const token = await authUser.getIdToken();
-        if (token) headers.Authorization = `Bearer ${token}`;
-      } catch {}
-    }
-    const res = await fetch(`/api/admin/homepage?mode=${mode}`, { headers });
-    if (res.ok) {
-      const data = await res.json();
-      if (data?.page) {
-        return data.page;
-      }
-    }
-  } catch (e) {
-    console.warn('[homepage] Error al obtener portada local de administración:', e?.message);
+  const authUser = user || (typeof window !== 'undefined' && auth?.currentUser);
+  const headers = {};
+  if (authUser && typeof authUser.getIdToken === 'function') {
+    try {
+      const token = await authUser.getIdToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+    } catch {}
   }
 
-  return createDefaultHomePage();
+  const res = await fetch(`/api/admin/homepage?mode=${encodeURIComponent(mode)}`, {
+    headers,
+    cache: 'no-store',
+  });
+
+  if (res.ok) {
+    const data = await res.json();
+    if (data?.page) {
+      return data.page;
+    }
+  }
+
+  // Fallback de lectura directa a Firestore si el endpoint admin devolviera 5xx
+  if (res.status >= 500 && db && !isDevMode()) {
+    try {
+      const snap = await getDoc(doc(db, 'pages', 'home'));
+      if (snap.exists()) {
+        const d = snap.data() || {};
+        const target = mode === 'draft' ? d.draft || d.published : d.published || d.draft;
+        if (target && Array.isArray(target.sections) && target.sections.length > 0) {
+          return normalizePageData(target);
+        }
+      }
+    } catch {}
+  }
+
+  const errJson = await res.json().catch(() => ({}));
+  throw new Error(errJson.error || `No se pudo cargar la portada (${res.status}).`);
+}
+
+async function persistHomepageMutation(action, pageData, user) {
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
+  const isPublish = action === 'publish';
+  const safeNormalized = normalizePageData(pageData);
+  const payloadPage = {
+    ...safeNormalized,
+    status: isPublish ? 'published' : 'draft',
+    updatedAt: now,
+    updatedAtMs: nowMs,
+    ...(isPublish ? { publishedAt: now } : {}),
+  };
+
+  if (isPublish) {
+    delete homepageCacheByMode.published;
+    delete homepageCacheByMode.draft;
+  } else {
+    delete homepageCacheByMode.draft;
+  }
+
+  const authUser = user || (typeof window !== 'undefined' && auth?.currentUser);
+  const headers = { 'Content-Type': 'application/json' };
+  if (authUser && typeof authUser.getIdToken === 'function') {
+    const token = await authUser.getIdToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  }
+
+  const res = await fetch('/api/admin/homepage', {
+    method: 'PUT',
+    headers,
+    cache: 'no-store',
+    body: JSON.stringify({ action, pageData: payloadPage }),
+  }).catch(() => null);
+
+  if (res && res.ok) {
+    const json = await res.json().catch(() => ({}));
+    return json.page || payloadPage;
+  }
+
+  const errStatus = res?.status || 500;
+  const errJson = res ? await res.json().catch(() => ({})) : {};
+
+  // Fallback directo en Firestore cliente para admins si el API devolviera 5xx transitorio
+  if (errStatus >= 500 && db && !isDevMode()) {
+    try {
+      const { setDoc, serverTimestamp } = await import('firebase/firestore');
+      await setDoc(
+        doc(db, 'pages', 'home'),
+        {
+          id: 'home',
+          draft: payloadPage,
+          ...(isPublish ? { published: payloadPage } : {}),
+          updatedAt: now,
+          updatedAtMs: nowMs,
+          serverUpdatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      return payloadPage;
+    } catch (clientErr) {
+      throw new Error(errJson.error || clientErr?.message || 'No se pudo guardar en Firestore.');
+    }
+  }
+
+  throw new Error(errJson.error || `Error al guardar en el servidor (${errStatus}).`);
 }
 
 /**
- * Guarda el borrador de la portada en la configuración local del proyecto (0 escrituras Firestore).
+ * Guarda el borrador de la portada de forma persistente en Firestore.
  */
 export async function saveHomepageDraft(pageData, user) {
-  const now = new Date().toISOString();
-  const draft = { ...pageData, status: 'draft', updatedAt: now };
-
-  try {
-    const authUser = user || (typeof window !== 'undefined' && auth?.currentUser);
-    const headers = { 'Content-Type': 'application/json' };
-    if (authUser && typeof authUser.getIdToken === 'function') {
-      try {
-        const token = await authUser.getIdToken();
-        if (token) headers.Authorization = `Bearer ${token}`;
-      } catch {}
-    }
-    const res = await fetch('/api/admin/homepage', {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify({ action: 'draft', pageData: draft }),
-    });
-    if (res.ok) {
-      return draft;
-    }
-  } catch (err) {
-    console.warn('[saveHomepageDraft] Error guardando borrador local:', err?.message);
-  }
-
-  return draft;
+  return persistHomepageMutation('draft', pageData, user);
 }
 
 /**
- * Publica la portada en la configuración local del proyecto y notifica a la tienda en vivo (0 escrituras Firestore).
+ * Publica la portada de forma persistente en Firestore y notifica a la tienda en vivo.
  */
 export async function publishHomepage(pageData, user) {
-  const now = new Date().toISOString();
-  const published = { ...pageData, status: 'published', publishedAt: now, updatedAt: now };
-
-  delete homepageCacheByMode.published;
-  delete homepageCacheByMode.draft;
-
-  try {
-    const authUser = user || (typeof window !== 'undefined' && auth?.currentUser);
-    const headers = { 'Content-Type': 'application/json' };
-    if (authUser && typeof authUser.getIdToken === 'function') {
-      try {
-        const token = await authUser.getIdToken();
-        if (token) headers.Authorization = `Bearer ${token}`;
-      } catch {}
-    }
-    const res = await fetch('/api/admin/homepage', {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify({ action: 'publish', pageData: published }),
-    });
-    if (res.ok) {
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('homepage-updated', { detail: { page: published } }));
-      }
-      return published;
-    }
-  } catch (err) {
-    console.warn('[publishHomepage] Error publicando portada local:', err?.message);
-  }
-
+  const published = await persistHomepageMutation('publish', pageData, user);
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('homepage-updated', { detail: { page: published } }));
   }

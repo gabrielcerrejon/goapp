@@ -58,7 +58,13 @@ export default function ProfilePage() {
           </p>
         </div>
       </div>
-      <ProfileForm user={user} initialData={userData || (user ? { email: user.email, displayName: user.displayName } : null)} onSubmit={handleSubmit} />
+      <ProfileForm
+        user={user}
+        initialData={
+          userData || (!isLoading && user ? { email: user.email, displayName: user.displayName } : null)
+        }
+        onSubmit={handleSubmit}
+      />
     </div>
   );
 }

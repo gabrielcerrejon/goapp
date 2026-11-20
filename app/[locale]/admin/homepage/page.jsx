@@ -41,6 +41,7 @@ export default function AdminHomepagePage() {
   };
 
   useEffect(() => {
+    if (user === undefined) return;
     fetchPage();
   }, [user]);
 
@@ -49,7 +50,7 @@ export default function AdminHomepagePage() {
     try {
       const saved = await saveHomepageDraft(updatedPage, user);
       setPageData(saved);
-      if (!silent) toast.success('Borrador guardado en config/homepage.json');
+      if (!silent) toast.success('Borrador guardado correctamente en Firestore');
       return saved;
     } catch (e) {
       console.error("[AdminHomepagePage] Error al guardar borrador:", e);

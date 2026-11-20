@@ -38,7 +38,8 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
   });
 
   const [isSaving, setIsSaving] = useState(false);
-  const [isInitialized, setIsInitialized] = useState(false);
+  const isDirtyRef = useRef(false);
+  const lastHydratedSigRef = useRef("");
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const photoInputRef = useRef(null);
   const [showAdminModal, setShowAdminModal] = useState(false);
@@ -144,36 +145,60 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
   };
 
   useEffect(() => {
-    if (initialData && !isInitialized) {
-      setFormData({
-        firstName: initialData.firstName ?? "",
-        lastName: initialData.lastName ?? "",
-        phone: initialData.phone ?? "",
-        country: initialData.country ?? "",
-        currency: initialData.currency || currency || "EUR",
-        language: initialData.language || locale || "es-ES",
-        accentColor: initialData.accentColor || accentColor || DEFAULT_ACCENT_COLOR,
-        avatarUrl: resolveAvatarUrl(initialData.avatarUrl),
-        avatarId: resolveAvatarId(initialData.avatarId, initialData.avatarUrl),
-        preferences: {
-          newsletter: initialData.preferences?.newsletter ?? false,
-          notifications: initialData.preferences?.notifications ?? false,
-        }
-      });
-      setIsInitialized(true);
-    } else if (user && !isInitialized && !initialData) {
-      setFormData((prev) => ({
-        ...prev,
-        firstName: user.displayName?.split(" ")[0] || "",
-        lastName: user.displayName?.split(" ").slice(1).join(" ") || "",
-        currency: currency || "EUR",
-        language: locale || "es-ES",
-        avatarUrl: "",
-        avatarId: "",
-      }));
-      setIsInitialized(true);
-    }
-  }, [initialData, user, isInitialized, currency, locale, accentColor]);
+    const source = initialData || (user ? { email: user.email, displayName: user.displayName } : null);
+    if (!source) return;
+
+    const derivedFirst =
+      source.firstName !== undefined
+        ? source.firstName
+        : source.displayName?.split(" ")[0] || "";
+    const derivedLast =
+      source.lastName !== undefined
+        ? source.lastName
+        : source.displayName?.split(" ").slice(1).join(" ") || "";
+
+    const sig = JSON.stringify({
+      uid: source.uid || source.id || "",
+      firstName: derivedFirst,
+      lastName: derivedLast,
+      phone: source.phone ?? "",
+      country: source.country ?? "",
+      currency: source.currency || "",
+      language: source.language || "",
+      accentColor: source.accentColor || "",
+      avatarId: source.avatarId || "",
+      updatedAtMs: source.updatedAtMs || "",
+    });
+
+    if (sig === lastHydratedSigRef.current || isDirtyRef.current) return;
+
+    lastHydratedSigRef.current = sig;
+    setFormData((prev) => ({
+      ...prev,
+      firstName: derivedFirst ?? "",
+      lastName: derivedLast ?? "",
+      phone: source.phone ?? prev.phone ?? "",
+      country: source.country ?? prev.country ?? "",
+      currency: source.currency || currency || "EUR",
+      language: source.language || locale || "es-ES",
+      accentColor: source.accentColor || accentColor || DEFAULT_ACCENT_COLOR,
+      avatarUrl: resolveAvatarUrl(source.avatarUrl),
+      avatarId: resolveAvatarId(source.avatarId, source.avatarUrl),
+      notificaciones_email:
+        source.notificaciones_email ??
+        source.preferences?.notificaciones_email ??
+        source.preferences?.notifications ??
+        true,
+      preferences: {
+        newsletter: source.preferences?.newsletter ?? false,
+        notifications:
+          source.notificaciones_email ??
+          source.preferences?.notificaciones_email ??
+          source.preferences?.notifications ??
+          true,
+      },
+    }));
+  }, [initialData, user, currency, locale, accentColor]);
 
   const handleSaveAvatar = async (url, id) => {
     const updated = {
@@ -182,6 +207,7 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
       avatarId: id,
     };
     setFormData(updated);
+    isDirtyRef.current = false;
     if (onSubmit) {
       await onSubmit(updated);
     }
@@ -208,6 +234,7 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+    isDirtyRef.current = true;
     setFormData((prev) => ({ ...prev, [name]: value }));
 
     // Si cambia la moneda en el desplegable, aplicar de inmediato a la web
@@ -217,6 +244,7 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
   };
 
   const handleTogglePreference = (key) => {
+    isDirtyRef.current = true;
     setFormData((prev) => {
       const newVal = !prev.preferences?.[key];
       const updated = {
@@ -239,6 +267,8 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
     setIsSaving(true);
     try {
       await onSubmit(formData);
+      isDirtyRef.current = false;
+      lastHydratedSigRef.current = "";
     } finally {
       setIsSaving(false);
     }

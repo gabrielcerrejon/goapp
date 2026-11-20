@@ -10,8 +10,28 @@ const userProfileInFlightByUid = new Map();
 const userProfileSubscribersByUid = new Map();
 const USER_PROFILE_TTL_MS = 60 * 60 * 1000;
 
-function notifyUserProfileUpdated(uid = null) {
+function persistProfileSessionCache(uid, profile) {
+  if (!uid || !profile || typeof window === 'undefined') return;
+  try {
+    sessionStorage.setItem(`user_profile_cache_${uid}`, JSON.stringify(profile));
+  } catch {}
+}
+
+function notifyUserProfileUpdated(uid = null, immediateProfile = null) {
   if (uid) {
+    if (immediateProfile) {
+      userProfileCacheByUid.set(uid, { data: immediateProfile, timestamp: Date.now() });
+      persistProfileSessionCache(uid, immediateProfile);
+      const subs = userProfileSubscribersByUid.get(uid);
+      if (subs) {
+        for (const cb of subs) {
+          try {
+            cb(immediateProfile);
+          } catch {}
+        }
+      }
+      return;
+    }
     userProfileCacheByUid.delete(uid);
     userProfileInFlightByUid.delete(uid);
   } else {
@@ -53,7 +73,7 @@ async function fetchUserProfileShared(uid, authUser, forceRefresh = false) {
       }
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000);
+      const timeoutId = setTimeout(() => controller.abort(), 10000);
 
       const token = await u.getIdToken();
       const res = await fetch('/api/user/profile', {
@@ -70,6 +90,7 @@ async function fetchUserProfileShared(uid, authUser, forceRefresh = false) {
         const json = await res.json().catch(() => ({}));
         if (json.user) {
           userProfileCacheByUid.set(uid, { data: json.user, timestamp: Date.now() });
+          persistProfileSessionCache(uid, json.user);
           return json.user;
         }
       }
@@ -81,6 +102,7 @@ async function fetchUserProfileShared(uid, authUser, forceRefresh = false) {
         if (snap && snap.exists()) {
           const clientData = { id: snap.id, uid, ...snap.data() };
           userProfileCacheByUid.set(uid, { data: clientData, timestamp: Date.now() });
+          persistProfileSessionCache(uid, clientData);
           return clientData;
         }
       }
@@ -252,8 +274,21 @@ export async function updateUserProfile(uid, data, user) {
   const res = await fetch('/api/user/profile', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    cache: 'no-store',
     body: JSON.stringify({ uid, data: safeData }),
   }).catch(() => null);
+
+  const nextDisplayName =
+    safeData.displayName ||
+    (safeData.firstName || safeData.lastName
+      ? `${safeData.firstName || ''} ${safeData.lastName || ''}`.trim()
+      : '');
+
+  if (nextDisplayName && auth?.currentUser && auth.currentUser.uid === uid) {
+    import('firebase/auth')
+      .then(({ updateProfile }) => updateProfile(auth.currentUser, { displayName: nextDisplayName }))
+      .catch(() => {});
+  }
 
   if (!res || !res.ok) {
     const errJson = res ? await res.json().catch(() => ({})) : {};
@@ -267,21 +302,24 @@ export async function updateUserProfile(uid, data, user) {
           const clientSafe = { ...safeData };
           delete clientSafe.permissions;
           delete clientSafe.customClaims;
-          if (clientSafe.firstName || clientSafe.lastName) {
-            clientSafe.displayName = `${clientSafe.firstName || ''} ${clientSafe.lastName || ''}`.trim();
+          delete clientSafe.currency;
+          delete clientSafe.language;
+          delete clientSafe.accentColor;
+          delete clientSafe.avatarId;
+          delete clientSafe.notificaciones_email;
+          delete clientSafe.preferences;
+          if (nextDisplayName) {
+            clientSafe.displayName = nextDisplayName;
           }
           await setDoc(
             doc(db, 'users', uid),
-            { ...clientSafe, updatedAt: serverTimestamp() },
+            { ...clientSafe, updatedAtMs: Date.now(), updatedAt: serverTimestamp() },
             { merge: true }
           );
           const existingCached = userProfileCacheByUid.get(uid)?.data || {};
-          userProfileCacheByUid.set(uid, {
-            data: { ...existingCached, ...clientSafe },
-            timestamp: Date.now(),
-          });
-          notifyUserProfileUpdated(uid);
-          return clientSafe;
+          const merged = { ...existingCached, ...safeData, ...(nextDisplayName ? { displayName: nextDisplayName } : {}), updatedAtMs: Date.now() };
+          notifyUserProfileUpdated(uid, merged);
+          return merged;
         }
       } catch (clientFallbackErr) {
         console.warn('[Users Service] Client Firestore fallback failed:', clientFallbackErr?.message);
@@ -290,13 +328,16 @@ export async function updateUserProfile(uid, data, user) {
     throw new Error(errJson.error || 'Error al guardar el perfil en el servidor');
   }
 
+  const resJson = await res.json().catch(() => ({}));
   const existingCached = userProfileCacheByUid.get(uid)?.data || {};
-  userProfileCacheByUid.set(uid, {
-    data: { ...existingCached, ...safeData },
-    timestamp: Date.now(),
-  });
-  notifyUserProfileUpdated(uid);
-  return safeData;
+  const mergedProfile = resJson.user || {
+    ...existingCached,
+    ...safeData,
+    ...(nextDisplayName ? { displayName: nextDisplayName } : {}),
+    updatedAtMs: Date.now(),
+  };
+  notifyUserProfileUpdated(uid, mergedProfile);
+  return mergedProfile;
 }
 
 let cachedAdminUsers = null;
