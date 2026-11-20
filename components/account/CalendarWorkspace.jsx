@@ -18,12 +18,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Copy,
   ExternalLink,
-  Link2,
   ListTodo,
   Plus,
-  RefreshCw,
   Star,
   Check,
   Minus,
@@ -65,7 +62,6 @@ export default function CalendarWorkspace() {
     facetInboxTasks,
     importantTasks,
     isLoading,
-    isSyncingCalendar,
     calendarSyncState,
     createTask,
     updateTaskStatus,
@@ -73,8 +69,6 @@ export default function CalendarWorkspace() {
     deleteTask,
     processTaskWithGroq,
     syncCalendarEvents,
-    getCalendarConfig,
-    saveCalendarConfig,
   } = useTasks();
 
   const today = new Date();
@@ -106,34 +100,12 @@ export default function CalendarWorkspace() {
   const [evaluatingTaskId, setEvaluatingTaskId] = useState(null);
   const [expandedTaskIds, setExpandedTaskIds] = useState({});
 
-  // Optional .ics bridge settings panel
-  const [icalPanelOpen, setIcalPanelOpen] = useState(false);
-  const [icalInputUrl, setIcalInputUrl] = useState("");
-  const [feedExportUrl, setFeedExportUrl] = useState("");
-  const [savingIcal, setSavingIcal] = useState(false);
-
   const autoSyncLockRef = useRef(false);
   const lastAutoSyncAtRef = useRef(0);
 
   const toggleExpandTask = (taskId) => {
     setExpandedTaskIds((prev) => ({ ...prev, [taskId]: !prev[taskId] }));
   };
-
-  // Load iCal bridge config once per UID
-  useEffect(() => {
-    if (!uid) return undefined;
-    let active = true;
-    getCalendarConfig()
-      .then((cfg) => {
-        if (!active || !cfg) return;
-        setIcalInputUrl(cfg.privateIcalUrl || "");
-        setFeedExportUrl(cfg.feedUrl || "");
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [uid, getCalendarConfig]);
 
   // Keep facets in a ref so re-renders never restart the sync effect or trigger extra Firestore reads
   const facetsRef = useRef(facets);
@@ -330,15 +302,6 @@ export default function CalendarWorkspace() {
     }
   };
 
-  const handleCreateAgendaTask = async (payload) => {
-    try {
-      await createTaskWithDetails(payload);
-      toast.success("Bloque añadido a tu agenda (" + (payload?.dueDate || selectedDate) + ")");
-    } catch {
-      toast.error("No se pudo crear la tarea en la agenda.");
-    }
-  };
-
   const handleToggleImportantTask = async (taskId, nextImportant) => {
     try {
       await toggleTaskImportance(taskId, nextImportant);
@@ -388,52 +351,15 @@ export default function CalendarWorkspace() {
     }
   };
 
-  const handleConnectGoogleInteractive = async () => {
-    try {
-      const res = await syncCalendarEvents(facets, { silent: false });
-      toast.success(
-        res?.count || res?.exportedCount
-          ? `Sincronizado · ${res.count || 0} importados · ${res.exportedCount || 0} enviados a Google Calendar`
-          : "Google Calendar conectado y sincronizado automáticamente"
-      );
-    } catch (err) {
-      toast.error(err?.message || "No se pudo conectar Google Calendar");
-    }
-  };
-
-  const handleSaveIcalUrl = async (e) => {
-    e.preventDefault();
-    setSavingIcal(true);
-    try {
-      const saved = await saveCalendarConfig(icalInputUrl);
-      if (saved?.feedUrl) setFeedExportUrl(saved.feedUrl);
-      toast.success("Enlace iCal guardado · Sincronizando eventos...");
-      await syncCalendarEvents(facets, { silent: true });
-    } catch (err) {
-      toast.error(err?.message || "No se pudo guardar el enlace .ics");
-    } finally {
-      setSavingIcal(false);
-    }
-  };
-
   return (
     <div className="space-y-6">
-      {/* Cabecera (Double-Bezel) */}
+      {/* Cabecera minimalista (Double-Bezel) */}
       <section className="ygt-enter ygt-bezel-shell bg-neutral-100/80 dark:bg-white/[0.04] border border-neutral-200/80 dark:border-white/10 shadow-[0_12px_32px_-12px_rgba(15,23,42,0.06)] dark:shadow-[0_18px_42px_-16px_rgba(0,0,0,0.5)]">
-        <div className="ygt-bezel-core bg-white dark:bg-neutral-900/95 border border-neutral-200/70 dark:border-white/[0.08] p-6 sm:p-8 space-y-4">
+        <div className="ygt-bezel-core bg-white dark:bg-neutral-900/95 border border-neutral-200/70 dark:border-white/[0.08] p-5 sm:p-7 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <div className="inline-flex items-center gap-2 text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-500">
-                <CalendarIcon className="w-3.5 h-3.5" />
-                <span>Agenda Bidireccional Automática</span>
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-heading font-black uppercase tracking-tight text-neutral-950 dark:text-white">
-                Calendario
-              </h1>
-              <p className="text-xs sm:text-sm font-sans text-neutral-500 dark:text-neutral-400">
-                Todo lo que añadas en Google Calendar o en tu agenda se refleja automáticamente en ambos sentidos.
-              </p>
-            </div>
+            <h1 className="text-2xl sm:text-3xl font-heading font-black uppercase tracking-tight text-neutral-950 dark:text-white">
+              Calendario
+            </h1>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
               <div
@@ -476,78 +402,28 @@ export default function CalendarWorkspace() {
                 type="button"
                 data-testid="open-mobile-push-btn"
                 onClick={() => setPushModalOpen(true)}
-                className="ygt-glass-btn min-h-[36px] px-3.5 py-2 text-xs font-rounded font-semibold gap-1.5"
-                title="Configurar notificaciones push en tu móvil para tareas importantes"
+                className="ygt-glass-icon-btn w-9 h-9 relative"
+                aria-label="Avisos móviles"
+                title="Estado de notificaciones al móvil"
               >
-                <Bell className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
-                <span>Avisos Móvil</span>
+                <Bell className="w-4 h-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
                 {importantTasks.length > 0 && (
-                  <span className="inline-flex items-center justify-center rounded-full bg-amber-500 text-white px-1.5 py-0.2 text-[10px] font-bold tabular-nums">
+                  <span className="absolute -top-1 -right-1 inline-flex items-center justify-center rounded-full bg-amber-500 text-white min-w-[16px] h-4 px-1 text-[9px] font-bold tabular-nums">
                     {importantTasks.length}
                   </span>
                 )}
               </button>
-
-              {calendarSyncState.status === "connected" ? (
-                <span className="ygt-glass-pill ygt-glass-pill-success px-3.5 py-2 text-xs font-rounded font-semibold gap-2">
-                  <span
-                    className={`w-2 h-2 rounded-full bg-emerald-500 ${
-                      isSyncingCalendar ? "animate-pulse" : ""
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span>
-                    {isSyncingCalendar
-                      ? "Sincronizando..."
-                      : "Google Calendar · Auto-sync activo"}
-                  </span>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleConnectGoogleInteractive}
-                  disabled={isSyncingCalendar}
-                  className="group inline-flex items-center justify-between gap-3 pl-5 pr-2 py-2 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 font-heading font-bold text-xs uppercase tracking-wider hover:opacity-95 active:scale-[0.98] disabled:opacity-50 transition-[transform,opacity] duration-200 cursor-pointer"
-                >
-                  <span>
-                    {isSyncingCalendar
-                      ? "Conectando..."
-                      : "Conectar Google Calendar"}
-                  </span>
-                  <span className="w-7 h-7 rounded-full bg-white/15 dark:bg-neutral-950/10 flex items-center justify-center">
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 ${isSyncingCalendar ? "animate-spin" : ""}`}
-                    />
-                  </span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setIcalPanelOpen((v) => !v)}
-                aria-expanded={icalPanelOpen}
-                className="ygt-glass-btn min-h-[36px] px-3.5 py-2 text-xs font-rounded font-semibold gap-1.5"
-                title="Enlace automático .ics para Google Calendar"
-              >
-                <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Suscripción .ics</span>
-              </button>
             </div>
           </div>
 
-          {/* Aviso claro si Google Calendar API sigue deshabilitada en Google Cloud */}
+          {/* Aviso si Google Calendar API está deshabilitada en Google Cloud */}
           {calendarSyncState.apiDisabled && (
             <div className="rounded-2xl border border-amber-500/35 bg-amber-500/[0.08] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-rounded text-xs">
               <div className="flex items-start gap-2.5">
                 <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                <div className="space-y-0.5">
-                  <p className="font-semibold text-amber-900 dark:text-amber-200">
-                    Falta habilitar Google Calendar API en tu proyecto de Google Cloud
-                  </p>
-                  <p className="text-amber-800/90 dark:text-amber-300/90 leading-snug">
-                    Pulsa el botón para activarla en Google Cloud (una sola vez) o usa el puente automático por URL <code className="font-mono">.ics</code>.
-                  </p>
-                </div>
+                <p className="font-semibold text-amber-900 dark:text-amber-200">
+                  Habilita Google Calendar API en tu proyecto de Google Cloud para sincronizar.
+                </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <a
@@ -572,68 +448,6 @@ export default function CalendarWorkspace() {
               </div>
             </div>
           )}
-
-          {/* Panel opcional de enlace bidireccional .ics (funciona aunque la API REST no esté activada) */}
-          {icalPanelOpen && (
-            <div className="pt-3 border-t border-neutral-200/70 dark:border-white/[0.08] grid grid-cols-1 md:grid-cols-2 gap-4 font-rounded text-xs">
-              <div className="p-3.5 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/60 border border-neutral-200/70 dark:border-white/10 space-y-2">
-                <span className="block text-[11px] font-bold uppercase tracking-wider text-neutral-500">
-                  App → Google Calendar (Suscripción .ics)
-                </span>
-                <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                  En Google Calendar pulsa <strong>Otros calendarios (+) → Desde URL</strong> y pega este enlace para recibir todas tus tareas:
-                </p>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    readOnly
-                    value={feedExportUrl}
-                    className="flex-1 min-h-[34px] px-3 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-900 font-mono text-[11px] text-neutral-800 dark:text-neutral-200"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!feedExportUrl) return;
-                      navigator.clipboard?.writeText(feedExportUrl);
-                      toast.success("Enlace .ics copiado");
-                    }}
-                    className="ygt-glass-btn min-h-[34px] px-3 text-xs font-semibold gap-1"
-                  >
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Copiar</span>
-                  </button>
-                </div>
-              </div>
-
-              <form
-                onSubmit={handleSaveIcalUrl}
-                className="p-3.5 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/60 border border-neutral-200/70 dark:border-white/10 space-y-2"
-              >
-                <span className="block text-[11px] font-bold uppercase tracking-wider text-neutral-500">
-                  Google Calendar → App (Dirección secreta .ics)
-                </span>
-                <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                  Copia tu <strong>Dirección secreta en formato iCal</strong> desde Ajustes de Google Calendar para auto-importarlo cada minuto:
-                </p>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="url"
-                    value={icalInputUrl}
-                    onChange={(e) => setIcalInputUrl(e.target.value)}
-                    placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
-                    className="flex-1 min-h-[34px] px-3 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-900 text-xs text-neutral-900 dark:text-white"
-                  />
-                  <button
-                    type="submit"
-                    disabled={savingIcal}
-                    className="ygt-glass-btn min-h-[34px] px-3 text-xs font-semibold"
-                  >
-                    {savingIcal ? "Guardando..." : "Guardar"}
-                  </button>
-                </div>
-              </form>
-            </div>
-          )}
         </div>
       </section>
 
@@ -648,7 +462,6 @@ export default function CalendarWorkspace() {
           onEvaluateTask={handleEvaluateCalendarTask}
           onToggleImportant={handleToggleImportantTask}
           onDeleteTask={deleteTask}
-          onCreateAgendaTask={handleCreateAgendaTask}
           onOpenPushSettings={() => setPushModalOpen(true)}
         />
       ) : (

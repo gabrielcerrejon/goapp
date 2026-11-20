@@ -24,6 +24,10 @@ import {
   syncUserCollectionDelta,
   syncUserSingleDocCached,
 } from '@/lib/cache/userDeltaCache';
+import {
+  getUserGoogleCalendarAccessToken,
+  saveUserGoogleCalendarTokens,
+} from '@/lib/calendar/googleOAuthStore';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,11 +43,6 @@ async function resolveCalendarUid(request, body = {}) {
   }
   if (isDevMode() && !isFirebaseAdminConfigured()) {
     return body?.uid || new URL(request.url).searchParams.get('uid') || 'dev-user1-static-id-12345';
-  }
-  if (body?.uid && isFirebaseAdminConfigured()) {
-    // Allow internal login trigger with explicit OAuth credential only if caller already provided UID;
-    // normal browser actions always pass Bearer JWT.
-    return String(body.uid).trim();
   }
   throw new AuthError('Autenticación requerida para acceder al calendario.', 401);
 }
@@ -147,10 +146,21 @@ async function fetchIcsEventsIfConfigured(uid) {
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
-    const token =
+    let token =
       searchParams.get('accessToken') ||
       request.headers.get('X-Google-Access-Token') ||
       '';
+
+    if (!token) {
+      const authHeader =
+        request.headers.get('Authorization') || request.headers.get('authorization');
+      if (authHeader?.startsWith('Bearer ')) {
+        const uid = await resolveCalendarUid(request).catch(() => '');
+        if (uid) {
+          token = await getUserGoogleCalendarAccessToken(uid).catch(() => '');
+        }
+      }
+    }
 
     if (!token) {
       return NextResponse.json({
@@ -198,7 +208,19 @@ export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}));
     const uid = await resolveCalendarUid(request, body);
-    const accessToken = body.accessToken || body.googleAccessToken || '';
+    const rawClientToken = body.accessToken || body.googleAccessToken || '';
+    const refreshToken = body.refreshToken || '';
+    if (refreshToken || body.providerEmail) {
+      await saveUserGoogleCalendarTokens(uid, {
+        accessToken: rawClientToken,
+        refreshToken,
+        email: body.providerEmail || '',
+        hasWriteScope: true,
+      }).catch(() => {});
+    }
+    let accessToken = await getUserGoogleCalendarAccessToken(uid, {
+      clientAccessToken: rawClientToken,
+    });
     const action = body.action || 'two_way_sync';
 
     // ── Single-task real-time push (Create / Toggle Status / Update -> Google Calendar) ──
@@ -294,7 +316,15 @@ export async function POST(request) {
     let activationUrl = null;
 
     if (accessToken) {
-      const gcal = await listGoogleCalendarEvents(accessToken);
+      let gcal = await listGoogleCalendarEvents(accessToken);
+      if (!gcal.ok && gcal.tokenExpired) {
+        const refreshed = await getUserGoogleCalendarAccessToken(uid, { forceRefresh: true }).catch(() => '');
+        if (refreshed && refreshed !== accessToken) {
+          accessToken = refreshed;
+          gcal = await listGoogleCalendarEvents(accessToken);
+        }
+      }
+
       if (gcal.ok) {
         remoteEvents = gcal.items;
         source = 'google_calendar_oauth_live';
@@ -302,42 +332,17 @@ export async function POST(request) {
         restApiDisabled = true;
         activationUrl = gcal.activationUrl || DEFAULT_ACTIVATION_URL;
       } else if (gcal.tokenExpired) {
-        // Check if private iCal URL is saved as automatic fallback before returning 401
-        const icsFallback = await fetchIcsEventsIfConfigured(uid).catch(() => []);
-        if (icsFallback.length > 0) {
-          remoteEvents = icsFallback;
-          source = 'google_calendar_ics_live';
-        } else {
-          return NextResponse.json(
-            {
-              success: false,
-              tokenExpired: true,
-              insufficientScope: Boolean(gcal.insufficientScope),
-              error: gcal.insufficientScope
-                ? 'Falta permiso de Google Calendar. Autoriza el acceso en la ventana de Google.'
-                : 'La sesión de Google Calendar caducó.',
-            },
-            { status: 401 }
-          );
-        }
-      }
-    }
-
-    // Fallback or secondary iCal import when OAuth REST is unavailable/disabled
-    if (source === 'none') {
-      try {
-        const icsEvents = await fetchIcsEventsIfConfigured(uid);
-        if (icsEvents.length > 0) {
-          remoteEvents = icsEvents;
-          source = 'google_calendar_ics_live';
-        }
-      } catch (icsErr) {
-        if (!restApiDisabled) {
-          return NextResponse.json(
-            { success: false, error: icsErr.message },
-            { status: 400 }
-          );
-        }
+        return NextResponse.json(
+          {
+            success: false,
+            tokenExpired: true,
+            insufficientScope: Boolean(gcal.insufficientScope),
+            error: gcal.insufficientScope
+              ? 'Falta permiso de Google Calendar en tu cuenta.'
+              : 'La sesión OAuth de Google Calendar caducó.',
+          },
+          { status: 401 }
+        );
       }
     }
 
@@ -348,7 +353,7 @@ export async function POST(request) {
           apiDisabled: true,
           activationUrl,
           error:
-            'Google Calendar API no está habilitada en tu proyecto Google Cloud (326938899964). Actívala con 1 clic o pega tu enlace secreto .ics de Google Calendar.',
+            'Google Calendar API no está habilitada en tu proyecto Google Cloud (326938899964). Actívala con 1 clic en Google Cloud.',
         },
         { status: 403 }
       );

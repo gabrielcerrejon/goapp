@@ -24,17 +24,11 @@ let groqStatusProbePromise = null;
 
 function readStoredGoogleCalToken(uid, { requireWrite = false } = {}) {
   if (typeof window === 'undefined' || !uid) return null;
-  const token =
-    localStorage.getItem(`ygt_google_calendar_token_${uid}`) ||
-    localStorage.getItem('ygt_google_calendar_token') ||
-    null;
+  const token = localStorage.getItem(`ygt_google_calendar_token_${uid}`) || null;
   if (!token) return null;
 
-  const metaRaw =
-    localStorage.getItem(`ygt_google_calendar_token_meta_${uid}`) ||
-    localStorage.getItem('ygt_google_calendar_token_meta');
+  const metaRaw = localStorage.getItem(`ygt_google_calendar_token_meta_${uid}`);
   if (!metaRaw) {
-    // Token legacy anterior a la migración (puede ser readonly o caducado)
     if (requireWrite) {
       clearStoredGoogleCalToken(uid);
       return null;
@@ -61,9 +55,9 @@ function saveStoredGoogleCalToken(uid, token, hasWriteScope = true) {
   if (typeof window === 'undefined' || !uid || !token) return;
   const meta = JSON.stringify({ hasWriteScope: Boolean(hasWriteScope), grantedAt: Date.now() });
   localStorage.setItem(`ygt_google_calendar_token_${uid}`, token);
-  localStorage.setItem('ygt_google_calendar_token', token);
   localStorage.setItem(`ygt_google_calendar_token_meta_${uid}`, meta);
-  localStorage.setItem('ygt_google_calendar_token_meta', meta);
+  localStorage.removeItem('ygt_google_calendar_token');
+  localStorage.removeItem('ygt_google_calendar_token_meta');
 }
 
 function clearStoredGoogleCalToken(uid) {
@@ -184,7 +178,6 @@ export default function useTasks() {
     async (action, payload) => {
       if (!uid || isDevMode()) return;
       const accessToken = readStoredGoogleCalToken(uid, { requireWrite: true });
-      if (!accessToken) return;
       try {
         const headers = await getFirebaseAuthHeaders();
         await fetch('/api/calendar/events', {
@@ -193,7 +186,7 @@ export default function useTasks() {
           body: JSON.stringify({
             uid,
             action,
-            accessToken,
+            ...(accessToken ? { accessToken } : {}),
             ...payload,
           }),
         });
@@ -535,7 +528,7 @@ export default function useTasks() {
   );
 
   const acquireGoogleCalendarToken = useCallback(
-    async ({ forceConsent = true } = {}) => {
+    async ({ forceConsent = false } = {}) => {
       if (!auth) return null;
       const provider = new GoogleAuthProvider();
       provider.addScope('https://www.googleapis.com/auth/calendar.events');
@@ -590,12 +583,12 @@ export default function useTasks() {
 
   /**
    * Sincronización bidireccional automática con Google Calendar (Google <-> App).
-   * Con `silent: true` nunca abre popups intrusivos y aprovecha token guardado o feed .ics.
+   * Por defecto (`silent: true`) nunca abre ventanas de auth; usa token del usuario en cliente o Firestore.
    */
   const syncCalendarEvents = useCallback(
     async (facets = [], options = {}) => {
       if (!uid) return { count: 0 };
-      const silent = Boolean(options?.silent);
+      const silent = options?.silent !== false;
       const interactive = !silent;
 
       setIsSyncingCalendar(true);
@@ -605,7 +598,7 @@ export default function useTasks() {
         let accessToken = readStoredGoogleCalToken(uid, { requireWrite: true });
 
         if (!accessToken && !isDevMode() && interactive) {
-          accessToken = await acquireGoogleCalendarToken({ forceConsent: true });
+          accessToken = await acquireGoogleCalendarToken({ forceConsent: false });
         }
 
         const headers = await getFirebaseAuthHeaders();
@@ -615,7 +608,8 @@ export default function useTasks() {
           body: JSON.stringify({
             uid,
             action: 'two_way_sync',
-            accessToken,
+            ...(accessToken ? { accessToken } : {}),
+            providerEmail: auth?.currentUser?.email || '',
             facets,
           }),
         });
@@ -632,6 +626,7 @@ export default function useTasks() {
                   uid,
                   action: 'two_way_sync',
                   accessToken,
+                  providerEmail: auth?.currentUser?.email || '',
                   facets,
                 }),
               });
@@ -879,18 +874,14 @@ export default function useTasks() {
     try {
       let accessToken = readStoredGoogleCalToken(uid, { requireWrite: true });
 
-      if (!accessToken && !isDevMode()) {
-        if (silent) {
-          return { ok: false, skipped: true, needsGoogleAuth: true };
-        }
-        accessToken = await acquireGoogleCalendarToken({ forceConsent: true });
-      }
-
       const headers = await getFirebaseAuthHeaders();
       let res = await fetch('/api/campus/push-calendar', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ uid, googleAccessToken: accessToken }),
+        body: JSON.stringify({
+          uid,
+          ...(accessToken ? { googleAccessToken: accessToken } : {}),
+        }),
       });
 
       if ((res.status === 401 || res.status === 400) && !isDevMode()) {
@@ -898,7 +889,7 @@ export default function useTasks() {
         if (silent) {
           return { ok: false, skipped: true, needsGoogleAuth: true };
         }
-        const freshToken = await acquireGoogleCalendarToken({ forceConsent: true });
+        const freshToken = await acquireGoogleCalendarToken({ forceConsent: false });
         if (freshToken) {
           res = await fetch('/api/campus/push-calendar', {
             method: 'POST',

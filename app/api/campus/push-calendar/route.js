@@ -9,6 +9,7 @@ import {
   verifyGoogleCalendarToken,
 } from '@/lib/campus/googleCalendarPush';
 import { buildCampusCorsHeaders, authenticateCampusRequest } from '@/lib/campus/http';
+import { getUserGoogleCalendarAccessToken } from '@/lib/calendar/googleOAuthStore';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,11 +22,14 @@ export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}));
     const { uid } = await authenticateCampusRequest(request, body);
-    const accessToken =
+    const rawAccessToken =
       body.googleAccessToken ||
       body.accessToken ||
       request.headers.get('X-Google-Access-Token') ||
       '';
+    const accessToken = await getUserGoogleCalendarAccessToken(uid, {
+      clientAccessToken: rawAccessToken,
+    });
 
     if (!accessToken) {
       return NextResponse.json(

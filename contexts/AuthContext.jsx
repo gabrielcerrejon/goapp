@@ -69,19 +69,34 @@ export default function AuthContextProvider({ children }) {
     // Comprobar si volvemos de un flujo de redirección móvil de Firebase
     if (typeof window !== 'undefined') {
       getRedirectResult(auth)
-        .then((redirectResult) => {
+        .then(async (redirectResult) => {
           if (redirectResult?.user) {
             authLogger.step(flowId, 'redirect_result_detected', { uid: redirectResult.user.uid });
             try {
               const credential = GoogleAuthProvider.credentialFromResult(redirectResult);
               const accessToken = credential?.accessToken || null;
               if (accessToken) {
+                const meta = JSON.stringify({ hasWriteScope: true, grantedAt: Date.now() });
                 localStorage.setItem(`ygt_google_calendar_token_${redirectResult.user.uid}`, accessToken);
-                localStorage.setItem('ygt_google_calendar_token', accessToken);
+                localStorage.setItem(`ygt_google_calendar_token_meta_${redirectResult.user.uid}`, meta);
+                localStorage.removeItem('ygt_google_calendar_token');
+                localStorage.removeItem('ygt_google_calendar_token_meta');
+                const idToken =
+                  typeof redirectResult.user.getIdToken === 'function'
+                    ? await redirectResult.user.getIdToken().catch(() => null)
+                    : null;
                 fetch('/api/calendar/events', {
                   method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ uid: redirectResult.user.uid, accessToken }),
+                  headers: {
+                    'Content-Type': 'application/json',
+                    ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+                  },
+                  body: JSON.stringify({
+                    uid: redirectResult.user.uid,
+                    action: 'two_way_sync',
+                    accessToken,
+                    providerEmail: redirectResult.user.email || '',
+                  }),
                 }).catch(() => {});
               }
             } catch (credErr) {}
@@ -210,14 +225,39 @@ export default function AuthContextProvider({ children }) {
   const logout = async () => {
     try {
       if (typeof window !== 'undefined') {
+        if (user?.uid && 'serviceWorker' in navigator && auth?.currentUser) {
+          try {
+            const reg = await navigator.serviceWorker.getRegistration('/');
+            const sub = await reg?.pushManager?.getSubscription();
+            if (sub?.endpoint && typeof auth.currentUser.getIdToken === 'function') {
+              const idToken = await auth.currentUser.getIdToken().catch(() => null);
+              if (idToken) {
+                await fetch('/api/notifications/push', {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${idToken}`,
+                  },
+                  body: JSON.stringify({
+                    action: 'unsubscribe',
+                    endpoint: sub.endpoint,
+                  }),
+                }).catch(() => {});
+              }
+            }
+          } catch {}
+        }
         localStorage.removeItem('dev_user');
         localStorage.removeItem('is_admin_cached');
         localStorage.removeItem('ygt_google_calendar_token');
+        localStorage.removeItem('ygt_google_calendar_token_meta');
         if (user?.uid) {
           localStorage.removeItem(`is_admin_${user.uid}`);
           localStorage.removeItem(`ygt_google_calendar_token_${user.uid}`);
+          localStorage.removeItem(`ygt_google_calendar_token_meta_${user.uid}`);
           sessionStorage.removeItem(`pr_role_checked_${user.uid}`);
           sessionStorage.removeItem(`user_profile_cache_${user.uid}`);
+          sessionStorage.removeItem(`ygt_push_synced_${user.uid}`);
         }
       }
       if (auth) {

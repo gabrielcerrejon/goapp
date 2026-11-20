@@ -130,6 +130,15 @@ export async function POST(request) {
       return NextResponse.json(result, { headers: PRIVATE_HEADERS });
     }
 
+    if (action === 'daily_today_check') {
+      const result = await dispatchImportantTasksPushForUser(uid, {
+        isTest: false,
+        respectDailyDedupe: true,
+        locale: body.locale || 'es-ES',
+      });
+      return NextResponse.json(result, { headers: PRIVATE_HEADERS });
+    }
+
     return NextResponse.json(
       { ok: false, error: `Acción no soportada: ${action}` },
       { status: 400, headers: PRIVATE_HEADERS }

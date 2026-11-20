@@ -15,7 +15,6 @@ import {
   Layers,
   MapPin,
   Minus,
-  Plus,
   Star,
   Trash2,
   X,
@@ -105,20 +104,10 @@ export default function DayAgendaDetailedView({
   onEvaluateTask,
   onToggleImportant,
   onDeleteTask,
-  onCreateAgendaTask,
   onOpenPushSettings,
 }) {
   const [facetFilterId, setFacetFilterId] = useState("all");
   const [onlyImportant, setOnlyImportant] = useState(false);
-
-  // Detailed agenda quick-add form
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [startTime, setStartTime] = useState("09:00");
-  const [useAllDay, setUseAllDay] = useState(false);
-  const [facetId, setFacetId] = useState("");
-  const [isImportant, setIsImportant] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
 
   const dayStats = useMemo(() => {
     const total = tasks.length;
@@ -176,27 +165,6 @@ export default function DayAgendaDetailedView({
     () => enrichedSortedTasks.filter((item) => item.time.isTimed),
     [enrichedSortedTasks]
   );
-
-  const handleSubmitNew = async (e) => {
-    e.preventDefault();
-    if (!title.trim() || !onCreateAgendaTask) return;
-    setSubmitting(true);
-    try {
-      await onCreateAgendaTask({
-        title: title.trim(),
-        description: description.trim(),
-        dueDate: selectedDate,
-        startTime: useAllDay ? "" : startTime,
-        facetId,
-        isImportant,
-      });
-      setTitle("");
-      setDescription("");
-      setIsImportant(false);
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   const renderAgendaCard = ({ task, time, color }) => {
     const isCampusTask = Boolean(
@@ -566,90 +534,6 @@ export default function DayAgendaDetailedView({
         </div>
       </div>
 
-      {/* Create detailed task form for this day */}
-      <form
-        onSubmit={handleSubmitNew}
-        className="rounded-2xl border border-neutral-200/90 dark:border-white/10 bg-white dark:bg-neutral-900/95 p-4 sm:p-5 space-y-3 shadow-xs"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] font-mono uppercase tracking-wider text-neutral-500">
-            Añadir bloque detallado a tu agenda ({selectedDate})
-          </span>
-          <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={isImportant}
-              onChange={(e) => setIsImportant(e.target.checked)}
-              className="accent-amber-500 h-3.5 w-3.5"
-            />
-            <Star className={`w-3.5 h-3.5 ${isImportant ? "fill-current" : ""}`} />
-            <span>Importante (avisar al móvil)</span>
-          </label>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-          <input
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Título de la tarea o bloque..."
-            className="sm:col-span-5 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-neutral-950 px-3.5 py-2 text-xs text-neutral-900 dark:text-white outline-none focus:border-sky-500"
-          />
-
-          <select
-            value={facetId}
-            onChange={(e) => setFacetId(e.target.value)}
-            className="sm:col-span-3 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-neutral-950 px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 outline-none focus:border-sky-500"
-          >
-            <option value="">Faceta automática (IA)</option>
-            {facets.map((f) => {
-              const fc = resolveFacetColor(f);
-              return (
-                <option key={f.id} value={f.id}>
-                  {fc ? `● ${f.name} (${fc.label})` : f.name}
-                </option>
-              );
-            })}
-          </select>
-
-          <div className="sm:col-span-3 flex items-center gap-2">
-            <input
-              type="time"
-              disabled={useAllDay}
-              value={startTime}
-              onChange={(e) => setStartTime(e.target.value)}
-              className="flex-1 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-neutral-950 px-2.5 py-2 text-xs font-mono text-neutral-900 dark:text-white disabled:opacity-40"
-            />
-            <label className="text-[11px] font-mono text-neutral-500 flex items-center gap-1 whitespace-nowrap cursor-pointer">
-              <input
-                type="checkbox"
-                checked={useAllDay}
-                onChange={(e) => setUseAllDay(e.target.checked)}
-                className="accent-sky-600"
-              />
-              <span>Día</span>
-            </label>
-          </div>
-
-          <button
-            type="submit"
-            disabled={submitting || !title.trim()}
-            className="sm:col-span-1 inline-flex items-center justify-center rounded-xl bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 py-2 px-3 hover:opacity-90 disabled:opacity-40 cursor-pointer"
-            aria-label="Añadir bloque a la agenda"
-          >
-            <Plus className="w-4 h-4" />
-          </button>
-        </div>
-
-        <input
-          type="text"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Notas detalladas, subobjetivos o enlace (opcional)..."
-          className="w-full rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-neutral-950 px-3.5 py-2 text-xs text-neutral-900 dark:text-white outline-none focus:border-sky-500"
-        />
-      </form>
-
       {/* Detailed Agenda Content */}
       {isLoading ? (
         <div className="space-y-3">
@@ -663,7 +547,7 @@ export default function DayAgendaDetailedView({
             Tu agenda para este día está despejada.
           </p>
           <p className="text-xs text-neutral-500">
-            Añade un bloque arriba o cambia los filtros para ver todas tus facetas.
+            No hay tareas registradas para esta fecha o filtro.
           </p>
         </div>
       ) : (

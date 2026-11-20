@@ -476,23 +476,37 @@ export default function LoginPage() {
           try {
             const meta = JSON.stringify({ hasWriteScope: true, grantedAt: Date.now() });
             localStorage.setItem(`ygt_google_calendar_token_${result.user.uid}`, accessToken);
-            localStorage.setItem('ygt_google_calendar_token', accessToken);
             localStorage.setItem(`ygt_google_calendar_token_meta_${result.user.uid}`, meta);
-            localStorage.setItem('ygt_google_calendar_token_meta', meta);
+            localStorage.removeItem('ygt_google_calendar_token');
+            localStorage.removeItem('ygt_google_calendar_token_meta');
           } catch (storageErr) {}
         }
 
-        // Sincronización e importación automática de tareas de Google Calendar
-        fetch('/api/calendar/events', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            uid: result.user.uid,
-            accessToken
+        // Sincronización e importación automática de tareas de Google Calendar (persistiendo token cifrado por usuario)
+        Promise.resolve()
+          .then(async () => {
+            const idToken =
+              typeof result.user.getIdToken === 'function'
+                ? await result.user.getIdToken().catch(() => null)
+                : null;
+            if (!idToken && !accessToken) return;
+            await fetch('/api/calendar/events', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+              },
+              body: JSON.stringify({
+                uid: result.user.uid,
+                action: 'two_way_sync',
+                accessToken,
+                providerEmail: result.user.email || '',
+              }),
+            });
           })
-        }).catch((calendarErr) => {
-          console.warn('[GoogleSignIn] Aviso en auto-importación de Google Calendar:', calendarErr);
-        });
+          .catch((calendarErr) => {
+            console.warn('[GoogleSignIn] Aviso en auto-importación de Google Calendar:', calendarErr);
+          });
 
         // Ejecución defensiva no bloqueante de creación de perfil para esquivar cold starts en Vercel
         Promise.race([

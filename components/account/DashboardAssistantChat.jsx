@@ -302,23 +302,20 @@ export default function DashboardAssistantChat({ displayName = "" }) {
                 );
               }
 
-              // Reflejar también en Google Calendar si el usuario tiene sesión OAuth activa
+              // Reflejar también en Google Calendar usando sesión OAuth del usuario (cliente o servidor)
               try {
                 const gcalToken =
-                  window.localStorage.getItem(`ygt_google_calendar_token_${uid}`) ||
-                  window.localStorage.getItem("ygt_google_calendar_token");
-                if (gcalToken) {
-                  fetch("/api/calendar/events", {
-                    method: "POST",
-                    headers,
-                    body: JSON.stringify({
-                      uid,
-                      action: "upsert_event",
-                      accessToken: gcalToken,
-                      task: act.task,
-                    }),
-                  }).catch(() => {});
-                }
+                  window.localStorage.getItem(`ygt_google_calendar_token_${uid}`) || "";
+                fetch("/api/calendar/events", {
+                  method: "POST",
+                  headers,
+                  body: JSON.stringify({
+                    uid,
+                    action: "upsert_event",
+                    ...(gcalToken ? { accessToken: gcalToken } : {}),
+                    task: act.task,
+                  }),
+                }).catch(() => {});
               } catch {
                 // Non-blocking mirror
               }
