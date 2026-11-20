@@ -4,6 +4,10 @@ import { verifyAuthToken, AuthError } from '@/lib/utils/auth';
 import { adminDB } from '@/lib/firebase/admin';
 import { sanitizeInput } from '@/lib/security/sanitize';
 import { handleApiError } from '@/lib/security/validation';
+import {
+  recordUserDomainMutation,
+  syncUserCollectionDelta,
+} from '@/lib/cache/userDeltaCache';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,10 +19,8 @@ function generateId(prefix = 'facet') {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 }
 
-function serializeDoc(docSnap) {
-  const data = docSnap.data() || {};
+function serializePlainDoc(data = {}) {
   return {
-    id: docSnap.id,
     ...data,
     createdAt: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : data.createdAt || null,
     updatedAt: data.updatedAt?.toDate ? data.updatedAt.toDate().toISOString() : data.updatedAt || null,
@@ -30,15 +32,16 @@ export async function GET(request) {
     const decoded = await verifyAuthToken(request);
     const uid = decoded.uid;
 
-    const snap = await adminDB
-      .collection('users')
-      .doc(uid)
-      .collection('facetas')
-      .limit(50)
-      .get();
+    const rawFacets = await syncUserCollectionDelta(uid, 'facets', {
+      collectionName: 'facetas',
+      idKey: 'id',
+      limitCount: 50,
+      deltaField: 'updatedAtMs',
+      clientWritable: true,
+    });
 
-    const facets = snap.docs
-      .map(serializeDoc)
+    const facets = rawFacets
+      .map(serializePlainDoc)
       .filter((f) => f.id !== '__moments_gallery__' && f.kind !== 'moments' && f.name !== '__moments_gallery__');
 
     facets.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
@@ -91,7 +94,8 @@ export async function POST(request) {
         );
       }
 
-      const nowIso = new Date().toISOString();
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
       const newElement = {
         id: generateId('elem'),
         name: elemName,
@@ -106,9 +110,16 @@ export async function POST(request) {
         updatedAt: nowIso,
       };
 
+      const nextElements = [...currentElements, newElement];
       await docRef.update({
-        elements: [...currentElements, newElement],
+        elements: nextElements,
         updatedAt: Timestamp.now(),
+        updatedAtMs: nowMs,
+      });
+
+      await recordUserDomainMutation(uid, 'facets', {
+        upsertedDocs: [{ id: facetId, ...data, elements: nextElements, updatedAt: nowIso, updatedAtMs: nowMs }],
+        idKey: 'id',
       });
 
       return NextResponse.json({ element: newElement }, { status: 201, headers: PRIVATE_HEADERS });
@@ -128,7 +139,8 @@ export async function POST(request) {
       return NextResponse.json({ error: 'ID de dimensión reservado.' }, { status: 400, headers: PRIVATE_HEADERS });
     }
 
-    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
     const facetDoc = {
       id: facetId,
       userId: uid,
@@ -138,12 +150,19 @@ export async function POST(request) {
       elements: Array.isArray(body.elements) ? body.elements.slice(0, 300) : [],
       createdAt: nowIso,
       updatedAt: nowIso,
+      updatedAtMs: nowMs,
     };
 
     await facetsCol.doc(facetId).set({
       ...facetDoc,
       createdAt: Timestamp.now(),
       updatedAt: Timestamp.now(),
+      updatedAtMs: nowMs,
+    });
+
+    await recordUserDomainMutation(uid, 'facets', {
+      upsertedDocs: [facetDoc],
+      idKey: 'id',
     });
 
     return NextResponse.json({ facet: facetDoc }, { status: 201, headers: PRIVATE_HEADERS });
@@ -169,6 +188,8 @@ export async function PUT(request) {
     }
 
     const docRef = adminDB.collection('users').doc(uid).collection('facetas').doc(facetId);
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
 
     if (action === 'update_element') {
       const elementId = String(body.elementId || '').trim();
@@ -186,7 +207,6 @@ export async function PUT(request) {
       if (idx === -1) {
         return NextResponse.json({ error: 'Elemento no encontrado.' }, { status: 404, headers: PRIVATE_HEADERS });
       }
-      const nowIso = new Date().toISOString();
       elements[idx] = {
         ...elements[idx],
         ...updatedFields,
@@ -197,6 +217,12 @@ export async function PUT(request) {
       await docRef.update({
         elements,
         updatedAt: Timestamp.now(),
+        updatedAtMs: nowMs,
+      });
+
+      await recordUserDomainMutation(uid, 'facets', {
+        upsertedDocs: [{ id: facetId, ...data, elements, updatedAt: nowIso, updatedAtMs: nowMs }],
+        idKey: 'id',
       });
 
       return NextResponse.json({ element: elements[idx] }, { headers: PRIVATE_HEADERS });
@@ -213,6 +239,17 @@ export async function PUT(request) {
     await docRef.update({
       ...updateData,
       updatedAt: Timestamp.now(),
+      updatedAtMs: nowMs,
+    });
+
+    const updatedSnap = await docRef.get().catch(() => null);
+    const fullDoc = updatedSnap?.exists
+      ? { id: facetId, ...updatedSnap.data(), updatedAtMs: nowMs }
+      : { id: facetId, ...updateData, updatedAtMs: nowMs };
+
+    await recordUserDomainMutation(uid, 'facets', {
+      upsertedDocs: [fullDoc],
+      idKey: 'id',
     });
 
     return NextResponse.json({ facet: { id: facetId, ...updateData } }, { headers: PRIVATE_HEADERS });
@@ -243,6 +280,7 @@ export async function DELETE(request) {
     }
 
     const docRef = adminDB.collection('users').doc(uid).collection('facetas').doc(facetId);
+    const nowMs = Date.now();
 
     if (elementId) {
       const snap = await docRef.get();
@@ -256,11 +294,20 @@ export async function DELETE(request) {
       await docRef.update({
         elements,
         updatedAt: Timestamp.now(),
+        updatedAtMs: nowMs,
+      });
+      await recordUserDomainMutation(uid, 'facets', {
+        upsertedDocs: [{ id: facetId, ...data, elements, updatedAtMs: nowMs }],
+        idKey: 'id',
       });
       return NextResponse.json({ success: true }, { headers: PRIVATE_HEADERS });
     }
 
     await docRef.delete();
+    await recordUserDomainMutation(uid, 'facets', {
+      deletedIds: [facetId],
+      idKey: 'id',
+    });
     return NextResponse.json({ success: true }, { headers: PRIVATE_HEADERS });
   } catch (error) {
     if (error instanceof AuthError) {

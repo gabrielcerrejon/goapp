@@ -19,6 +19,11 @@ import {
   DEFAULT_ACTIVATION_URL,
 } from '@/lib/calendar/twoWaySync';
 import { validateExternalIcalUrl } from '@/lib/calendar/icsAuth';
+import {
+  recordUserDomainMutation,
+  syncUserCollectionDelta,
+  syncUserSingleDocCached,
+} from '@/lib/cache/userDeltaCache';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,8 +52,13 @@ async function readUserTasks(uid) {
   if (isDevMode() || !isFirebaseAdminConfigured()) {
     return devAdapter.getCollectionArray(`tasks_${uid}`);
   }
-  const snap = await db.collection('users').doc(uid).collection('tasks').limit(150).get();
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  return syncUserCollectionDelta(uid, 'tasks', {
+    collectionName: 'tasks',
+    idKey: 'id',
+    limitCount: 150,
+    deltaField: 'updatedAtMs',
+    clientWritable: true,
+  });
 }
 
 async function readUserFacets(uid) {
@@ -57,23 +67,30 @@ async function readUserFacets(uid) {
       .getCollectionArray(`facetas_${uid}`)
       .filter((f) => f.id !== '__moments_gallery__' && f.kind !== 'moments');
   }
-  const snap = await db.collection('users').doc(uid).collection('facetas').limit(50).get();
-  return snap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
-    .filter((f) => f.id !== '__moments_gallery__' && f.kind !== 'moments');
+  const items = await syncUserCollectionDelta(uid, 'facets', {
+    collectionName: 'facetas',
+    idKey: 'id',
+    limitCount: 50,
+    deltaField: 'updatedAtMs',
+    clientWritable: true,
+  });
+  return items.filter((f) => f.id !== '__moments_gallery__' && f.kind !== 'moments');
 }
 
 async function readCalendarIcalUrl(uid) {
   if (isDevMode() || !isFirebaseAdminConfigured()) {
     return devAdapter.getDoc(`campusSync_${uid}`, 'calendarConfig')?.privateIcalUrl || '';
   }
-  const snap = await db
-    .collection('users')
-    .doc(uid)
-    .collection('campusSync')
-    .doc('calendarConfig')
-    .get();
-  return snap.exists ? snap.data()?.privateIcalUrl || '' : '';
+  const cfg = await syncUserSingleDocCached(uid, 'calendarConfig', 'campus', async () => {
+    const snap = await db
+      .collection('users')
+      .doc(uid)
+      .collection('campusSync')
+      .doc('calendarConfig')
+      .get();
+    return snap.exists ? snap.data() || {} : {};
+  });
+  return cfg?.privateIcalUrl || '';
 }
 
 async function classifyTaskWithGroq(taskData, facets, groqClient) {
@@ -210,16 +227,22 @@ export async function POST(request) {
       }
 
       if (res.googleEventId) {
+        const nowMs = Date.now();
         const patch = {
           googleEventId: res.googleEventId,
           googleHtmlLink: res.googleHtmlLink || null,
-          googleSyncedAt: new Date().toISOString(),
+          googleSyncedAt: new Date(nowMs).toISOString(),
+          updatedAtMs: nowMs,
         };
         if (isDevMode() || !isFirebaseAdminConfigured()) {
           const existing = devAdapter.getDoc(`tasks_${uid}`, task.id);
           if (existing) devAdapter.setDoc(`tasks_${uid}`, task.id, { ...existing, ...patch });
         } else {
           await db.collection('users').doc(uid).collection('tasks').doc(task.id).set(patch, { merge: true });
+          await recordUserDomainMutation(uid, 'tasks', {
+            upsertedDocs: [{ ...task, ...patch, id: task.id }],
+            idKey: 'id',
+          });
         }
       }
 
@@ -321,6 +344,21 @@ export async function POST(request) {
       );
     }
 
+    if (source === 'none') {
+      return NextResponse.json({
+        success: true,
+        source: 'none',
+        apiDisabled: false,
+        activationUrl: null,
+        importedCount: 0,
+        updatedCount: 0,
+        deletedCount: 0,
+        exportedCount: 0,
+        totalEvents: 0,
+        syncedAt: new Date().toISOString(),
+      });
+    }
+
     const [localTasks, bodyFacets] = await Promise.all([
       readUserTasks(uid),
       Promise.resolve(Array.isArray(body.facets) ? body.facets : []),
@@ -330,7 +368,8 @@ export async function POST(request) {
     const plan = computeBidirectionalCalendarPlan(remoteEvents, localTasks);
     const groqApiKey = (process.env.GROQ_API_KEY || '').trim();
     const groqClient = groqApiKey ? new Groq({ apiKey: groqApiKey }) : null;
-    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
 
     let importedCount = 0;
     let updatedCount = 0;
@@ -369,6 +408,7 @@ export async function POST(request) {
           userId: uid,
           createdAt: nowIso,
           updatedAt: nowIso,
+          updatedAtMs: nowMs,
         },
       });
     }
@@ -396,6 +436,7 @@ export async function POST(request) {
                 googleEventId: createdEv.id,
                 googleHtmlLink: createdEv.htmlLink || null,
                 googleSyncedAt: nowIso,
+                updatedAtMs: nowMs,
               },
             });
           }
@@ -429,6 +470,7 @@ export async function POST(request) {
             googleEventId: item.remoteEventId,
             googleHtmlLink: htmlLink,
             googleSyncedAt: nowIso,
+            updatedAtMs: nowMs,
           },
         });
       }
@@ -445,7 +487,7 @@ export async function POST(request) {
       for (const upd of plan.toImportUpdate) {
         const cur = devAdapter.getDoc(col, upd.taskId);
         if (cur) {
-          devAdapter.setDoc(col, upd.taskId, { ...cur, ...upd.patch, updatedAt: nowIso });
+          devAdapter.setDoc(col, upd.taskId, { ...cur, ...upd.patch, updatedAt: nowIso, updatedAtMs: nowMs });
           updatedCount++;
         }
       }
@@ -461,8 +503,13 @@ export async function POST(request) {
       }
     } else {
       const tasksCol = db.collection('users').doc(uid).collection('tasks');
+      const localTasksById = new Map(localTasks.map((t) => [t.id, t]));
+      const upsertedDocsMap = new Map();
+      const deletedIds = [];
+
       let batch = db.batch();
       let ops = 0;
+      let totalOps = 0;
 
       const commitIfFull = async () => {
         if (ops >= 400) {
@@ -474,32 +521,54 @@ export async function POST(request) {
 
       for (const w of tasksToWrite) {
         const ref = tasksCol.doc();
-        batch.set(ref, { id: ref.id, ...w.data });
+        const docPayload = { id: ref.id, ...w.data, updatedAtMs: nowMs };
+        batch.set(ref, docPayload);
+        upsertedDocsMap.set(ref.id, docPayload);
         importedCount++;
         ops++;
+        totalOps++;
         await commitIfFull();
       }
       for (const upd of plan.toImportUpdate) {
-        batch.set(tasksCol.doc(upd.taskId), { ...upd.patch, updatedAt: nowIso }, { merge: true });
+        const patch = { ...upd.patch, updatedAt: nowIso, updatedAtMs: nowMs };
+        batch.set(tasksCol.doc(upd.taskId), patch, { merge: true });
+        const base = upsertedDocsMap.get(upd.taskId) || localTasksById.get(upd.taskId) || { id: upd.taskId };
+        upsertedDocsMap.set(upd.taskId, { ...base, ...patch, id: upd.taskId });
         updatedCount++;
         ops++;
+        totalOps++;
         await commitIfFull();
       }
       if (source === 'google_calendar_oauth_live') {
         for (const delId of plan.toDeleteLocal) {
           batch.delete(tasksCol.doc(delId));
+          deletedIds.push(delId);
+          upsertedDocsMap.delete(delId);
           deletedCount++;
           ops++;
+          totalOps++;
           await commitIfFull();
         }
       }
       for (const lu of linkUpdates) {
-        batch.set(tasksCol.doc(lu.taskId), lu.patch, { merge: true });
+        const patch = { ...lu.patch, updatedAtMs: nowMs };
+        batch.set(tasksCol.doc(lu.taskId), patch, { merge: true });
+        const base = upsertedDocsMap.get(lu.taskId) || localTasksById.get(lu.taskId) || { id: lu.taskId };
+        upsertedDocsMap.set(lu.taskId, { ...base, ...patch, id: lu.taskId });
         ops++;
+        totalOps++;
         await commitIfFull();
       }
 
       if (ops > 0) await batch.commit();
+
+      if (totalOps > 0) {
+        await recordUserDomainMutation(uid, 'tasks', {
+          upsertedDocs: Array.from(upsertedDocsMap.values()),
+          deletedIds,
+          idKey: 'id',
+        });
+      }
     }
 
     return NextResponse.json({

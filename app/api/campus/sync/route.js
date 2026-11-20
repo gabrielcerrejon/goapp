@@ -73,16 +73,10 @@ export async function POST(request) {
         );
       }
 
-      const evaluatedMap = await getEvaluatedTasksMap(uid);
-      const allEval = Object.values(evaluatedMap);
-      const pendingCount = allEval.filter(
-        (t) =>
-          !t.isFacultyInternal &&
-          t.audience !== 'faculty_internal' &&
-          t.isDeliverable &&
-          !t.isSubmitted &&
-          !t.isPastDue
-      ).length;
+      // 0 lecturas a `campusEvaluatedTasks` en heartbeat sin cambios: usar resumen cacheado en syncStatus
+      const cachedSummary = syncStatus.cachedSummary || {};
+      const totalTasks = Number(cachedSummary.total_tasks ?? unchangedCount) || 0;
+      const pendingCount = Number(cachedSummary.pending_tasks ?? 0) || 0;
 
       return NextResponse.json(
         {
@@ -90,7 +84,7 @@ export async function POST(request) {
           deltaHeartbeat: true,
           syncStatus,
           summary: {
-            total_tasks: allEval.length,
+            total_tasks: totalTasks,
             pending_tasks: pendingCount,
             newly_evaluated: 0,
             updated_evaluated: 0,
@@ -157,8 +151,13 @@ export async function POST(request) {
     const allUpserts = [...synthesized, ...deterministicStateUpdates];
     const savedEntries = await upsertEvaluatedTasks(uid, allUpserts, evaluatedMap);
 
+    const latestByKey = { ...evaluatedMap };
+    for (const s of savedEntries) {
+      latestByKey[s.taskKey] = s;
+    }
+
     if (allUpserts.length > 0 || removedKeys.length > 0) {
-      await cleanupStaleCampusTasksMirror(uid);
+      await cleanupStaleCampusTasksMirror(uid, latestByKey);
     }
 
     const lastDiff = {
@@ -172,11 +171,31 @@ export async function POST(request) {
       syncedAt: body.syncedAt || new Date().toISOString(),
     };
 
+    const allCurrent = normalized.tasks.map((t) => latestByKey[t.taskKey] || t);
+    const pendingCount = allCurrent.filter((t) => {
+      if (t.isFacultyInternal || t.audience === 'faculty_internal') return false;
+      const isDeliverable =
+        typeof t.isDeliverable === 'boolean'
+          ? t.isDeliverable
+          : typeof t.deliverableProbability === 'number'
+          ? t.deliverableProbability > 50
+          : true;
+      const isSubmitted = t.status === 'entregada' || t.isSubmitted === true;
+      const isPast = Boolean(t.isPastDue || t.status === 'vencida');
+      return isDeliverable && !isSubmitted && !isPast;
+    }).length;
+
+    const cachedSummary = {
+      total_tasks: normalized.tasks.length,
+      pending_tasks: pendingCount,
+    };
+
     const syncStatus = await saveCampusSnapshot(uid, normalized, {
       syncedAt: body.syncedAt,
       lastDiff,
+      summary: cachedSummary,
     });
-    await saveCampusDiffStats(uid, lastDiff);
+    await saveCampusDiffStats(uid, lastDiff, cachedSummary);
 
     // 4. Optional immediate Google Calendar push if enabled & caller supplied an OAuth token
     let calendarResult = null;
@@ -191,24 +210,6 @@ export async function POST(request) {
         markSyncedFn: (taskKey, calInfo) => markEvaluatedTaskCalendarSynced(uid, taskKey, calInfo),
       });
     }
-
-    const latestByKey = { ...evaluatedMap };
-    for (const s of savedEntries) {
-      latestByKey[s.taskKey] = s;
-    }
-    const allCurrent = normalized.tasks.map((t) => latestByKey[t.taskKey] || t);
-    const pendingCount = allCurrent.filter((t) => {
-      if (t.isFacultyInternal || t.audience === 'faculty_internal') return false;
-      const isDeliverable =
-        typeof t.isDeliverable === 'boolean'
-          ? t.isDeliverable
-          : typeof t.deliverableProbability === 'number'
-          ? t.deliverableProbability > 50
-          : true;
-      const isSubmitted = t.status === 'entregada' || t.isSubmitted === true;
-      const isPast = Boolean(t.isPastDue || t.status === 'vencida');
-      return isDeliverable && !isSubmitted && !isPast;
-    }).length;
 
     return NextResponse.json(
       {

@@ -4,6 +4,10 @@ import { adminDB, isFirebaseAdminConfigured } from '@/lib/firebase/admin';
 import * as devAdapter from '@/lib/dev/adapter';
 import { isDevMode } from '@/lib/dev/isDevMode';
 import { createCalendarFeedSignature, validateExternalIcalUrl } from '@/lib/calendar/icsAuth';
+import {
+  recordUserDomainMutation,
+  syncUserSingleDocCached,
+} from '@/lib/cache/userDeltaCache';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,13 +35,16 @@ async function readCalendarConfig(uid) {
   if (isDevMode() || !isFirebaseAdminConfigured()) {
     return devAdapter.getDoc(`campusSync_${uid}`, 'calendarConfig') || { privateIcalUrl: '' };
   }
-  const snap = await adminDB
-    .collection('users')
-    .doc(uid)
-    .collection('campusSync')
-    .doc('calendarConfig')
-    .get();
-  return snap.exists ? snap.data() || { privateIcalUrl: '' } : { privateIcalUrl: '' };
+  const cached = await syncUserSingleDocCached(uid, 'calendarConfig', 'campus', async () => {
+    const snap = await adminDB
+      .collection('users')
+      .doc(uid)
+      .collection('campusSync')
+      .doc('calendarConfig')
+      .get();
+    return snap.exists ? snap.data() || { privateIcalUrl: '' } : { privateIcalUrl: '' };
+  });
+  return cached || { privateIcalUrl: '' };
 }
 
 export async function GET(request) {
@@ -68,6 +75,7 @@ export async function POST(request) {
     const docData = {
       privateIcalUrl: validatedUrl || '',
       updatedAt: new Date().toISOString(),
+      updatedAtMs: Date.now(),
     };
 
     if (isDevMode() || !isFirebaseAdminConfigured()) {
@@ -79,6 +87,9 @@ export async function POST(request) {
         .collection('campusSync')
         .doc('calendarConfig')
         .set(docData, { merge: true });
+      await recordUserDomainMutation(uid, 'campus', {
+        docPatches: { calendarConfig: docData },
+      });
     }
 
     return NextResponse.json({

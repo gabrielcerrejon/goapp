@@ -106,24 +106,30 @@ export default function CalendarWorkspace() {
     };
   }, [uid, getCalendarConfig]);
 
-  // Automatic Two-Way Sync with Google Calendar on open, every 60s, and on window focus
+  // Keep facets in a ref so re-renders never restart the sync effect or trigger extra Firestore reads
+  const facetsRef = useRef(facets);
+  useEffect(() => {
+    facetsRef.current = facets;
+  }, [facets]);
+
+  // Passive Two-Way Sync with Google Calendar (on open, every 10 min, and on focus with 3 min cooldown)
   const runSilentTwoWaySync = useCallback(
     async (forceCooldownSkip = false) => {
       if (!uid || autoSyncLockRef.current) return;
       const now = Date.now();
-      if (!forceCooldownSkip && now - lastAutoSyncAtRef.current < 25000) return;
+      if (!forceCooldownSkip && now - lastAutoSyncAtRef.current < 3 * 60 * 1000) return;
 
       autoSyncLockRef.current = true;
       lastAutoSyncAtRef.current = now;
       try {
-        await syncCalendarEvents(facets, { silent: true });
+        await syncCalendarEvents(facetsRef.current, { silent: true });
       } catch {
         // Silent background sync handles UI status through calendarSyncState
       } finally {
         autoSyncLockRef.current = false;
       }
     },
-    [uid, facets, syncCalendarEvents]
+    [uid, syncCalendarEvents]
   );
 
   useEffect(() => {
@@ -135,7 +141,7 @@ export default function CalendarWorkspace() {
       if (document.visibilityState === "visible") {
         runSilentTwoWaySync(false);
       }
-    }, 60 * 1000);
+    }, 10 * 60 * 1000);
 
     const onWake = () => {
       if (document.visibilityState === "visible") {

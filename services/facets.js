@@ -66,11 +66,15 @@ async function callFacetsServerApi(method, payload = null) {
   return json;
 }
 
+const LISTENER_TEARDOWN_GRACE_MS = 60 * 1000;
+const facetsListenerPool = new Map();
+
 /**
- * Escucha en tiempo real las facetas del usuario.
+ * Escucha en tiempo real las facetas del usuario usando un listener compartido por UID.
+ * Evita duplicar `onSnapshot` cuando varios componentes montan `useFacets` o al navegar entre vistas.
  * Cumple con FIRESTORE_STANDARDS.md:
  * - Query acotada con limit()
- * - Desuscripción limpia obligatoria
+ * - Desuscripción limpia obligatoria (con gracia de 60s para reutilización entre rutas)
  * - Dual-mode (devAdapter para modo local, Firestore para producción)
  */
 export function getFacetsRealtime(uid, callback, onError, limitCount = 50) {
@@ -102,81 +106,125 @@ export function getFacetsRealtime(uid, callback, onError, limitCount = 50) {
     return () => {};
   }
 
-  let active = true;
-  let usingApiFallback = false;
+  const poolKey = `${uid}:${boundedLimit}`;
+  let entry = facetsListenerPool.get(poolKey);
 
-  const fetchViaServerApi = () => {
-    callFacetsServerApi('GET')
-      .then((json) => {
-        if (!active) return;
-        const list = Array.isArray(json.facets) ? json.facets.slice(0, boundedLimit) : [];
-        if (typeof callback === 'function') callback(list);
-      })
-      .catch((apiErr) => {
-        if (active && typeof onError === 'function') onError(apiErr);
-      });
-  };
+  if (!entry) {
+    entry = {
+      subscribers: new Set(),
+      hasData: false,
+      lastData: [],
+      usingApiFallback: false,
+      teardownTimer: null,
+      unsubscribeFirestore: null,
+      handleUpdatedEvent: null,
+    };
 
-  const handleUpdatedEvent = () => {
-    if (active && usingApiFallback) {
-      fetchViaServerApi();
+    const broadcast = (list) => {
+      entry.hasData = true;
+      entry.lastData = list;
+      for (const sub of entry.subscribers) {
+        if (typeof sub.callback === 'function') sub.callback(list);
+      }
+    };
+
+    const broadcastError = (err) => {
+      for (const sub of entry.subscribers) {
+        if (typeof sub.onError === 'function') sub.onError(err);
+      }
+    };
+
+    const fetchViaServerApi = () => {
+      callFacetsServerApi('GET')
+        .then((json) => {
+          if (!facetsListenerPool.has(poolKey)) return;
+          const list = Array.isArray(json.facets) ? json.facets.slice(0, boundedLimit) : [];
+          broadcast(list);
+        })
+        .catch((apiErr) => {
+          broadcastError(apiErr);
+        });
+    };
+
+    entry.handleUpdatedEvent = () => {
+      if (entry.usingApiFallback && entry.subscribers.size > 0) {
+        fetchViaServerApi();
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('facetas_updated', entry.handleUpdatedEvent);
     }
-  };
 
-  if (typeof window !== 'undefined') {
-    window.addEventListener('facetas_updated', handleUpdatedEvent);
+    const facetsColRef = collection(db, 'users', uid, 'facetas');
+    const q = query(facetsColRef, orderBy('order', 'asc'), limit(boundedLimit));
+
+    entry.unsubscribeFirestore = onSnapshot(
+      q,
+      (snapshot) => {
+        const facets = snapshot.docs.map((docSnap) => ({
+          id: docSnap.id,
+          ...docSnap.data(),
+        }));
+        broadcast(facets);
+      },
+      (error) => {
+        console.warn('[Facets Service] onSnapshot error:', error.message);
+        if (isPermissionDeniedError(error)) {
+          entry.usingApiFallback = true;
+          fetchViaServerApi();
+          return;
+        }
+        // Fallback a getDocs sin orderBy si falta índice compuesto
+        if (error?.code === 'failed-precondition' || String(error?.message).includes('index')) {
+          const fallbackQ = query(facetsColRef, limit(boundedLimit));
+          getDocs(fallbackQ)
+            .then((fallbackSnap) => {
+              const fallbackList = fallbackSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+              fallbackList.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+              broadcast(fallbackList);
+            })
+            .catch((e) => {
+              if (isPermissionDeniedError(e)) {
+                entry.usingApiFallback = true;
+                fetchViaServerApi();
+              } else {
+                broadcastError(e);
+              }
+            });
+        } else {
+          broadcastError(error);
+        }
+      }
+    );
+
+    facetsListenerPool.set(poolKey, entry);
+  } else if (entry.teardownTimer) {
+    clearTimeout(entry.teardownTimer);
+    entry.teardownTimer = null;
   }
 
-  const facetsColRef = collection(db, 'users', uid, 'facetas');
-  const q = query(facetsColRef, orderBy('order', 'asc'), limit(boundedLimit));
+  const subscriber = { callback, onError };
+  entry.subscribers.add(subscriber);
 
-  const unsubscribe = onSnapshot(
-    q,
-    (snapshot) => {
-      if (!active) return;
-      const facets = snapshot.docs.map((docSnap) => ({
-        id: docSnap.id,
-        ...docSnap.data(),
-      }));
-      if (typeof callback === 'function') callback(facets);
-    },
-    (error) => {
-      console.warn('[Facets Service] onSnapshot error:', error.message);
-      if (isPermissionDeniedError(error)) {
-        usingApiFallback = true;
-        fetchViaServerApi();
-        return;
-      }
-      // Fallback a getDocs sin orderBy si falta índice compuesto
-      if (error?.code === 'failed-precondition' || String(error?.message).includes('index')) {
-        const fallbackQ = query(facetsColRef, limit(boundedLimit));
-        getDocs(fallbackQ)
-          .then((fallbackSnap) => {
-            if (!active) return;
-            const fallbackList = fallbackSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-            fallbackList.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-            if (typeof callback === 'function') callback(fallbackList);
-          })
-          .catch((e) => {
-            if (isPermissionDeniedError(e)) {
-              usingApiFallback = true;
-              fetchViaServerApi();
-            } else if (active && typeof onError === 'function') {
-              onError(e);
-            }
-          });
-      } else if (active && typeof onError === 'function') {
-        onError(error);
-      }
-    }
-  );
+  if (entry.hasData && typeof callback === 'function') {
+    callback(entry.lastData);
+  }
 
   return () => {
-    active = false;
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('facetas_updated', handleUpdatedEvent);
+    entry.subscribers.delete(subscriber);
+    if (entry.subscribers.size === 0 && !entry.teardownTimer) {
+      entry.teardownTimer = setTimeout(() => {
+        if (entry.subscribers.size > 0) return;
+        facetsListenerPool.delete(poolKey);
+        if (typeof window !== 'undefined' && entry.handleUpdatedEvent) {
+          window.removeEventListener('facetas_updated', entry.handleUpdatedEvent);
+        }
+        if (typeof entry.unsubscribeFirestore === 'function') {
+          entry.unsubscribeFirestore();
+        }
+      }, LISTENER_TEARDOWN_GRACE_MS);
     }
-    if (typeof unsubscribe === 'function') unsubscribe();
   };
 }
 
@@ -195,6 +243,12 @@ export async function getUserFacets(uid, limitCount = 50) {
   }
 
   if (!db) return [];
+
+  // Reutilizar caché activa del listener compartido si ya está hidratada (0 lecturas)
+  const shared = facetsListenerPool.get(`${uid}:${boundedLimit}`) || facetsListenerPool.get(`${uid}:50`);
+  if (shared?.hasData) {
+    return shared.lastData.slice(0, boundedLimit);
+  }
 
   try {
     const facetsColRef = collection(db, 'users', uid, 'facetas');
@@ -219,7 +273,8 @@ export async function createFacet(uid, { name, description = '', order = 0, elem
   if (!uid || !name) throw new Error('UserId and Name are required to create a Facet.');
 
   const facetId = generateId('facet');
-  const now = new Date().toISOString();
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
 
   const facetDoc = {
     id: facetId,
@@ -230,6 +285,7 @@ export async function createFacet(uid, { name, description = '', order = 0, elem
     elements: Array.isArray(elements) ? elements : [],
     createdAt: now,
     updatedAt: now,
+    updatedAtMs: nowMs,
   };
 
   if (isDevMode()) {
@@ -247,6 +303,7 @@ export async function createFacet(uid, { name, description = '', order = 0, elem
       ...facetDoc,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
+      updatedAtMs: nowMs,
     });
     notifyFacetsUpdated();
     return facetDoc;
@@ -273,7 +330,8 @@ export async function createFacet(uid, { name, description = '', order = 0, elem
 export async function updateFacet(uid, facetId, updateData) {
   if (!uid || !facetId) throw new Error('UserId and FacetId are required.');
 
-  const cleanUpdate = { ...updateData, updatedAt: new Date().toISOString() };
+  const nowMs = Date.now();
+  const cleanUpdate = { ...updateData, updatedAt: new Date(nowMs).toISOString(), updatedAtMs: nowMs };
   delete cleanUpdate.id;
   delete cleanUpdate.userId;
 
@@ -294,6 +352,7 @@ export async function updateFacet(uid, facetId, updateData) {
     await updateDoc(docRef, {
       ...cleanUpdate,
       updatedAt: serverTimestamp(),
+      updatedAtMs: nowMs,
     });
     notifyFacetsUpdated();
     return { id: facetId, ...cleanUpdate };
@@ -351,7 +410,8 @@ export async function addElementToFacet(uid, facetId, elementData) {
   }
 
   const elementId = generateId('elem');
-  const now = new Date().toISOString();
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
 
   const newElement = {
     id: elementId,
@@ -371,7 +431,7 @@ export async function addElementToFacet(uid, facetId, elementData) {
     const facet = devAdapter.getDoc(col, facetId);
     if (!facet) throw new Error(`Facet ${facetId} not found.`);
     const elements = Array.isArray(facet.elements) ? [...facet.elements, newElement] : [newElement];
-    const updatedFacet = { ...facet, elements, updatedAt: now };
+    const updatedFacet = { ...facet, elements, updatedAt: now, updatedAtMs: nowMs };
     devAdapter.setDoc(col, facetId, updatedFacet);
     notifyFacetsUpdated();
     return newElement;
@@ -390,6 +450,7 @@ export async function addElementToFacet(uid, facetId, elementData) {
     await updateDoc(docRef, {
       elements: nextElements,
       updatedAt: serverTimestamp(),
+      updatedAtMs: nowMs,
     });
     notifyFacetsUpdated();
     return newElement;
@@ -415,7 +476,8 @@ export async function updateElementInFacet(uid, facetId, elementId, updatedField
     throw new Error('UserId, FacetId, and ElementId are required.');
   }
 
-  const now = new Date().toISOString();
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
 
   if (isDevMode()) {
     const col = getDevFacetCol(uid);
@@ -432,7 +494,7 @@ export async function updateElementInFacet(uid, facetId, elementId, updatedField
       updatedAt: now,
     };
 
-    const updatedFacet = { ...facet, elements, updatedAt: now };
+    const updatedFacet = { ...facet, elements, updatedAt: now, updatedAtMs: nowMs };
     devAdapter.setDoc(col, facetId, updatedFacet);
     notifyFacetsUpdated();
     return elements[idx];
@@ -459,6 +521,7 @@ export async function updateElementInFacet(uid, facetId, elementId, updatedField
     await updateDoc(docRef, {
       elements,
       updatedAt: serverTimestamp(),
+      updatedAtMs: nowMs,
     });
     notifyFacetsUpdated();
     return elements[idx];
@@ -485,14 +548,15 @@ export async function removeElementFromFacet(uid, facetId, elementId) {
     throw new Error('UserId, FacetId, and ElementId are required.');
   }
 
-  const now = new Date().toISOString();
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
 
   if (isDevMode()) {
     const col = getDevFacetCol(uid);
     const facet = devAdapter.getDoc(col, facetId);
     if (!facet) throw new Error(`Facet ${facetId} not found.`);
     const elements = (facet.elements || []).filter((el) => el.id !== elementId);
-    const updatedFacet = { ...facet, elements, updatedAt: now };
+    const updatedFacet = { ...facet, elements, updatedAt: now, updatedAtMs: nowMs };
     devAdapter.setDoc(col, facetId, updatedFacet);
     notifyFacetsUpdated();
     return true;
@@ -510,6 +574,7 @@ export async function removeElementFromFacet(uid, facetId, elementId) {
     await updateDoc(docRef, {
       elements,
       updatedAt: serverTimestamp(),
+      updatedAtMs: nowMs,
     });
     notifyFacetsUpdated();
     return true;

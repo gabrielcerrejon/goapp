@@ -543,16 +543,45 @@ export default function useTasks() {
   );
 
   /**
-   * Consulta estado de Campus Sync (staleness, tareas universitarias evaluadas) con caché de 60s.
+   * Consulta estado de Campus Sync con caché persistente compartida (localStorage + memoria)
+   * y negociación incremental `knownVersion` (0 lecturas de colecciones si no hubo cambios).
    */
   const getCampusSyncStatus = useCallback(async (force = false) => {
     if (!uid) return null;
-    const cached = campusStatusCacheRef.current;
-    if (!force && cached.uid === uid && cached.data && Date.now() - cached.fetchedAt < 60000) {
+    const storageKey = `ygt_campus_status_cache_${uid}`;
+    let cached = campusStatusCacheRef.current;
+
+    if ((!cached || cached.uid !== uid || !cached.data) && typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.data?.ok) {
+            cached = { uid, fetchedAt: Number(parsed.fetchedAt) || 0, data: parsed.data };
+            campusStatusCacheRef.current = cached;
+          }
+        }
+      } catch {
+        // Ignore storage read issues
+      }
+    }
+
+    const CLIENT_CACHE_TTL_MS = 5 * 60 * 1000; // 5 min en memoria/localStorage antes de consultar versión
+    if (!force && cached?.uid === uid && cached.data && Date.now() - cached.fetchedAt < CLIENT_CACHE_TTL_MS) {
       return cached.data;
     }
+
+    const knownVersion =
+      !force && cached?.uid === uid && typeof cached?.data?.cacheVersion === 'number' && cached.data.cacheVersion > 0
+        ? cached.data.cacheVersion
+        : null;
+
     const headers = await getFirebaseAuthHeaders();
-    const res = await fetch(`/api/campus/sync-status?uid=${encodeURIComponent(uid)}`, {
+    const qs = new URLSearchParams({ uid });
+    if (knownVersion !== null) qs.set('knownVersion', String(knownVersion));
+    if (force) qs.set('force', '1');
+
+    const res = await fetch(`/api/campus/sync-status?${qs.toString()}`, {
       method: 'GET',
       headers,
     });
@@ -560,8 +589,22 @@ export default function useTasks() {
     if (!res.ok || !data?.ok) {
       throw new Error(data?.error || 'No se pudo consultar el estado de Campus Sync');
     }
-    campusStatusCacheRef.current = { uid, fetchedAt: Date.now(), data };
-    return data;
+
+    const effectiveData =
+      data.notModified && cached?.data
+        ? { ...cached.data, cacheVersion: data.cacheVersion ?? cached.data.cacheVersion }
+        : data;
+
+    const nowTs = Date.now();
+    campusStatusCacheRef.current = { uid, fetchedAt: nowTs, data: effectiveData };
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify({ fetchedAt: nowTs, data: effectiveData }));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+    return effectiveData;
   }, [uid, getFirebaseAuthHeaders]);
 
   /**

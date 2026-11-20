@@ -39,6 +39,7 @@ function buildStatusResponsePayload(data, extra = {}) {
 
   return {
     ok: true,
+    cacheVersion: Number(data?.cacheVersion) || 0,
     syncStatus: data?.syncStatus,
     settings: data?.settings,
     tokenMeta: data?.tokenMeta,
@@ -80,7 +81,25 @@ export async function GET(request) {
   const corsHeaders = buildCampusCorsHeaders(request);
   try {
     const { uid } = await authenticateCampusRequest(request);
-    const data = await getCampusStatusAndEvaluatedTasks(uid, 45);
+    const url = new URL(request.url);
+    const knownVersion =
+      url.searchParams.get('knownVersion') ??
+      request.headers.get('X-Campus-Known-Version') ??
+      null;
+    const force = url.searchParams.get('force') === '1';
+
+    const data = await getCampusStatusAndEvaluatedTasks(uid, 45, {
+      knownVersion: force ? null : knownVersion,
+      forceManifestCheck: force,
+    });
+
+    if (data?.notModified) {
+      return NextResponse.json(
+        { ok: true, notModified: true, cacheVersion: data.cacheVersion },
+        { headers: corsHeaders }
+      );
+    }
+
     return NextResponse.json(buildStatusResponsePayload(data), { headers: corsHeaders });
   } catch (err) {
     const status = err instanceof AuthError ? err.status : 500;

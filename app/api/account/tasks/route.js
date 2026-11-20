@@ -4,6 +4,10 @@ import { verifyAuthToken, AuthError } from '@/lib/utils/auth';
 import { adminDB } from '@/lib/firebase/admin';
 import { sanitizeInput } from '@/lib/security/sanitize';
 import { handleApiError } from '@/lib/security/validation';
+import {
+  recordUserDomainMutation,
+  syncUserCollectionDelta,
+} from '@/lib/cache/userDeltaCache';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,10 +22,8 @@ function generateId(prefix = 'task') {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 }
 
-function serializeDoc(docSnap) {
-  const data = docSnap.data() || {};
+function serializePlainDoc(data = {}) {
   return {
-    id: docSnap.id,
     ...data,
     createdAt: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : data.createdAt || null,
     updatedAt: data.updatedAt?.toDate ? data.updatedAt.toDate().toISOString() : data.updatedAt || null,
@@ -33,14 +35,15 @@ export async function GET(request) {
     const decoded = await verifyAuthToken(request);
     const uid = decoded.uid;
 
-    const snap = await adminDB
-      .collection('users')
-      .doc(uid)
-      .collection('tasks')
-      .limit(50)
-      .get();
+    const rawTasks = await syncUserCollectionDelta(uid, 'tasks', {
+      collectionName: 'tasks',
+      idKey: 'id',
+      limitCount: 100,
+      deltaField: 'updatedAtMs',
+      clientWritable: true,
+    });
 
-    const tasks = snap.docs.map(serializeDoc);
+    const tasks = rawTasks.map(serializePlainDoc);
     tasks.sort(
       (a, b) => new Date(b.date || b.createdAt || 0) - new Date(a.date || a.createdAt || 0)
     );
@@ -70,7 +73,8 @@ export async function POST(request) {
     }
 
     const taskId = String(body.id || '').trim() || generateId('task');
-    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
     const safeSource = VALID_SOURCES.includes(body.source) ? body.source : 'manual';
     const safeStatus = VALID_STATUSES.includes(body.status) ? body.status : 'pending';
 
@@ -93,6 +97,7 @@ export async function POST(request) {
       appliedDelta: Number(body.appliedDelta) || 0,
       createdAt: nowIso,
       updatedAt: nowIso,
+      updatedAtMs: nowMs,
     };
 
     await adminDB
@@ -104,7 +109,13 @@ export async function POST(request) {
         ...taskDoc,
         createdAt: Timestamp.now(),
         updatedAt: Timestamp.now(),
+        updatedAtMs: nowMs,
       });
+
+    await recordUserDomainMutation(uid, 'tasks', {
+      upsertedDocs: [taskDoc],
+      idKey: 'id',
+    });
 
     return NextResponse.json({ task: taskDoc }, { status: 201, headers: PRIVATE_HEADERS });
   } catch (error) {
@@ -149,15 +160,23 @@ export async function PUT(request) {
       cleanUpdate.source = 'manual';
     }
 
-    await adminDB
-      .collection('users')
-      .doc(uid)
-      .collection('tasks')
-      .doc(taskId)
-      .update({
-        ...cleanUpdate,
-        updatedAt: Timestamp.now(),
-      });
+    const nowMs = Date.now();
+    const docRef = adminDB.collection('users').doc(uid).collection('tasks').doc(taskId);
+    await docRef.update({
+      ...cleanUpdate,
+      updatedAt: Timestamp.now(),
+      updatedAtMs: nowMs,
+    });
+
+    const updatedSnap = await docRef.get().catch(() => null);
+    const fullDoc = updatedSnap?.exists
+      ? { id: taskId, ...updatedSnap.data(), updatedAtMs: nowMs }
+      : { id: taskId, ...cleanUpdate, updatedAtMs: nowMs };
+
+    await recordUserDomainMutation(uid, 'tasks', {
+      upsertedDocs: [fullDoc],
+      idKey: 'id',
+    });
 
     return NextResponse.json({ task: { id: taskId, ...cleanUpdate } }, { headers: PRIVATE_HEADERS });
   } catch (error) {
@@ -183,6 +202,10 @@ export async function DELETE(request) {
     }
 
     await adminDB.collection('users').doc(uid).collection('tasks').doc(taskId).delete();
+    await recordUserDomainMutation(uid, 'tasks', {
+      deletedIds: [taskId],
+      idKey: 'id',
+    });
     return NextResponse.json({ success: true }, { headers: PRIVATE_HEADERS });
   } catch (error) {
     if (error instanceof AuthError) {

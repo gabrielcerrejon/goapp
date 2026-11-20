@@ -91,8 +91,12 @@ export function getMonthKey(dateInput) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
+const MOMENTS_LISTENER_GRACE_MS = 60 * 1000;
+const momentsListenerPool = new Map();
+
 /**
- * Escucha en tiempo real los momentos del usuario (solo metadatos, sin fotos).
+ * Escucha en tiempo real los momentos del usuario (solo metadatos, sin fotos),
+ * reutilizando un único listener `onSnapshot` por UID con gracia de 60s entre rutas.
  */
 export function getMomentsRealtime(uid, callback, onError) {
   if (!uid || uid === 'guest') {
@@ -118,20 +122,60 @@ export function getMomentsRealtime(uid, callback, onError) {
     return () => {};
   }
 
-  const q = query(momentsCollection(uid), limit(MAX_MOMENTS_QUERY_LIMIT));
-  const unsubscribe = onSnapshot(
-    q,
-    (snap) => {
-      const items = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
-      if (typeof callback === 'function') callback(sortMoments(items));
-    },
-    (error) => {
-      console.warn('[Moments Service] onSnapshot error:', error.message);
-      if (typeof onError === 'function') onError(error);
-    }
-  );
+  let entry = momentsListenerPool.get(uid);
+  if (!entry) {
+    entry = {
+      subscribers: new Set(),
+      hasData: false,
+      lastData: [],
+      teardownTimer: null,
+      unsubscribeFirestore: null,
+    };
 
-  return unsubscribe;
+    const q = query(momentsCollection(uid), limit(MAX_MOMENTS_QUERY_LIMIT));
+    entry.unsubscribeFirestore = onSnapshot(
+      q,
+      (snap) => {
+        const items = sortMoments(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+        entry.hasData = true;
+        entry.lastData = items;
+        for (const sub of entry.subscribers) {
+          if (typeof sub.callback === 'function') sub.callback(items);
+        }
+      },
+      (error) => {
+        console.warn('[Moments Service] onSnapshot error:', error.message);
+        for (const sub of entry.subscribers) {
+          if (typeof sub.onError === 'function') sub.onError(error);
+        }
+      }
+    );
+
+    momentsListenerPool.set(uid, entry);
+  } else if (entry.teardownTimer) {
+    clearTimeout(entry.teardownTimer);
+    entry.teardownTimer = null;
+  }
+
+  const subscriber = { callback, onError };
+  entry.subscribers.add(subscriber);
+
+  if (entry.hasData && typeof callback === 'function') {
+    callback(entry.lastData);
+  }
+
+  return () => {
+    entry.subscribers.delete(subscriber);
+    if (entry.subscribers.size === 0 && !entry.teardownTimer) {
+      entry.teardownTimer = setTimeout(() => {
+        if (entry.subscribers.size > 0) return;
+        momentsListenerPool.delete(uid);
+        if (typeof entry.unsubscribeFirestore === 'function') {
+          entry.unsubscribeFirestore();
+        }
+      }, MOMENTS_LISTENER_GRACE_MS);
+    }
+  };
 }
 
 // ─── Fotos privadas: se descargan autenticadas (las reglas de Storage se aplican) ───

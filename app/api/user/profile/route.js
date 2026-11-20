@@ -13,6 +13,7 @@ import {
   resolveAvatarId,
 } from '@/lib/constants/avatars';
 import { call_email } from '@/lib/email/resend';
+import { recordUserDomainMutation, invalidateUserDeltaCache } from '@/lib/cache/userDeltaCache';
 
 export const dynamic = 'force-dynamic';
 
@@ -358,6 +359,8 @@ export async function POST(request) {
       await docRef.set(updatePayload, { merge: true });
     }
 
+    await recordUserDomainMutation(uid, 'profile');
+
     return NextResponse.json({ success: true });
   } catch (error) {
     if (error instanceof AuthError) {
@@ -416,6 +419,8 @@ export async function PUT(request) {
       { merge: true }
     );
 
+    await recordUserDomainMutation(targetUid, 'profile');
+
     return NextResponse.json({ success: true, data: safeData });
   } catch (error) {
     if (error instanceof AuthError) {
@@ -465,6 +470,8 @@ export async function DELETE(request) {
       isDeleted: true,
       deletedAt: Timestamp.now(),
     }, { merge: true });
+
+    invalidateUserDeltaCache(uid);
 
     // 2. Eliminar cuenta de autenticación en Firebase Auth
     if (adminAuth) {

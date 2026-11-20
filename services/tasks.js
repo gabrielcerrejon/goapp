@@ -66,8 +66,12 @@ async function callTasksServerApi(method, payload = null) {
   return json;
 }
 
+const LISTENER_TEARDOWN_GRACE_MS = 60 * 1000;
+const tasksListenerPool = new Map();
+
 /**
- * Escucha en tiempo real las tareas del usuario.
+ * Escucha en tiempo real las tareas del usuario usando un listener compartido por UID.
+ * Evita duplicar `onSnapshot` (ej. OverviewWorkspace + CampusSyncPanel) y conserva la caché 60s al cambiar de ruta.
  * Cumple con FIRESTORE_STANDARDS.md:
  * - Query acotada con limit()
  * - Desuscripción limpia obligatoria
@@ -102,62 +106,107 @@ export function getTasksRealtime(uid, callback, onError, limitCount = 50) {
     return () => {};
   }
 
-  let active = true;
-  let usingApiFallback = false;
+  const poolKey = `${uid}:${boundedLimit}`;
+  let entry = tasksListenerPool.get(poolKey);
 
-  const fetchViaServerApi = () => {
-    callTasksServerApi('GET')
-      .then((json) => {
-        if (!active) return;
-        const list = Array.isArray(json.tasks) ? json.tasks.slice(0, boundedLimit) : [];
-        if (typeof callback === 'function') callback(list);
-      })
-      .catch((apiErr) => {
-        if (active && typeof onError === 'function') onError(apiErr);
-      });
-  };
+  if (!entry) {
+    entry = {
+      subscribers: new Set(),
+      hasData: false,
+      lastData: [],
+      usingApiFallback: false,
+      teardownTimer: null,
+      unsubscribeFirestore: null,
+      handleUpdatedEvent: null,
+    };
 
-  const handleUpdatedEvent = () => {
-    if (active && usingApiFallback) {
-      fetchViaServerApi();
+    const broadcast = (list) => {
+      entry.hasData = true;
+      entry.lastData = list;
+      for (const sub of entry.subscribers) {
+        if (typeof sub.callback === 'function') sub.callback(list);
+      }
+    };
+
+    const broadcastError = (err) => {
+      for (const sub of entry.subscribers) {
+        if (typeof sub.onError === 'function') sub.onError(err);
+      }
+    };
+
+    const fetchViaServerApi = () => {
+      callTasksServerApi('GET')
+        .then((json) => {
+          if (!tasksListenerPool.has(poolKey)) return;
+          const list = Array.isArray(json.tasks) ? json.tasks.slice(0, boundedLimit) : [];
+          broadcast(list);
+        })
+        .catch((apiErr) => {
+          broadcastError(apiErr);
+        });
+    };
+
+    entry.handleUpdatedEvent = () => {
+      if (entry.usingApiFallback && entry.subscribers.size > 0) {
+        fetchViaServerApi();
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('tasks_updated', entry.handleUpdatedEvent);
     }
-  };
 
-  if (typeof window !== 'undefined') {
-    window.addEventListener('tasks_updated', handleUpdatedEvent);
+    const tasksColRef = collection(db, 'users', uid, 'tasks');
+    const q = query(tasksColRef, limit(boundedLimit));
+
+    entry.unsubscribeFirestore = onSnapshot(
+      q,
+      (snapshot) => {
+        const tasks = snapshot.docs.map((docSnap) => ({
+          id: docSnap.id,
+          ...docSnap.data(),
+        }));
+        tasks.sort((a, b) => new Date(b.date || b.createdAt || 0) - new Date(a.date || a.createdAt || 0));
+        broadcast(tasks);
+      },
+      (error) => {
+        console.warn('[Tasks Service] onSnapshot error:', error.message);
+        if (isPermissionDeniedError(error)) {
+          entry.usingApiFallback = true;
+          fetchViaServerApi();
+          return;
+        }
+        broadcastError(error);
+      }
+    );
+
+    tasksListenerPool.set(poolKey, entry);
+  } else if (entry.teardownTimer) {
+    clearTimeout(entry.teardownTimer);
+    entry.teardownTimer = null;
   }
 
-  const tasksColRef = collection(db, 'users', uid, 'tasks');
-  const q = query(tasksColRef, limit(boundedLimit));
+  const subscriber = { callback, onError };
+  entry.subscribers.add(subscriber);
 
-  const unsubscribe = onSnapshot(
-    q,
-    (snapshot) => {
-      if (!active) return;
-      const tasks = snapshot.docs.map((docSnap) => ({
-        id: docSnap.id,
-        ...docSnap.data(),
-      }));
-      tasks.sort((a, b) => new Date(b.date || b.createdAt || 0) - new Date(a.date || a.createdAt || 0));
-      if (typeof callback === 'function') callback(tasks);
-    },
-    (error) => {
-      console.warn('[Tasks Service] onSnapshot error:', error.message);
-      if (isPermissionDeniedError(error)) {
-        usingApiFallback = true;
-        fetchViaServerApi();
-        return;
-      }
-      if (active && typeof onError === 'function') onError(error);
-    }
-  );
+  if (entry.hasData && typeof callback === 'function') {
+    callback(entry.lastData);
+  }
 
   return () => {
-    active = false;
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('tasks_updated', handleUpdatedEvent);
+    entry.subscribers.delete(subscriber);
+    if (entry.subscribers.size === 0 && !entry.teardownTimer) {
+      entry.teardownTimer = setTimeout(() => {
+        if (entry.subscribers.size > 0) return;
+        tasksListenerPool.delete(poolKey);
+        if (typeof window !== 'undefined' && entry.handleUpdatedEvent) {
+          window.removeEventListener('tasks_updated', entry.handleUpdatedEvent);
+        }
+        if (typeof entry.unsubscribeFirestore === 'function') {
+          entry.unsubscribeFirestore();
+        }
+      }, LISTENER_TEARDOWN_GRACE_MS);
     }
-    if (typeof unsubscribe === 'function') unsubscribe();
   };
 }
 
@@ -169,7 +218,8 @@ export async function createTask(uid, taskData) {
   if (!uid || !taskData?.title) throw new Error('UserId and Task Title are required.');
 
   const taskId = generateId('task');
-  const now = new Date().toISOString();
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
 
   const validSources = ['calendar', 'manual', 'google_calendar'];
   const safeSource = validSources.includes(taskData.source) ? taskData.source : 'manual';
@@ -193,6 +243,7 @@ export async function createTask(uid, taskData) {
     appliedDelta: Number(taskData.appliedDelta) || 0,
     createdAt: now,
     updatedAt: now,
+    updatedAtMs: nowMs,
   };
 
   if (isDevMode()) {
@@ -210,6 +261,7 @@ export async function createTask(uid, taskData) {
       ...taskDoc,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
+      updatedAtMs: nowMs,
     });
     notifyTasksUpdated();
     return taskDoc;
@@ -242,7 +294,8 @@ export async function updateTaskStatus(uid, taskId, status) {
 export async function updateTask(uid, taskId, updateData) {
   if (!uid || !taskId) throw new Error('UserId and TaskId are required.');
 
-  const cleanUpdate = { ...updateData, updatedAt: new Date().toISOString() };
+  const nowMs = Date.now();
+  const cleanUpdate = { ...updateData, updatedAt: new Date(nowMs).toISOString(), updatedAtMs: nowMs };
   delete cleanUpdate.id;
   delete cleanUpdate.userId;
 
@@ -274,6 +327,7 @@ export async function updateTask(uid, taskId, updateData) {
     await updateDoc(docRef, {
       ...cleanUpdate,
       updatedAt: serverTimestamp(),
+      updatedAtMs: nowMs,
     });
     notifyTasksUpdated();
     return { id: taskId, ...cleanUpdate };

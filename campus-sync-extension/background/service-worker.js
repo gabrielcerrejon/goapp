@@ -9,6 +9,8 @@ const ALARM_NAME = 'campus-sync-auto';
 const NOTIF_AUTH_ID = 'campus-sync-auth-expired';
 const TEACHER_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const AUTH_NOTIF_COOLDOWN_MS = 60 * 60 * 1000;
+const HEARTBEAT_MIN_INTERVAL_MS = 25 * 60 * 1000; // Evita llamadas remotas cuando el diff local es 0 cambios
+const MOODLE_SESSION_COOLDOWN_MS = 10 * 60 * 1000; // Mínimo 10 min entre disparos automáticos al navegar por Moodle
 
 class AuthRequiredError extends Error {
   constructor(message = 'Se requiere iniciar sesión en el Aula Virtual') {
@@ -27,7 +29,7 @@ async function getSettings() {
     apiBaseUrl: DEFAULT_API_BASE_URL,
     syncToken: '',
     autoSyncEnabled: true,
-    syncIntervalMinutes: 5,
+    syncIntervalMinutes: 15,
     ...(settings || {})
   };
 }
@@ -887,27 +889,43 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
       ? computeLocalDelta(lastDeltaMeta.fingerprints || {}, nextFingerprints)
       : { added: Object.keys(nextFingerprints).length, modified: 0, unchanged: 0, removed: 0, hasChanges: true };
 
-    // 7. Subtract unchanged items and send ONLY delta (or lightweight heartbeat if 0 changes)
+    // 7. Subtract unchanged items and skip remote calls completely when 0 changes & heartbeat is still fresh
     let remoteResult = null;
     let remoteConnected = false;
     let remoteError = null;
+    let skippedRemoteDueToZeroDelta = false;
+    const lastRemoteSyncMs = lastDeltaMeta?.lastRemoteAt
+      ? new Date(lastDeltaMeta.lastRemoteAt).getTime()
+      : lastDeltaMeta?.updatedAt
+      ? new Date(lastDeltaMeta.updatedAt).getTime()
+      : 0;
+    const heartbeatStillFresh =
+      Number.isFinite(lastRemoteSyncMs) &&
+      Date.now() - lastRemoteSyncMs < HEARTBEAT_MIN_INTERVAL_MS;
+
     try {
       if (!forceFullRefresh && sameContext && !localDelta.hasChanges) {
-        try {
-          remoteResult = await postToGoApp(settings, {
-            deltaHeartbeat: true,
-            university: payload.university,
-            syncedAt: payload.syncedAt,
-            unreadNotificationCount: unreadCount,
-            unchangedCount: localDelta.unchanged,
-          });
+        if (heartbeatStillFresh) {
+          // 0 cambios locales y último latido reciente (<25 min): 0 peticiones HTTP, 0 lecturas en Firestore
+          skippedRemoteDueToZeroDelta = true;
           remoteConnected = true;
-        } catch (hbErr) {
-          if (hbErr?.requiresFullSnapshot) {
-            remoteResult = await postToGoApp(settings, payload);
+        } else {
+          try {
+            remoteResult = await postToGoApp(settings, {
+              deltaHeartbeat: true,
+              university: payload.university,
+              syncedAt: payload.syncedAt,
+              unreadNotificationCount: unreadCount,
+              unchangedCount: localDelta.unchanged,
+            });
             remoteConnected = true;
-          } else {
-            throw hbErr;
+          } catch (hbErr) {
+            if (hbErr?.requiresFullSnapshot) {
+              remoteResult = await postToGoApp(settings, payload);
+              remoteConnected = true;
+            } else {
+              throw hbErr;
+            }
           }
         }
       } else {
@@ -929,10 +947,13 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
       tasksCount: remoteResult?.summary?.total_tasks ?? (courseTasks.length + timelineEvents.length),
       pendingTasksCount: remoteResult?.summary?.pending_tasks ?? null,
       newlyEvaluated: remoteResult?.summary?.newly_evaluated ?? 0,
+      changedCount: localDelta.added + localDelta.modified + localDelta.removed,
+      hasChanges: Boolean(localDelta.hasChanges || forceFullRefresh),
       aiCallsMade: remoteResult?.summary?.ai_calls_made ?? 0,
       aiCallsSaved: remoteResult?.summary?.ai_calls_saved ?? localDelta.unchanged,
       unreadNotificationCount: unreadCount,
       remoteConnected,
+      skippedRemoteDueToZeroDelta,
       remoteError
     };
 
@@ -945,13 +966,20 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
         remoteConnected,
         fingerprints: remoteConnected ? nextFingerprints : lastDeltaMeta?.fingerprints || {},
         updatedAt: payload.syncedAt,
+        lastRemoteAt:
+          remoteConnected && !skippedRemoteDueToZeroDelta
+            ? payload.syncedAt
+            : lastDeltaMeta?.lastRemoteAt || lastDeltaMeta?.updatedAt || payload.syncedAt,
       }
     });
 
     const badgeCount = summary.pendingTasksCount ?? notifications.length;
     await updateBadge(badgeCount > 0 ? String(badgeCount) : 'OK', remoteConnected ? '#16A34A' : '#2563EB');
     await clearStaleNotification();
-    await notifyGoAppTabsSyncCompleted(summary);
+    // Solo notificar a las pestañas web cuando realmente hubo cambios (evita refetches vacíos en Firestore)
+    if (summary.hasChanges && !skippedRemoteDueToZeroDelta) {
+      await notifyGoAppTabsSyncCompleted(summary);
+    }
 
     return { ok: true, summary, payload };
   } catch (err) {
@@ -1010,7 +1038,7 @@ async function configureAlarm() {
   const settings = await getSettings();
   await chrome.alarms.clear(ALARM_NAME);
   if (settings.autoSyncEnabled) {
-    const periodInMinutes = Math.max(1, Number(settings.syncIntervalMinutes) || 5);
+    const periodInMinutes = Math.max(5, Number(settings.syncIntervalMinutes) || 15);
     await chrome.alarms.create(ALARM_NAME, { periodInMinutes });
   }
 }
@@ -1112,7 +1140,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           await clearStaleNotification();
           const { lastSyncState } = await chrome.storage.local.get('lastSyncState');
           const lastAt = lastSyncState?.syncedAt ? new Date(lastSyncState.syncedAt).getTime() : 0;
-          const stale = Date.now() - lastAt > 90 * 1000;
+          const stale = Date.now() - lastAt > MOODLE_SESSION_COOLDOWN_MS;
           if (!lastSyncState || lastSyncState.status === 'AUTH_REQUIRED' || stale) {
             const result = await runSync({ silent: true });
             sendResponse(result);

@@ -38,8 +38,9 @@ const CAMPUS_UNIVERSITIES = [
   { id: "custom", label: "Otra universidad (Moodle)" },
 ];
 
-const AUTO_REFRESH_INTERVAL_MS = 60 * 1000;
-const AUTO_EXTENSION_SYNC_COOLDOWN_MS = 120 * 1000;
+const AUTO_REFRESH_INTERVAL_MS = 15 * 60 * 1000; // 15 min pasivo (el flujo principal es dirigido por eventos de cambios)
+const AUTO_EXTENSION_SYNC_COOLDOWN_MS = 10 * 60 * 1000; // Mínimo 10 min entre disparos automáticos a la extensión
+const FOCUS_REFRESH_COOLDOWN_MS = 3 * 60 * 1000; // Cooldown de 3 min al volver a la pestaña
 
 function requestExtensionBridge(type, payload = {}, timeoutMs = 400) {
   if (typeof window === "undefined") {
@@ -237,6 +238,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
 
   const autoRefreshLockRef = useRef(false);
   const lastExtensionTriggerRef = useRef(0);
+  const lastFocusRefreshRef = useRef(0);
 
   const toggleTaskInfo = useCallback((taskKey) => {
     setExpandedInfoKeys((prev) => ({
@@ -288,52 +290,78 @@ export default function CampusSyncPanel({ variant = "full" }) {
       } catch {
         // Silent initial mount fallback
       }
-      try {
-        const confRes = await getConfidentialCampusTasks();
-        if (active && confRes?.unlocked) {
-          setConfidentialUnlocked(true);
-          setConfidentialTasks(confRes.tasks || []);
-        }
-      } catch {
-        // Locked by default
-      }
     })();
     return () => {
       active = false;
     };
-  }, [uid, getCampusSyncStatus, getConfidentialCampusTasks]);
+  }, [uid, getCampusSyncStatus]);
 
-  // Automatic periodic refresh (60s), tab-focus refresh, and live extension broadcast listener
+  // Lazy-load Confidential Area ONLY when user expands it (0 reads when closed)
+  useEffect(() => {
+    if (!uid || !confidentialOpen || confidentialUnlocked) return undefined;
+    let active = true;
+    getConfidentialCampusTasks()
+      .then((confRes) => {
+        if (active && confRes?.unlocked) {
+          setConfidentialUnlocked(true);
+          setConfidentialTasks(confRes.tasks || []);
+        }
+      })
+      .catch(() => {
+        // Locked by default
+      });
+    return () => {
+      active = false;
+    };
+  }, [uid, confidentialOpen, confidentialUnlocked, getConfidentialCampusTasks]);
+
+  // Event-driven refresh (extension broadcast) + passive cooldown-gated delta check
   useEffect(() => {
     if (typeof window === "undefined" || !uid) return undefined;
     let cancelled = false;
 
-    const runSilentAutoRefresh = async (forceExtensionProbe = false) => {
+    const runSilentAutoRefresh = async (probeOnly = false) => {
       if (cancelled || autoRefreshLockRef.current) return;
       if (document.visibilityState === "hidden") return;
 
+      const now = Date.now();
+      if (!probeOnly && now - lastFocusRefreshRef.current < FOCUS_REFRESH_COOLDOWN_MS) {
+        return;
+      }
+
       autoRefreshLockRef.current = true;
+      if (!probeOnly) lastFocusRefreshRef.current = now;
+
       try {
         const ping = await requestExtensionBridge("PING_EXTENSION", {}, 350);
         if (!cancelled && ping?.installed) {
           setExtensionConnected(true);
         }
 
-        const now = Date.now();
+        if (probeOnly) {
+          return;
+        }
+
         const dueForExtSync =
-          forceExtensionProbe ||
           now - lastExtensionTriggerRef.current > AUTO_EXTENSION_SYNC_COOLDOWN_MS;
 
+        let extensionReportedChanges = false;
         if (ping?.installed && ping?.hasToken && dueForExtSync && !ping?.syncInProgress) {
           lastExtensionTriggerRef.current = now;
-          await requestExtensionBridge(
+          const syncRes = await requestExtensionBridge(
             "REQUEST_CAMPUS_SYNC",
             { forceFullRefresh: false, silent: true },
             20000
           );
+          extensionReportedChanges = Boolean(
+            syncRes?.summary &&
+              ((syncRes.summary.newlyEvaluated || 0) > 0 ||
+                (syncRes.summary.aiCallsMade || 0) > 0)
+          );
         }
 
-        const latest = await getCampusSyncStatus(true);
+        // Usa caché local + negociación `knownVersion` (0 lecturas de colecciones si no cambió nada)
+        const latest = await getCampusSyncStatus(extensionReportedChanges);
         if (!cancelled && latest?.ok) {
           setCampusData(latest);
         }
@@ -353,7 +381,13 @@ export default function CampusSyncPanel({ variant = "full" }) {
       }
       if (d.type === "SYNC_COMPLETED") {
         setExtensionConnected(true);
-        getCampusSyncStatus(true)
+        // Solo forzar lectura completa si la extensión reportó cambios reales
+        const hasRealChanges = Boolean(
+          d.summary &&
+            (d.summary.hasChanges !== false &&
+              ((d.summary.newlyEvaluated || 0) > 0 || (d.summary.aiCallsMade || 0) > 0 || d.summary.changedCount > 0))
+        );
+        getCampusSyncStatus(hasRealChanges)
           .then((res) => {
             if (!cancelled && res?.ok) setCampusData(res);
           })
@@ -371,6 +405,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
     document.addEventListener("visibilitychange", onVisibilityOrFocus);
     window.addEventListener("focus", onVisibilityOrFocus);
 
+    // En montaje solo detecta presencia de extensión sin duplicar peticiones a Firestore
     const probeTimer = setTimeout(() => {
       runSilentAutoRefresh(true);
     }, 1200);
