@@ -16,6 +16,7 @@ import {
 import * as devAdapter from '@/lib/dev/adapter';
 import { isDevMode } from '@/lib/dev/isDevMode';
 import { computeNextSubfacetStats } from '@/lib/lockin/stats';
+import { sanitizeFacetColorInput } from '@/lib/facets/colors';
 
 export { isDevMode };
 
@@ -270,12 +271,16 @@ export async function getUserFacets(uid, limitCount = 50) {
 /**
  * Crea una nueva Faceta para el usuario (ej: "Universidad", "Negocios", "Gimnasio")
  */
-export async function createFacet(uid, { name, description = '', order = 0, elements = [] }) {
+export async function createFacet(
+  uid,
+  { name, description = '', order = 0, elements = [], colorId = '', colorHex = '' }
+) {
   if (!uid || !name) throw new Error('UserId and Name are required to create a Facet.');
 
   const facetId = generateId('facet');
   const nowMs = Date.now();
   const now = new Date(nowMs).toISOString();
+  const safeColor = sanitizeFacetColorInput({ colorId, colorHex });
 
   const facetDoc = {
     id: facetId,
@@ -283,6 +288,8 @@ export async function createFacet(uid, { name, description = '', order = 0, elem
     name: name.trim(),
     description: description ? description.trim() : '',
     order: Number(order) || 0,
+    ...(safeColor.colorId ? { colorId: safeColor.colorId } : {}),
+    ...(safeColor.colorHex ? { colorHex: safeColor.colorHex } : {}),
     elements: Array.isArray(elements) ? elements : [],
     createdAt: now,
     updatedAt: now,
@@ -316,6 +323,8 @@ export async function createFacet(uid, { name, description = '', order = 0, elem
         name: facetDoc.name,
         description: facetDoc.description,
         order: facetDoc.order,
+        colorId: facetDoc.colorId || '',
+        colorHex: facetDoc.colorHex || '',
         elements: facetDoc.elements,
       });
       notifyFacetsUpdated();
@@ -326,13 +335,21 @@ export async function createFacet(uid, { name, description = '', order = 0, elem
 }
 
 /**
- * Actualiza los metadatos de una Faceta (nombre, descripción, orden)
+ * Actualiza los metadatos de una Faceta (nombre, descripción, orden, color)
  */
 export async function updateFacet(uid, facetId, updateData) {
   if (!uid || !facetId) throw new Error('UserId and FacetId are required.');
 
   const nowMs = Date.now();
   const cleanUpdate = { ...updateData, updatedAt: new Date(nowMs).toISOString(), updatedAtMs: nowMs };
+  if ('colorId' in cleanUpdate || 'colorHex' in cleanUpdate) {
+    const safeColor = sanitizeFacetColorInput({
+      colorId: cleanUpdate.colorId,
+      colorHex: cleanUpdate.colorHex,
+    });
+    cleanUpdate.colorId = safeColor.colorId;
+    cleanUpdate.colorHex = safeColor.colorHex;
+  }
   delete cleanUpdate.id;
   delete cleanUpdate.userId;
 

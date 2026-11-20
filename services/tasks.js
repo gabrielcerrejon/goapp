@@ -232,10 +232,15 @@ export async function createTask(uid, taskData) {
     status: ['completed', 'half', 'missed'].includes(taskData.status) ? taskData.status : 'pending',
     date: taskData.date || taskData.dueDate || now,
     dueDate: taskData.dueDate || (taskData.date ? String(taskData.date).slice(0, 10) : now.slice(0, 10)),
+    ...(taskData.startIso ? { startIso: String(taskData.startIso).slice(0, 64) } : {}),
+    ...(taskData.endIso ? { endIso: String(taskData.endIso).slice(0, 64) } : {}),
     facetId: taskData.facetId ? String(taskData.facetId).slice(0, 100) : '',
     facetName: taskData.facetName ? String(taskData.facetName).slice(0, 150) : '',
     elementId: taskData.elementId ? String(taskData.elementId).slice(0, 100) : '',
     elementName: taskData.elementName ? String(taskData.elementName).slice(0, 150) : '',
+    ...(taskData.colorId ? { colorId: String(taskData.colorId).slice(0, 12) } : {}),
+    ...(taskData.colorHex ? { colorHex: String(taskData.colorHex).slice(0, 20) } : {}),
+    isImportant: Boolean(taskData.isImportant),
     source: safeSource,
     groqStatus: taskData.groqStatus || 'pending',
     groqMessage: taskData.groqMessage || '',
@@ -306,6 +311,9 @@ export async function updateTask(uid, taskId, updateData) {
   if ('elementName' in cleanUpdate) cleanUpdate.elementName = cleanUpdate.elementName ? String(cleanUpdate.elementName).slice(0, 150) : '';
   if ('description' in cleanUpdate) cleanUpdate.description = cleanUpdate.description ? String(cleanUpdate.description).slice(0, 2000) : '';
   if ('title' in cleanUpdate && cleanUpdate.title) cleanUpdate.title = String(cleanUpdate.title).trim().slice(0, 200);
+  if ('colorId' in cleanUpdate) cleanUpdate.colorId = cleanUpdate.colorId ? String(cleanUpdate.colorId).slice(0, 12) : '';
+  if ('colorHex' in cleanUpdate) cleanUpdate.colorHex = cleanUpdate.colorHex ? String(cleanUpdate.colorHex).slice(0, 20) : '';
+  if ('isImportant' in cleanUpdate) cleanUpdate.isImportant = Boolean(cleanUpdate.isImportant);
   if ('source' in cleanUpdate && !['calendar', 'manual', 'google_calendar'].includes(cleanUpdate.source)) {
     cleanUpdate.source = 'manual';
   }

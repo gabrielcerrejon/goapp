@@ -211,7 +211,15 @@ export async function POST(request) {
         return NextResponse.json({ success: true, skipped: true, requiresGoogleToken: true });
       }
 
-      const res = await upsertSingleTaskInGoogleCalendar({ accessToken, task });
+      const bodyFacets = Array.isArray(body.facets) ? body.facets : [];
+      const facets =
+        bodyFacets.length > 0
+          ? bodyFacets
+          : task.facetId && !task.colorId
+          ? await readUserFacets(uid).catch(() => [])
+          : [];
+
+      const res = await upsertSingleTaskInGoogleCalendar({ accessToken, task, facets });
       if (!res.ok) {
         return NextResponse.json(
           {
@@ -231,6 +239,7 @@ export async function POST(request) {
         const patch = {
           googleEventId: res.googleEventId,
           googleHtmlLink: res.googleHtmlLink || null,
+          ...(res.colorId ? { googleColorId: String(res.colorId) } : {}),
           googleSyncedAt: new Date(nowMs).toISOString(),
           updatedAtMs: nowMs,
         };
@@ -250,6 +259,7 @@ export async function POST(request) {
         success: true,
         googleEventId: res.googleEventId,
         googleHtmlLink: res.googleHtmlLink || null,
+        colorId: res.colorId || null,
       });
     }
 
@@ -365,7 +375,7 @@ export async function POST(request) {
     ]);
     const facets = bodyFacets.length > 0 ? bodyFacets : await readUserFacets(uid);
 
-    const plan = computeBidirectionalCalendarPlan(remoteEvents, localTasks);
+    const plan = computeBidirectionalCalendarPlan(remoteEvents, localTasks, facets);
     const groqApiKey = (process.env.GROQ_API_KEY || '').trim();
     const groqClient = groqApiKey ? new Groq({ apiKey: groqApiKey }) : null;
     const nowMs = Date.now();
@@ -395,6 +405,7 @@ export async function POST(request) {
           dueDate: ev.dueDate,
           googleEventId: ev.googleEventId,
           googleHtmlLink: ev.googleHtmlLink || null,
+          googleColorId: ev.googleColorId || '',
           googleSyncedAt: nowIso,
           facetId: aiMeta.facetId || '',
           facetName: aiMeta.facetName || '',

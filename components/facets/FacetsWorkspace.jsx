@@ -26,8 +26,13 @@ import {
   Activity,
   Sliders,
   ArrowRight,
-  Clock
+  Clock,
+  Palette
 } from 'lucide-react';
+import {
+  FACET_COLOR_PALETTE,
+  resolveFacetColor,
+} from '@/lib/facets/colors';
 import {
   formatInvestedTime,
   getProductivityBarGradient,
@@ -135,6 +140,7 @@ export default function FacetsWorkspace() {
   const [isFacetModalOpen, setIsFacetModalOpen] = useState(false);
   const [facetFormName, setFacetFormName] = useState('');
   const [facetFormDesc, setFacetFormDesc] = useState('');
+  const [facetFormColorId, setFacetFormColorId] = useState('7');
   const [editingFacetId, setEditingFacetId] = useState(null);
 
   const [isElementModalOpen, setIsElementModalOpen] = useState(false);
@@ -168,13 +174,16 @@ export default function FacetsWorkspace() {
     setEditingFacetId(null);
     setFacetFormName('');
     setFacetFormDesc('');
+    setFacetFormColorId('7');
     setIsFacetModalOpen(true);
   };
 
   const handleOpenEditFacet = (facet) => {
+    const resolvedColor = resolveFacetColor(facet);
     setEditingFacetId(facet.id);
     setFacetFormName(facet.name || '');
     setFacetFormDesc(facet.description || '');
+    setFacetFormColorId(resolvedColor?.colorId || '');
     setIsFacetModalOpen(true);
   };
 
@@ -184,18 +193,27 @@ export default function FacetsWorkspace() {
       toast.error('El nombre de la dimensión es obligatorio.');
       return;
     }
+    const chosenColor = FACET_COLOR_PALETTE.find((c) => c.colorId === facetFormColorId) || null;
     setSubmitting(true);
     try {
       if (editingFacetId) {
         await updateFacet(editingFacetId, {
           name: facetFormName.trim(),
           description: facetFormDesc.trim(),
+          colorId: chosenColor ? chosenColor.colorId : '',
+          colorHex: chosenColor ? chosenColor.hex : '',
         });
-        toast.success('Dimensión actualizada.');
+        toast.success(
+          chosenColor
+            ? `Dimensión actualizada (${chosenColor.name} para Google Calendar).`
+            : 'Dimensión actualizada.'
+        );
       } else {
         const created = await createFacet({
           name: facetFormName.trim(),
           description: facetFormDesc.trim(),
+          colorId: chosenColor ? chosenColor.colorId : '',
+          colorHex: chosenColor ? chosenColor.hex : '',
           order: facets.length,
           elements: [],
         });
@@ -205,6 +223,7 @@ export default function FacetsWorkspace() {
       setIsFacetModalOpen(false);
       setFacetFormName('');
       setFacetFormDesc('');
+      setFacetFormColorId('7');
       setEditingFacetId(null);
     } catch (err) {
       toast.error(err.message || 'Error al guardar la dimensión.');
@@ -601,6 +620,7 @@ export default function FacetsWorkspace() {
                   const isSelected = selectedFacet?.id === facet.id;
                   const elementsCount = Array.isArray(facet.elements) ? facet.elements.length : 0;
                   const avgLvl = getFacetAvgLevel(facet);
+                  const facetColor = resolveFacetColor(facet);
                   return (
                     <button
                       key={`mob-${facet.id}`}
@@ -612,7 +632,15 @@ export default function FacetsWorkspace() {
                           : 'bg-neutral-100/90 dark:bg-neutral-900 border border-neutral-200/80 dark:border-white/10 text-neutral-600 dark:text-neutral-400'
                       }`}
                     >
-                      <LevelShapeIcon level={avgLvl} size={18} className="shrink-0" />
+                      {facetColor ? (
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-black/15"
+                          style={{ backgroundColor: facetColor.hex }}
+                          title={`Color: ${facetColor.name}`}
+                        />
+                      ) : (
+                        <LevelShapeIcon level={avgLvl} size={18} className="shrink-0" />
+                      )}
                       <span>{facet.name}</span>
                       <span
                         className={`text-[11px] font-sans font-semibold px-2 py-0.5 rounded-full tabular-nums ${
@@ -664,6 +692,7 @@ export default function FacetsWorkspace() {
                         const isSelected = selectedFacet?.id === facet.id;
                         const elementsCount = Array.isArray(facet.elements) ? facet.elements.length : 0;
                         const avgLvl = getFacetAvgLevel(facet);
+                        const facetColor = resolveFacetColor(facet);
 
                         return (
                           <div
@@ -679,6 +708,13 @@ export default function FacetsWorkspace() {
                               <LevelShapeIcon level={avgLvl} size={28} className="shrink-0" />
                               <div className="min-w-0">
                                 <div className="flex items-center gap-2">
+                                  {facetColor && (
+                                    <span
+                                      className="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-black/15"
+                                      style={{ backgroundColor: facetColor.hex }}
+                                      title={`Google Calendar: ${facetColor.name}`}
+                                    />
+                                  )}
                                   <span className="font-heading font-bold text-xs uppercase tracking-tight text-neutral-950 dark:text-white truncate">
                                     {facet.name}
                                   </span>
@@ -1552,6 +1588,41 @@ export default function FacetsWorkspace() {
                     onChange={(e) => setFacetFormDesc(e.target.value)}
                     className="w-full rounded-xl px-3.5 py-2.5 border border-neutral-300 dark:border-neutral-700 bg-neutral-50/70 dark:bg-neutral-950/60 text-neutral-900 dark:text-white focus:outline-none focus:border-neutral-950 dark:focus:border-white transition-colors"
                   />
+                </div>
+
+                <div data-testid="facet-color-picker">
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <label className="inline-flex items-center gap-1.5 text-neutral-500 uppercase tracking-wider">
+                      <Palette className="w-3.5 h-3.5" />
+                      <span>Color en Agenda y Google Calendar</span>
+                    </label>
+                    <span className="text-[11px] font-mono text-neutral-500">
+                      {FACET_COLOR_PALETTE.find((c) => c.colorId === facetFormColorId)?.name || 'Sin color'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-6 gap-2">
+                    {FACET_COLOR_PALETTE.map((c) => {
+                      const active = facetFormColorId === c.colorId;
+                      return (
+                        <button
+                          key={c.colorId}
+                          type="button"
+                          onClick={() => setFacetFormColorId(active ? '' : c.colorId)}
+                          title={`${c.name} (${c.label}) · Google Calendar`}
+                          aria-label={`Color ${c.name}`}
+                          aria-pressed={active}
+                          style={{ backgroundColor: c.hex }}
+                          className={`h-8 rounded-xl flex items-center justify-center cursor-pointer transition-transform ${
+                            active
+                              ? 'ring-2 ring-neutral-950 dark:ring-white ring-offset-2 ring-offset-white dark:ring-offset-neutral-900 scale-105'
+                              : 'opacity-85 hover:opacity-100'
+                          }`}
+                        >
+                          {active && <Check className="w-4 h-4 text-white drop-shadow" />}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div className="flex items-center justify-end gap-2.5 pt-2">

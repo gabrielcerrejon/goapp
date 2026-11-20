@@ -12,6 +12,7 @@ import useMoments from "@/hooks/useMoments";
 import CampusSyncPanel from "@/components/account/CampusSyncPanel";
 import DashboardAssistantChat from "@/components/account/DashboardAssistantChat";
 import { getTaskCompactPresentation } from "@/lib/campus/taskPresentation";
+import { resolveTaskColor } from "@/lib/facets/colors";
 import {
   Cyan3DCylinderBar,
   Cyan3DSphere,
@@ -29,6 +30,7 @@ import {
   Layers,
   Minus,
   Plus,
+  Star,
   X,
 } from "lucide-react";
 
@@ -45,6 +47,7 @@ export default function OverviewWorkspace() {
     stats,
     isLoading: tasksLoading,
     updateTaskStatus,
+    toggleTaskImportance,
     processTaskWithGroq,
   } = useTasks();
   const { currentMonthMoments, MAX_MOMENTS_PER_MONTH } = useMoments();
@@ -428,12 +431,20 @@ export default function OverviewWorkspace() {
                   </button>
                 )}
               </div>
-              <Link
-                href={`/${locale}/account/calendar`}
-                className="text-xs font-heading font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400 hover:opacity-80 transition-opacity"
-              >
-                Abrir Calendario →
-              </Link>
+              <div className="flex items-center gap-3 shrink-0">
+                <Link
+                  href={`/${locale}/account/calendar?view=agenda`}
+                  className="text-xs font-heading font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400 hover:opacity-80 transition-opacity"
+                >
+                  Ver Agenda →
+                </Link>
+                <Link
+                  href={`/${locale}/account/calendar`}
+                  className="text-xs font-heading font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 hover:opacity-80 transition-opacity"
+                >
+                  Calendario →
+                </Link>
+              </div>
             </div>
 
             {tasksLoading ? (
@@ -461,17 +472,26 @@ export default function OverviewWorkspace() {
                   );
                   const p = isCampusTask ? getTaskCompactPresentation(task) : null;
                   const isExpanded = Boolean(expandedAgendaIds[task.id]);
+                  const taskColor = resolveTaskColor(task, facets);
 
                   return (
                     <div
                       key={task.id}
+                      style={
+                        taskColor
+                          ? { borderLeftColor: taskColor.hex, borderLeftWidth: "4px" }
+                          : undefined
+                      }
                       className="p-3.5 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/65 border border-neutral-200/70 dark:border-white/[0.07] space-y-2.5"
                     >
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0 flex-1 space-y-0.5">
                           {p ? (
                             <p className="text-xs sm:text-sm font-rounded font-semibold text-neutral-950 dark:text-white truncate">
-                              <span className="font-bold text-cyan-700 dark:text-cyan-400">
+                              <span
+                                style={taskColor ? { color: taskColor.hex } : undefined}
+                                className="font-bold text-cyan-700 dark:text-cyan-400"
+                              >
                                 {p.courseAbbr};
                               </span>{" "}
                               <span>{p.generalConcept}</span>
@@ -490,12 +510,42 @@ export default function OverviewWorkspace() {
                           </p>
                         </div>
 
-                        {/* Más info + Evaluación Rápida en un Toque */}
+                        {/* Más info + Importante + Evaluación Rápida en un Toque */}
                         <div
                           className="flex items-center gap-1.5 shrink-0"
                           role="group"
                           aria-label={`Evaluar ${task.title}`}
                         >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              toggleTaskImportance(task.id, !task.isImportant)
+                                .then(() =>
+                                  toast.success(
+                                    !task.isImportant
+                                      ? "Marcada como ⭐ Importante"
+                                      : "Marca de importante retirada"
+                                  )
+                                )
+                                .catch(() => {})
+                            }
+                            title={
+                              task.isImportant
+                                ? "Quitar marca importante"
+                                : "Marcar como importante (avisar al móvil)"
+                            }
+                            aria-pressed={Boolean(task.isImportant)}
+                            className={`ygt-glass-icon-btn w-8 h-8 ${
+                              task.isImportant
+                                ? "text-amber-500 border-amber-400/50"
+                                : "text-neutral-400 hover:text-amber-500"
+                            }`}
+                          >
+                            <Star
+                              className={`w-3.5 h-3.5 ${task.isImportant ? "fill-current" : ""}`}
+                            />
+                          </button>
+
                           {p && (
                             <button
                               type="button"

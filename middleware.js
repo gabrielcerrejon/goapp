@@ -27,6 +27,7 @@ export default function middleware(request) {
   if (
     pathname === '/favicon.ico' ||
     pathname === '/site.webmanifest' ||
+    pathname === '/sw.js' ||
     pathname === '/robots.txt' ||
     pathname === '/sitemap.xml' ||
     pathname.startsWith('/api') ||
@@ -61,7 +62,7 @@ export default function middleware(request) {
 export const config = {
   // Ignora rutas internas de Next.js y todos los archivos estáticos comunes
   matcher: [
-    '/((?!api|downloads|_next/static|_next/image|_next|_vercel|\\.well-known|favicon\\.ico|site\\.webmanifest|robots\\.txt|sitemap\\.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|css|js|woff|woff2|ttf|otf|mp4|webm|webmanifest|json|xml|txt|pdf|zip)$).*)',
+    '/((?!api|downloads|_next/static|_next/image|_next|_vercel|\\.well-known|favicon\\.ico|site\\.webmanifest|sw\\.js|robots\\.txt|sitemap\\.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|css|js|woff|woff2|ttf|otf|mp4|webm|webmanifest|json|xml|txt|pdf|zip)$).*)',
   ],
 };
 

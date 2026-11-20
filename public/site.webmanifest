@@ -15,5 +15,7 @@
   ],
   "theme_color": "#ffffff",
   "background_color": "#ffffff",
+  "start_url": "/es-ES/account/calendar?view=agenda",
+  "scope": "/",
   "display": "standalone"
 }

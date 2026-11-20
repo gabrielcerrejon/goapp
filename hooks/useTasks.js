@@ -240,6 +240,17 @@ export default function useTasks() {
     [uid, mirrorSingleTaskToGoogle]
   );
 
+  const toggleTaskImportance = useCallback(
+    async (taskId, nextImportant) => {
+      if (!uid || !taskId) throw new Error('Usuario no autenticado.');
+      const existing = tasksRef.current.find((t) => t.id === taskId);
+      const targetVal =
+        typeof nextImportant === 'boolean' ? nextImportant : !Boolean(existing?.isImportant);
+      return updateTask(taskId, { isImportant: targetVal });
+    },
+    [uid, updateTask]
+  );
+
   const deleteTask = useCallback(
     async (taskId) => {
       if (!uid) throw new Error('Usuario no autenticado.');
@@ -346,6 +357,10 @@ export default function useTasks() {
         };
 
         await apiUpdateTask(uid, task.id, updatePayload);
+        mirrorSingleTaskToGoogle('upsert_event', {
+          task: { ...effectiveTask, ...updatePayload },
+          facets,
+        });
         return {
           connected: true,
           matched: true,
@@ -410,7 +425,7 @@ export default function useTasks() {
     } finally {
       setIsProcessingGroq(false);
     }
-  }, [uid]);
+  }, [uid, mirrorSingleTaskToGoogle]);
 
   /**
    * Crea una nueva colección/faceta directamente desde el buzón de notificaciones
@@ -1067,9 +1082,21 @@ export default function useTasks() {
     [tasks]
   );
 
+  const importantTasks = useMemo(
+    () =>
+      tasks.filter(
+        (t) =>
+          Boolean(t.isImportant) &&
+          t.status !== 'completed' &&
+          t.status !== 'missed'
+      ),
+    [tasks]
+  );
+
   return {
     tasks,
     facetInboxTasks,
+    importantTasks,
     isLoading,
     isProcessingGroq,
     isGroqConnected,
@@ -1081,6 +1108,7 @@ export default function useTasks() {
     createTask,
     updateTaskStatus,
     updateTask,
+    toggleTaskImportance,
     deleteTask,
     processTaskWithGroq,
     createFacetFromNotification,

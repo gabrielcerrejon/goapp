@@ -54,7 +54,18 @@ export async function POST(request) {
       );
     }
 
-    const evaluatedMap = await getEvaluatedTasksMap(uid);
+    const [evaluatedMap, facets] = await Promise.all([
+      getEvaluatedTasksMap(uid),
+      import('@/lib/cache/userDeltaCache').then(({ syncUserCollectionDelta }) =>
+        syncUserCollectionDelta(uid, 'facets', {
+          collectionName: 'facetas',
+          idKey: 'id',
+          limitCount: 50,
+          deltaField: 'updatedAtMs',
+          clientWritable: true,
+        }).catch(() => [])
+      ),
+    ]);
     const allTasks = Object.values(evaluatedMap);
     const targetTasks = Array.isArray(body.taskKeys) && body.taskKeys.length > 0
       ? allTasks.filter((t) => body.taskKeys.includes(t.taskKey))
@@ -63,6 +74,7 @@ export async function POST(request) {
     const result = await pushEvaluatedTasksToGoogleCalendar({
       accessToken,
       evaluatedTasks: targetTasks,
+      facets,
       markSyncedFn: (taskKey, calInfo) => markEvaluatedTaskCalendarSynced(uid, taskKey, calInfo),
     });
 

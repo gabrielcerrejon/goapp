@@ -141,12 +141,16 @@ export async function POST(request) {
 
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
+    const colorId = body.colorId ? String(body.colorId).trim().slice(0, 12) : '';
+    const colorHex = body.colorHex ? String(body.colorHex).trim().slice(0, 20) : '';
     const facetDoc = {
       id: facetId,
       userId: uid,
       name,
       description: body.description ? String(body.description).trim().slice(0, 1000) : '',
       order: Number(body.order) || 0,
+      ...(colorId ? { colorId } : {}),
+      ...(colorHex ? { colorHex } : {}),
       elements: Array.isArray(body.elements) ? body.elements.slice(0, 300) : [],
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -235,6 +239,8 @@ export async function PUT(request) {
     if ('name' in updateData) updateData.name = String(updateData.name || '').trim().slice(0, 150);
     if ('description' in updateData) updateData.description = String(updateData.description || '').trim().slice(0, 1000);
     if ('order' in updateData) updateData.order = Number(updateData.order) || 0;
+    if ('colorId' in updateData) updateData.colorId = updateData.colorId ? String(updateData.colorId).trim().slice(0, 12) : '';
+    if ('colorHex' in updateData) updateData.colorHex = updateData.colorHex ? String(updateData.colorHex).trim().slice(0, 20) : '';
 
     await docRef.update({
       ...updateData,
