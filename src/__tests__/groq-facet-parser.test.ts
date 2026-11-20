@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   buildGroqPrompt,
   parseGroqString,
+  parseGroqResponse,
+  buildSuggestedFacetFallback,
   formatCanonicalGroqString,
   matchAssociations,
   calculateProgressionDelta,
@@ -76,6 +78,42 @@ describe('Groq Facet Parser & Progression Engine', () => {
     });
   });
 
+  it('evita falsos positivos con cadenas vacías o indicadores de ausencia y parsea SIN_FACETA para el buzón', () => {
+    const userFacets = [{ id: 'f_uni', name: 'Universidad', elements: [] }];
+
+    expect(matchAssociations([{ rawFacetName: '', rawSubfacetName: '' }], userFacets)).toEqual([]);
+    expect(
+      matchAssociations([{ rawFacetName: 'sin_faceta', rawSubfacetName: '' }], userFacets)
+    ).toEqual([]);
+
+    const noMatchRaw =
+      'SIN_FACETA | Salud y Deporte | Entrenamiento de Carrera | La tarea trata sobre ejercicio físico.';
+    const parsed = parseGroqResponse(noMatchRaw);
+
+    expect(parsed.noMatch).toBe(true);
+    expect(parsed.pairs).toEqual([]);
+    expect(parsed.suggestion).toMatchObject({
+      name: 'Salud y Deporte',
+      subfacetName: 'Entrenamiento de Carrera',
+      reason: 'La tarea trata sobre ejercicio físico',
+    });
+
+    const fallback = buildSuggestedFacetFallback({ title: 'Salir a correr 5km' }, parsed);
+    expect(fallback.name).toBe('Salud y Deporte');
+    expect(fallback.subfacetName).toBe('Entrenamiento de Carrera');
+  });
+
+  it('genera sugerencia limpia cuando Groq propone una faceta que aún no existe en las colecciones del usuario', () => {
+    const userFacets = [{ id: 'f_uni', name: 'Universidad', elements: [] }];
+    const parsed = parseGroqResponse('finanzas personales, ahorro mensual.');
+    const matched = matchAssociations(parsed.pairs, userFacets);
+
+    expect(matched).toEqual([]);
+    const suggestion = buildSuggestedFacetFallback({ title: 'Presupuesto de noviembre' }, parsed);
+    expect(suggestion.name).toBe('Finanzas personales');
+    expect(suggestion.subfacetName).toBe('Ahorro mensual');
+  });
+
   it('calcula correctamente el delta de progreso (+1), neutro (0) y caída (-1)', () => {
     expect(calculateProgressionDelta('completed')).toBe(1);
     expect(calculateProgressionDelta('half')).toBe(0);
@@ -90,6 +128,7 @@ describe('Groq Facet Parser & Progression Engine', () => {
     );
 
     expect(systemPrompt).toContain('universidad, álgebra lineal y geometría; universidad, algoritmos y estructuras de datos.');
+    expect(systemPrompt).toContain('SIN_FACETA |');
     expect(userPrompt).toContain('Universidad');
     expect(userPrompt).toContain('Álgebra Lineal y Geometría');
   });

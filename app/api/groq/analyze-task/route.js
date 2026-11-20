@@ -2,13 +2,15 @@ import { NextResponse } from 'next/server';
 import Groq from 'groq-sdk';
 import {
   buildGroqPrompt,
-  parseGroqString,
+  parseGroqResponse,
   formatCanonicalGroqString,
   matchAssociations,
+  buildSuggestedFacetFallback,
   calculateProgressionDelta,
 } from '@/lib/groq/facetParser';
-import { adminDB as db, isFirebaseAdminConfigured } from '@/lib/firebase/admin';
+import { isFirebaseAdminConfigured } from '@/lib/firebase/admin';
 import { isDevMode } from '@/lib/dev/isDevMode';
+import { syncUserCollectionDelta } from '@/lib/cache/userDeltaCache';
 
 /**
  * GET /api/groq/analyze-task
@@ -37,7 +39,7 @@ export async function GET() {
 export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}));
-    const { task, facets: bodyFacets = [], uid } = body || {};
+    const { task, facets: bodyFacets = [], uid, forceFreshFacets = false } = body || {};
 
     if (!task || !task.title) {
       return NextResponse.json(
@@ -58,21 +60,38 @@ export async function POST(request) {
         message: 'No se ha conectado el agente de IA.',
         rawOutput: null,
         associations: [],
+        needsFacetInbox: false,
+        suggestion: null,
         progressDelta: calculateProgressionDelta(task.status),
       });
     }
 
-    // Si no se enviaron las facetas visibles en el body pero tenemos el uid del usuario,
-    // recuperarlas directamente de la colección privada del usuario en Firestore (`users/{uid}/facetas`)
+    // Si no se enviaron las facetas visibles en el body (o se pidió rebuscar fresco),
+    // recuperarlas desde caché incremental (`userDeltaCache`) sin escaneos completos.
     let facets = Array.isArray(bodyFacets) ? bodyFacets : [];
-    if (facets.length === 0 && uid && !isDevMode() && isFirebaseAdminConfigured()) {
+    if (
+      (facets.length === 0 || forceFreshFacets) &&
+      uid &&
+      !isDevMode() &&
+      isFirebaseAdminConfigured()
+    ) {
       try {
-        const snap = await db.collection('users').doc(uid).collection('facetas').limit(50).get();
-        facets = snap.docs
-          .map((d) => ({ id: d.id, ...d.data() }))
-          .filter((f) => f.id !== '__moments_gallery__' && f.kind !== 'moments');
+        const cachedFacets = await syncUserCollectionDelta(uid, 'facets', {
+          collectionName: 'facetas',
+          idKey: 'id',
+          limitCount: 50,
+          deltaField: 'updatedAtMs',
+          clientWritable: true,
+          forceManifestCheck: Boolean(forceFreshFacets),
+        });
+        const cleanRemote = cachedFacets.filter(
+          (f) => f.id !== '__moments_gallery__' && f.kind !== 'moments'
+        );
+        if (cleanRemote.length > 0 || facets.length === 0) {
+          facets = cleanRemote;
+        }
       } catch (err) {
-        console.warn('[VAXUR AI] No se pudieron leer facetas de Firestore para uid:', err.message);
+        console.warn('[VAXUR AI] No se pudieron leer facetas para uid:', err.message);
       }
     }
 
@@ -93,21 +112,31 @@ export async function POST(request) {
     });
 
     const modelOutput = (chatCompletion.choices[0]?.message?.content || '').trim();
+    const parsedResponse = parseGroqResponse(modelOutput);
+    const parsedPairs = parsedResponse.pairs || [];
+    const matched = parsedResponse.noMatch ? [] : matchAssociations(parsedPairs, facets);
+    const needsFacetInbox = matched.length === 0;
+    const suggestion = needsFacetInbox
+      ? buildSuggestedFacetFallback(task, parsedResponse)
+      : null;
 
-    // Parsear el string con el formato estricto: <faceta>, <subfaceta>; <faceta2>, <subfaceta2>.
-    const parsedPairs = parseGroqString(modelOutput);
-    const canonicalOutput = formatCanonicalGroqString(parsedPairs) || modelOutput.toLowerCase();
-    const matched = matchAssociations(parsedPairs, facets);
+    const canonicalOutput = needsFacetInbox
+      ? ''
+      : formatCanonicalGroqString(parsedPairs) || modelOutput.toLowerCase();
     const progressDelta = calculateProgressionDelta(task.status);
 
     return NextResponse.json({
       success: true,
       connected: true,
-      aiStatus: 'analyzed',
-      message: 'Asociación conceptual e interpretativa completada.',
+      aiStatus: needsFacetInbox ? 'needs_facet' : 'analyzed',
+      message: needsFacetInbox
+        ? 'No se encontró una colección compatible; sugerida nueva colección en el buzón.'
+        : 'Asociación conceptual e interpretativa completada.',
       rawOutput: canonicalOutput,
       parsedPairs,
       associations: matched,
+      needsFacetInbox,
+      suggestion,
       progressDelta,
     });
   } catch (error) {

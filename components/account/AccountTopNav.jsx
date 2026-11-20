@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { BrandFlatDot } from "@/components/shared/Vector3DShapes";
+import FacetNotificationInbox from "@/components/account/FacetNotificationInbox";
 
 export default function AccountTopNav() {
   const pathname = usePathname();
@@ -248,8 +249,9 @@ export default function AccountTopNav() {
             </nav>
           </div>
 
-          {/* Derecha: Acceso a Perfil (donde están Tema e Idioma) + Cerrar Sesión */}
-          <div className="flex items-center gap-3 shrink-0">
+          {/* Derecha: Buzón IA + Acceso a Perfil (donde están Tema e Idioma) + Cerrar Sesión */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <FacetNotificationInbox />
             <Link
               href={`/${locale}/account/profile`}
               className={`group flex items-center gap-2.5 pl-2 pr-3.5 py-1.5 rounded-full ring-1 active:scale-[0.97] ${
@@ -310,8 +312,9 @@ export default function AccountTopNav() {
             </span>
           </Link>
 
-          {/* Derecha: Acceso rápido a Perfil (44x44) + Botón Menú Hamburguesa (44x44) */}
+          {/* Derecha: Buzón IA + Acceso rápido a Perfil (44x44) + Botón Menú Hamburguesa (44x44) */}
           <div className="flex items-center gap-1 shrink-0">
+            <FacetNotificationInbox />
             <Link
               href={`/${locale}/account/profile`}
               aria-label="Perfil y Preferencias"

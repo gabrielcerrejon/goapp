@@ -41,6 +41,7 @@ export default function OverviewWorkspace() {
   const { facets, isLoading: facetsLoading } = useFacets();
   const {
     tasks,
+    facetInboxTasks,
     stats,
     isLoading: tasksLoading,
     updateTaskStatus,
@@ -131,16 +132,35 @@ export default function OverviewWorkspace() {
     try {
       const targetTask = tasks.find((t) => t.id === taskId);
       await updateTaskStatus(taskId, status);
-      if (targetTask && facets.length > 0) {
-        processTaskWithGroq({ ...targetTask, status }, facets).catch(() => {});
-      }
+
       const feedback =
         status === "completed"
           ? "Tarea completada · Inercia positiva"
           : status === "half"
-          ? "Tarea evaluada parcialmente"
+          ? "Tarea aplazada / parcial"
           : "Tarea marcada como no realizada";
       toast.success(feedback);
+
+      if (targetTask) {
+        processTaskWithGroq({ ...targetTask, status }, facets)
+          .then((res) => {
+            if (!res?.connected) return;
+            if (res.matched && res.primary?.facetName) {
+              toast.success(
+                `IA asociada: ${res.primary.facetName}${
+                  res.primary.elementName ? ` > ${res.primary.elementName}` : ""
+                }`
+              );
+            } else if (res.needsFacetInbox) {
+              toast(
+                `Sin colección compatible · Enviada al buzón IA (sugerencia: "${
+                  res.suggestion?.name || "Nueva colección"
+                }")`
+              );
+            }
+          })
+          .catch(() => {});
+      }
     } catch (err) {
       toast.error(err?.message || "No se pudo actualizar la tarea.");
     } finally {
@@ -398,6 +418,15 @@ export default function OverviewWorkspace() {
                 <h3 className="text-sm font-heading font-black uppercase tracking-wider text-neutral-950 dark:text-white">
                   En Tu Agenda
                 </h3>
+                {facetInboxTasks.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => window.dispatchEvent(new CustomEvent("ygt:open-facet-inbox"))}
+                    className="ygt-glass-pill ygt-glass-pill-warn text-[10px] font-semibold px-2.5 py-0.5 cursor-pointer"
+                  >
+                    Buzón IA ({facetInboxTasks.length})
+                  </button>
+                )}
               </div>
               <Link
                 href={`/${locale}/account/calendar`}
@@ -492,8 +521,8 @@ export default function OverviewWorkspace() {
                             type="button"
                             disabled={isBusy}
                             onClick={() => handleQuickEvaluate(task.id, "half")}
-                            title="Parcial (50%)"
-                            aria-label="Parcial"
+                            title="Aplazar / Parcial (50%)"
+                            aria-label="Aplazar o parcial"
                             className="ygt-glass-icon-btn ygt-glass-pill-warn w-8 h-8"
                           >
                             <Minus className="w-3.5 h-3.5" />

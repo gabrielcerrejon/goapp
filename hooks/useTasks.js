@@ -8,17 +8,19 @@ import {
   signInWithPopup,
   reauthenticateWithPopup,
 } from 'firebase/auth';
-import { 
-  getTasksRealtime, 
-  createTask as apiCreateTask, 
-  updateTaskStatus as apiUpdateTaskStatus, 
-  updateTask as apiUpdateTask, 
+import {
+  getTasksRealtime,
+  createTask as apiCreateTask,
+  updateTaskStatus as apiUpdateTaskStatus,
+  updateTask as apiUpdateTask,
   deleteTask as apiDeleteTask,
-  isDevMode
+  isDevMode,
 } from '@/services/tasks';
-import { applyProgressionToUserFacets } from '@/services/facets';
+import { applyProgressionToUserFacets, createFacet as apiCreateFacet } from '@/services/facets';
+import { calculateProgressionDelta } from '@/lib/groq/facetParser';
 
 const GOOGLE_CAL_TOKEN_TTL_MS = 50 * 60 * 1000;
+let groqStatusProbePromise = null;
 
 function readStoredGoogleCalToken(uid, { requireWrite = false } = {}) {
   if (typeof window === 'undefined' || !uid) return null;
@@ -254,17 +256,29 @@ export default function useTasks() {
   /**
    * Procesa una tarea con VAXUR AI para analizar la asociación conceptual
    * con las facetas visibles y calcular el progreso o caída del nivel.
-   * Si no hay clave de IA configurada, reporta exactamente:
-   * "No se ha conectado el agente de IA."
+   * Si no existe una faceta/colección compatible, deja la tarea en el buzón
+   * de notificaciones del usuario (`needsFacetInbox: true`) con sugerencia de nueva colección.
    */
-  const processTaskWithGroq = useCallback(async (task, facets = []) => {
+  const processTaskWithGroq = useCallback(async (task, facets = [], options = {}) => {
     if (!uid || !task?.id) return null;
+    const forceFreshFacets = Boolean(options?.forceFreshFacets);
     setIsProcessingGroq(true);
     try {
+      const latestTask = tasksRef.current.find((t) => t.id === task.id) || task;
+      const effectiveTask = {
+        ...latestTask,
+        ...task,
+      };
+
       const res = await fetch('/api/groq/analyze-task', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ task, facets, uid })
+        body: JSON.stringify({
+          task: effectiveTask,
+          facets,
+          uid,
+          forceFreshFacets,
+        }),
       });
 
       const data = await res.json();
@@ -279,49 +293,115 @@ export default function useTasks() {
         const updatePayload = {
           groqStatus: 'not_connected',
           groqMessage: 'No se ha conectado el agente de IA.',
-          groqOutputRaw: ''
+          groqOutputRaw: '',
         };
         await apiUpdateTask(uid, task.id, updatePayload);
         return {
           connected: false,
+          matched: false,
+          needsFacetInbox: false,
           status: 'not_connected',
-          message: 'No se ha conectado el agente de IA.'
+          message: 'No se ha conectado el agente de IA.',
         };
       }
 
       setIsGroqConnected(true);
 
-      // Si está conectado, procesar las asociaciones y el string en minúsculas de Groq
-      const { rawOutput, associations = [], progressDelta = 0 } = data;
-      const primary = associations[0] || null;
-      const prevAppliedDelta = Number(task.appliedDelta) || 0;
-      const deltaToApply = progressDelta - prevAppliedDelta;
+      const {
+        rawOutput = '',
+        associations = [],
+        progressDelta = 0,
+        needsFacetInbox = false,
+        suggestion = null,
+      } = data;
 
-      let appliedChanges = [];
-      if (deltaToApply !== 0 && associations.length > 0) {
-        appliedChanges = await applyProgressionToUserFacets(uid, associations, deltaToApply);
+      const primary = associations[0] || null;
+      const prevAppliedDelta = Number(effectiveTask.appliedDelta) || 0;
+
+      // Caso A: Existe al menos una faceta/subfaceta coincidente -> asociar y aplicar delta (+1 / 0 / -1)
+      if (associations.length > 0 && primary?.facetId) {
+        const deltaToApply = progressDelta - prevAppliedDelta;
+        let appliedChanges = [];
+        if (deltaToApply !== 0) {
+          appliedChanges = await applyProgressionToUserFacets(uid, associations, deltaToApply);
+        }
+
+        const primaryApplied = appliedChanges[0] || null;
+        const resolvedElementId = primary.elementId || primaryApplied?.elementId || effectiveTask.elementId || '';
+        const resolvedElementName = primary.elementName || primaryApplied?.elementName || effectiveTask.elementName || '';
+
+        const updatePayload = {
+          groqStatus: 'analyzed',
+          groqMessage: 'Asociación conceptual e interpretativa completada.',
+          groqOutputRaw: rawOutput || `${String(primary.facetName).toLowerCase()}, ${String(resolvedElementName || 'general').toLowerCase()}.`,
+          associations,
+          progressDelta,
+          appliedDelta: progressDelta,
+          facetId: String(primary.facetId),
+          facetName: String(primary.facetName || ''),
+          elementId: String(resolvedElementId || ''),
+          elementName: String(resolvedElementName || ''),
+          needsFacetInbox: false,
+          facetSuggestion: null,
+        };
+
+        await apiUpdateTask(uid, task.id, updatePayload);
+        return {
+          connected: true,
+          matched: true,
+          needsFacetInbox: false,
+          suggestion: null,
+          rawOutput: updatePayload.groqOutputRaw,
+          associations,
+          primary: {
+            ...primary,
+            elementId: resolvedElementId || null,
+            elementName: resolvedElementName || null,
+          },
+          progressDelta,
+          appliedChanges,
+        };
       }
 
+      // Caso B: No existe ninguna faceta compatible -> guardar en el buzón de notificaciones del usuario
+      const cleanSuggestion = {
+        name: String(suggestion?.name || effectiveTask.title || 'Nueva Colección').trim().slice(0, 120),
+        subfacetName: String(suggestion?.subfacetName || effectiveTask.title || 'General').trim().slice(0, 120),
+        reason: String(
+          suggestion?.reason ||
+            'No hay ninguna colección compatible para esta tarea. Puedes crear una nueva o rebuscar si ya la creaste.'
+        )
+          .trim()
+          .slice(0, 300),
+        suggestedAt: new Date().toISOString(),
+      };
+
       const updatePayload = {
-        groqStatus: 'analyzed',
-        groqMessage: 'Asociación conceptual e interpretativa completada.',
+        groqStatus: 'needs_facet',
+        groqMessage: cleanSuggestion.reason,
         groqOutputRaw: rawOutput || '',
-        associations,
+        associations: [],
         progressDelta,
-        appliedDelta: associations.length > 0 ? progressDelta : prevAppliedDelta,
-        facetId: primary?.facetId || task.facetId || '',
-        facetName: primary?.facetName || task.facetName || '',
-        elementId: primary?.elementId || task.elementId || '',
-        elementName: primary?.elementName || task.elementName || '',
+        appliedDelta: 0,
+        facetId: '',
+        facetName: '',
+        elementId: '',
+        elementName: '',
+        needsFacetInbox: Boolean(needsFacetInbox || true),
+        facetSuggestion: cleanSuggestion,
       };
 
       await apiUpdateTask(uid, task.id, updatePayload);
       return {
         connected: true,
+        matched: false,
+        needsFacetInbox: true,
+        suggestion: cleanSuggestion,
         rawOutput,
-        associations,
+        associations: [],
+        primary: null,
         progressDelta,
-        appliedChanges,
+        appliedChanges: [],
       };
     } catch (err) {
       console.error('[useTasks] Error en processTaskWithGroq:', err);
@@ -331,6 +411,113 @@ export default function useTasks() {
       setIsProcessingGroq(false);
     }
   }, [uid]);
+
+  /**
+   * Crea una nueva colección/faceta directamente desde el buzón de notificaciones
+   * con su primera subfaceta, aplica el progreso pendiente de la tarea y la asocia al instante.
+   */
+  const createFacetFromNotification = useCallback(
+    async (task, { name, subfacetName = '', description = '' } = {}, currentFacets = []) => {
+      if (!uid || !task?.id) throw new Error('Tarea inválida.');
+      const cleanFacetName = String(name || task?.facetSuggestion?.name || task?.title || '')
+        .trim()
+        .slice(0, 150);
+      if (!cleanFacetName) {
+        throw new Error('Escribe un nombre para la nueva colección.');
+      }
+
+      const cleanSubName = String(
+        subfacetName || task?.facetSuggestion?.subfacetName || task?.title || 'General'
+      )
+        .trim()
+        .slice(0, 150);
+
+      const nowIso = new Date().toISOString();
+      const elementId = `elem_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const progressDelta = calculateProgressionDelta(task.status);
+      const prevAppliedDelta = Number(task.appliedDelta) || 0;
+      const effectiveDelta = progressDelta - prevAppliedDelta;
+      const initialLevel = Math.max(1, 1 + effectiveDelta);
+
+      const initialElement = {
+        id: elementId,
+        name: cleanSubName,
+        photo: '',
+        level: initialLevel,
+        characteristics: {},
+        notes: description ? String(description).trim().slice(0, 1000) : '',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+
+      const createdFacet = await apiCreateFacet(uid, {
+        name: cleanFacetName,
+        description: description ? String(description).trim().slice(0, 1000) : '',
+        order: Array.isArray(currentFacets) ? currentFacets.length : 0,
+        elements: [initialElement],
+      });
+
+      const canonicalRaw = `${cleanFacetName.toLowerCase()}, ${cleanSubName.toLowerCase()}.`;
+      const association = {
+        facetId: createdFacet.id,
+        facetName: createdFacet.name,
+        elementId: initialElement.id,
+        elementName: initialElement.name,
+        rawFacetName: cleanFacetName.toLowerCase(),
+        rawSubfacetName: cleanSubName.toLowerCase(),
+        rawMatch: `${cleanFacetName.toLowerCase()}, ${cleanSubName.toLowerCase()}`,
+      };
+
+      await apiUpdateTask(uid, task.id, {
+        facetId: String(createdFacet.id),
+        facetName: String(createdFacet.name),
+        elementId: String(initialElement.id),
+        elementName: String(initialElement.name),
+        groqStatus: 'analyzed',
+        groqMessage: 'Colección creada desde el buzón y tarea asociada.',
+        groqOutputRaw: canonicalRaw,
+        associations: [association],
+        progressDelta,
+        appliedDelta: progressDelta,
+        needsFacetInbox: false,
+        facetSuggestion: null,
+      });
+
+      return {
+        facet: createdFacet,
+        element: initialElement,
+        association,
+        progressDelta,
+      };
+    },
+    [uid]
+  );
+
+  /**
+   * Botón "Rebuscar" junto a la notificación: re-evalúa la tarea contra las facetas actuales
+   * (incluidas las creadas aparte en Mi Progreso) y la asocia + aplica el progreso pendiente.
+   */
+  const recheckTaskFacet = useCallback(
+    async (task, latestFacets = []) => {
+      if (!uid || !task?.id) return null;
+      return processTaskWithGroq(task, latestFacets, { forceFreshFacets: true });
+    },
+    [uid, processTaskWithGroq]
+  );
+
+  /**
+   * Descarta manualmente una notificación del buzón sin asociar faceta.
+   */
+  const dismissFacetNotification = useCallback(
+    async (taskId) => {
+      if (!uid || !taskId) return;
+      await apiUpdateTask(uid, taskId, {
+        needsFacetInbox: false,
+        facetSuggestion: null,
+      });
+    },
+    [uid]
+  );
 
   const acquireGoogleCalendarToken = useCallback(
     async ({ forceConsent = true } = {}) => {
@@ -875,8 +1062,14 @@ export default function useTasks() {
     };
   }, [tasks]);
 
+  const facetInboxTasks = useMemo(
+    () => tasks.filter((t) => Boolean(t.needsFacetInbox) && !t.facetId),
+    [tasks]
+  );
+
   return {
     tasks,
+    facetInboxTasks,
     isLoading,
     isProcessingGroq,
     isGroqConnected,
@@ -890,6 +1083,9 @@ export default function useTasks() {
     updateTask,
     deleteTask,
     processTaskWithGroq,
+    createFacetFromNotification,
+    recheckTaskFacet,
+    dismissFacetNotification,
     syncCalendarEvents,
     getCalendarConfig,
     saveCalendarConfig,

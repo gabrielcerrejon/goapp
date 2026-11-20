@@ -54,6 +54,7 @@ export default function CalendarWorkspace() {
   const { facets } = useFacets();
   const {
     tasks,
+    facetInboxTasks,
     isLoading,
     isSyncingCalendar,
     calendarSyncState,
@@ -75,6 +76,7 @@ export default function CalendarWorkspace() {
   const [newTitle, setNewTitle] = useState("");
   const [newFacetId, setNewFacetId] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [evaluatingTaskId, setEvaluatingTaskId] = useState(null);
   const [expandedTaskIds, setExpandedTaskIds] = useState({});
 
   // Optional .ics bridge settings panel
@@ -225,12 +227,28 @@ export default function CalendarWorkspace() {
       const createdTask = await createTask({
         title: newTitle.trim(),
         dueDate: selectedDate,
-        facetId: matchedFacet?.id || '',
-        facetName: matchedFacet?.name || '',
+        facetId: matchedFacet?.id || "",
+        facetName: matchedFacet?.name || "",
         status: "pending",
       });
-      if (facets.length > 0) {
-        processTaskWithGroq(createdTask, facets).catch(() => {});
+      if (!matchedFacet) {
+        processTaskWithGroq(createdTask, facets)
+          .then((res) => {
+            if (res?.connected && res.matched && res.primary?.facetName) {
+              toast.success(
+                `IA asociada a ${res.primary.facetName}${
+                  res.primary.elementName ? ` > ${res.primary.elementName}` : ""
+                }`
+              );
+            } else if (res?.connected && res.needsFacetInbox) {
+              toast(
+                `Sin colección compatible · Enviada al buzón IA (sugerencia: "${
+                  res.suggestion?.name || "Nueva colección"
+                }")`
+              );
+            }
+          })
+          .catch(() => {});
       }
       setNewTitle("");
       toast.success("Bloque agendado para " + selectedDate);
@@ -238,6 +256,42 @@ export default function CalendarWorkspace() {
       toast.error("No se pudo crear la tarea.");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleEvaluateCalendarTask = async (task, status) => {
+    if (!task?.id || evaluatingTaskId) return;
+    setEvaluatingTaskId(task.id);
+    try {
+      await updateTaskStatus(task.id, status);
+      const statusLabel =
+        status === "completed"
+          ? "Completada"
+          : status === "half"
+          ? "Aplazada / Parcial"
+          : "Omitida";
+      toast.success(`Tarea marcada como ${statusLabel}`);
+
+      const res = await processTaskWithGroq({ ...task, status }, facets).catch(() => null);
+      if (res?.connected) {
+        if (res.matched && res.primary?.facetName) {
+          toast.success(
+            `IA asociada: ${res.primary.facetName}${
+              res.primary.elementName ? ` > ${res.primary.elementName}` : ""
+            }`
+          );
+        } else if (res.needsFacetInbox) {
+          toast(
+            `Sin colección compatible · Enviada al buzón IA ("${
+              res.suggestion?.name || "Nueva colección"
+            }")`
+          );
+        }
+      }
+    } catch (err) {
+      toast.error(err?.message || "No se pudo actualizar la tarea.");
+    } finally {
+      setEvaluatingTaskId(null);
     }
   };
 
@@ -547,10 +601,21 @@ export default function CalendarWorkspace() {
                   {selectedDate}
                 </h3>
               </div>
-              <span className="ygt-glass-pill text-xs font-medium px-3 py-1 tabular-nums">
-                {selectedDayTasks.length}{" "}
-                {selectedDayTasks.length === 1 ? "bloque" : "bloques"}
-              </span>
+              <div className="flex items-center gap-2">
+                {facetInboxTasks.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => window.dispatchEvent(new CustomEvent("ygt:open-facet-inbox"))}
+                    className="ygt-glass-pill ygt-glass-pill-warn text-[11px] font-semibold px-2.5 py-1 cursor-pointer tabular-nums"
+                  >
+                    Buzón IA ({facetInboxTasks.length})
+                  </button>
+                )}
+                <span className="ygt-glass-pill text-xs font-medium px-3 py-1 tabular-nums">
+                  {selectedDayTasks.length}{" "}
+                  {selectedDayTasks.length === 1 ? "bloque" : "bloques"}
+                </span>
+              </div>
             </div>
 
             {/* Formulario rápido para añadir bloque al día */}
@@ -755,11 +820,9 @@ export default function CalendarWorkspace() {
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={async () => {
-                            await updateTaskStatus(task.id, "completed");
-                            processTaskWithGroq({ ...task, status: "completed" }, facets).catch(() => {});
-                          }}
-                          className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase flex items-center justify-center gap-1 transition-[background-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${
+                          disabled={evaluatingTaskId === task.id}
+                          onClick={() => handleEvaluateCalendarTask(task, "completed")}
+                          className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase flex items-center justify-center gap-1 transition-[background-color,color,transform] duration-150 active:scale-[0.97] disabled:opacity-60 cursor-pointer ${
                             task.status === "completed"
                               ? "bg-emerald-500 text-white"
                               : "bg-white dark:bg-neutral-900 text-neutral-500 hover:text-emerald-600 border border-neutral-200 dark:border-white/10"
@@ -770,26 +833,23 @@ export default function CalendarWorkspace() {
                         </button>
                         <button
                           type="button"
-                          onClick={async () => {
-                            await updateTaskStatus(task.id, "half");
-                            processTaskWithGroq({ ...task, status: "half" }, facets).catch(() => {});
-                          }}
-                          className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase flex items-center justify-center gap-1 transition-[background-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${
+                          disabled={evaluatingTaskId === task.id}
+                          onClick={() => handleEvaluateCalendarTask(task, "half")}
+                          title="Aplazar / Parcial (50%)"
+                          className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase flex items-center justify-center gap-1 transition-[background-color,color,transform] duration-150 active:scale-[0.97] disabled:opacity-60 cursor-pointer ${
                             task.status === "half"
                               ? "bg-amber-500 text-white"
                               : "bg-white dark:bg-neutral-900 text-neutral-500 hover:text-amber-600 border border-neutral-200 dark:border-white/10"
                           }`}
                         >
                           <Minus className="w-3 h-3" />
-                          <span>Medio</span>
+                          <span>Aplazar</span>
                         </button>
                         <button
                           type="button"
-                          onClick={async () => {
-                            await updateTaskStatus(task.id, "missed");
-                            processTaskWithGroq({ ...task, status: "missed" }, facets).catch(() => {});
-                          }}
-                          className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase flex items-center justify-center gap-1 transition-[background-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${
+                          disabled={evaluatingTaskId === task.id}
+                          onClick={() => handleEvaluateCalendarTask(task, "missed")}
+                          className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase flex items-center justify-center gap-1 transition-[background-color,color,transform] duration-150 active:scale-[0.97] disabled:opacity-60 cursor-pointer ${
                             task.status === "missed"
                               ? "bg-red-500 text-white"
                               : "bg-white dark:bg-neutral-900 text-neutral-500 hover:text-red-600 border border-neutral-200 dark:border-white/10"
@@ -799,6 +859,21 @@ export default function CalendarWorkspace() {
                           <span>Omitido</span>
                         </button>
                       </div>
+
+                      {task.needsFacetInbox && !task.facetId && (
+                        <div className="flex items-center justify-between gap-2 pt-1 text-[11px] font-sans text-amber-700 dark:text-amber-300">
+                          <span className="truncate">
+                            En buzón IA · Sugerencia: &ldquo;{task.facetSuggestion?.name || "Nueva colección"}&rdquo;
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => window.dispatchEvent(new CustomEvent("ygt:open-facet-inbox"))}
+                            className="font-semibold underline underline-offset-2 shrink-0 cursor-pointer"
+                          >
+                            Resolver
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })

@@ -314,10 +314,12 @@ export default function FacetsWorkspace() {
       };
       toast.success(statusLabels[newStatus] || 'Estado actualizado');
 
-      // Re-evaluar con Groq AI para aplicar progreso (+1) o caída (-1) en la faceta/subfaceta asociada
+      // Re-evaluar con Groq AI para aplicar progreso (+1), neutro (0) o caída (-1),
+      // o dejar la tarea en el buzón si no existe una colección compatible
       const updatedTask = { ...task, status: newStatus };
       processTaskWithGroq(updatedTask, facets)
         .then((res) => {
+          if (!res?.connected) return;
           if (res?.appliedChanges?.length > 0) {
             for (const chg of res.appliedChanges) {
               if (chg.delta > 0) {
@@ -326,6 +328,18 @@ export default function FacetsWorkspace() {
                 toast.error(`${chg.delta} Caída en ${chg.elementName} (LVL ${chg.newLevel})`);
               }
             }
+          } else if (res.matched && res.primary?.facetName) {
+            toast.success(
+              `IA asociada: ${res.primary.facetName}${
+                res.primary.elementName ? ` > ${res.primary.elementName}` : ''
+              }`
+            );
+          } else if (res.needsFacetInbox) {
+            toast(
+              `Sin colección compatible · Enviada al buzón IA (sugerencia: "${
+                res.suggestion?.name || 'Nueva colección'
+              }")`
+            );
           }
         })
         .catch(() => {});
@@ -337,9 +351,18 @@ export default function FacetsWorkspace() {
   const handleRunGroqAnalysis = async (task) => {
     setGroqProcessingTaskId(task.id);
     try {
-      const res = await processTaskWithGroq(task, facets);
+      const res = await processTaskWithGroq(task, facets, { forceFreshFacets: true });
       if (!res || !res.connected) {
         toast.error('No se ha conectado el agente de IA.');
+        return;
+      }
+
+      if (res.needsFacetInbox) {
+        toast(
+          `Sin colección compatible · Guardada en el buzón IA (sugerencia: "${
+            res.suggestion?.name || 'Nueva colección'
+          }")`
+        );
         return;
       }
 
@@ -388,16 +411,24 @@ export default function FacetsWorkspace() {
         title: taskFormTitle.trim(),
         description: taskFormDesc.trim(),
         status: taskFormStatus,
-        facetId: targetFacet?.id || null,
-        facetName: targetFacet?.name || null,
+        facetId: targetFacet?.id || '',
+        facetName: targetFacet?.name || '',
         source: 'manual',
         date: new Date().toISOString()
       });
 
-      // Procesar automáticamente con Groq AI usando las facetas visibles del usuario
-      if (facets.length > 0) {
-        processTaskWithGroq(newTask, facets).catch(() => {});
-      }
+      // Procesar automáticamente con Groq AI usando las facetas visibles (incluso si hay 0 facetas -> buzón)
+      processTaskWithGroq(newTask, facets)
+        .then((res) => {
+          if (res?.connected && res.needsFacetInbox) {
+            toast(
+              `Sin colección compatible · Guardada en el buzón IA ("${
+                res.suggestion?.name || 'Nueva colección'
+              }")`
+            );
+          }
+        })
+        .catch(() => {});
 
       toast.success('Tarea creada correctamente.');
       setIsTaskModalOpen(false);
@@ -1262,6 +1293,26 @@ export default function FacetsWorkspace() {
                             {task.groqOutputRaw}
                           </p>
                         </div>
+                      ) : task.needsFacetInbox || task.groqStatus === 'needs_facet' ? (
+                        <div className="flex-1 bg-amber-500/[0.07] dark:bg-amber-400/[0.08] p-3 rounded-xl border border-amber-500/30 space-y-1">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="font-heading font-bold uppercase tracking-wider text-[10px] text-amber-700 dark:text-amber-300">
+                              Pendiente en Buzón IA · Sugerida: &ldquo;{task.facetSuggestion?.name || 'Nueva colección'}&rdquo;
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => window.dispatchEvent(new CustomEvent('ygt:open-facet-inbox'))}
+                              className="text-[11px] font-semibold underline underline-offset-2 text-neutral-900 dark:text-white cursor-pointer"
+                            >
+                              Crear desde buzón
+                            </button>
+                          </div>
+                          {task.facetSuggestion?.reason && (
+                            <p className="text-[11px] text-neutral-600 dark:text-neutral-400">
+                              {task.facetSuggestion.reason}
+                            </p>
+                          )}
+                        </div>
                       ) : !isGroqConnected || task.groqStatus === 'not_connected' ? (
                         <div className="flex items-center gap-2 text-neutral-500 font-sans text-[11px] py-1">
                           <span className="w-1.5 h-1.5 rounded-full bg-neutral-400 dark:bg-neutral-600" />
@@ -1283,7 +1334,11 @@ export default function FacetsWorkspace() {
                           className="ygt-glass-btn gap-1.5 px-3.5 py-1.5 text-[11px] font-heading font-bold uppercase tracking-wider"
                         >
                           <Sparkles className={`w-3 h-3 ${isGroqRunning ? 'animate-spin' : ''}`} />
-                          {isGroqRunning ? 'Analizando...' : 'Analizar con VAXUR AI'}
+                          {isGroqRunning
+                            ? 'Buscando...'
+                            : task.needsFacetInbox || task.groqStatus === 'needs_facet'
+                            ? 'Rebuscar faceta'
+                            : 'Analizar con VAXUR AI'}
                         </button>
 
                         <button
