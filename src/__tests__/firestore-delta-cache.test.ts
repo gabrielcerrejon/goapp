@@ -219,5 +219,19 @@ describe('Firestore Incremental Delta Cache & Read-Reduction Architecture', () =
       // Critical firestore.rules invariant: isValidMomentDoc uses hasOnly without updatedAtMs
       expect(momentsCode).not.toContain('updatedAtMs');
     });
+
+    it('exposes public/downloads/campus-sync-extension.zip without 404 from gitignore or next-intl middleware', () => {
+      const gitignore = readRepoFile('.gitignore');
+      expect(gitignore).toContain('!public/downloads/campus-sync-extension.zip');
+
+      const middleware = readRepoFile('middleware.js');
+      expect(middleware).toContain("pathname.startsWith('/downloads')");
+      expect(middleware).toContain('|zip)');
+
+      const pkg = readRepoFile('package.json');
+      expect(pkg).toContain('build-campus-extension.mjs');
+
+      expect(fs.existsSync(path.join(ROOT, 'public/downloads/campus-sync-extension.zip'))).toBe(true);
+    });
   });
 });

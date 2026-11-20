@@ -23,17 +23,18 @@ export function resolveNormalizedLocalePath(pathname) {
 export default function middleware(request) {
   const { pathname } = request.nextUrl;
 
-  // 1. Excluir expresamente archivos estáticos, favicon y manifiestos para no tocarlos ni añadirles prefijo /[locale]/
+  // 1. Excluir expresamente archivos estáticos, descargas (.zip), favicon y manifiestos para no tocarlos ni añadirles prefijo /[locale]/
   if (
     pathname === '/favicon.ico' ||
     pathname === '/site.webmanifest' ||
     pathname === '/robots.txt' ||
     pathname === '/sitemap.xml' ||
     pathname.startsWith('/api') ||
+    pathname.startsWith('/downloads') ||
     pathname.startsWith('/_next') ||
     pathname.startsWith('/_vercel') ||
     pathname.startsWith('/.well-known') ||
-    /\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|css|js|woff|woff2|ttf|otf|mp4|webm|webmanifest|json|xml|txt|pdf)$/i.test(pathname)
+    /\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|css|js|woff|woff2|ttf|otf|mp4|webm|webmanifest|json|xml|txt|pdf|zip)$/i.test(pathname)
   ) {
     return NextResponse.next();
   }
@@ -60,7 +61,7 @@ export default function middleware(request) {
 export const config = {
   // Ignora rutas internas de Next.js y todos los archivos estáticos comunes
   matcher: [
-    '/((?!api|_next/static|_next/image|_next|_vercel|\\.well-known|favicon\\.ico|site\\.webmanifest|robots\\.txt|sitemap\\.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|css|js|woff|woff2|ttf|otf|mp4|webm|webmanifest|json|xml|txt|pdf)$).*)',
+    '/((?!api|downloads|_next/static|_next/image|_next|_vercel|\\.well-known|favicon\\.ico|site\\.webmanifest|robots\\.txt|sitemap\\.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|css|js|woff|woff2|ttf|otf|mp4|webm|webmanifest|json|xml|txt|pdf|zip)$).*)',
   ],
 };
 

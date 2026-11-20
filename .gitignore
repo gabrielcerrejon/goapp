@@ -26,6 +26,7 @@ next-env.d.ts
 # ------------------------------------------------------------------------------
 /scratch/
 *.zip
+!public/downloads/campus-sync-extension.zip
 *.tar
 *.tar.gz
 *.rar
