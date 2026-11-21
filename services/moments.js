@@ -1,4 +1,4 @@
-import { db, storage, auth } from '@/lib/firebase/client';
+import { db, auth } from '@/lib/firebase/client';
 import {
   collection,
   doc,
@@ -12,16 +12,15 @@ import {
   limit,
   writeBatch,
 } from 'firebase/firestore';
-import { ref, uploadBytes, getBlob, getDownloadURL, deleteObject } from 'firebase/storage';
 import * as devAdapter from '@/lib/dev/adapter';
 import { isDevMode } from '@/lib/dev/isDevMode';
 
 /**
- * Galería de Momentos — almacenamiento privado.
+ * Galería de Momentos — almacenamiento privado en Cloud Firestore.
  *
  *  - Metadatos: `users/{uid}/moments/{momentId}` (un documento por momento, sin admin).
- *  - Foto: Firebase Storage privado `users/{uid}/moments/{momentId}.jpg`
- *    (solo el propietario puede leer/escribir; ver storage.rules).
+ *  - Foto: comprimida a WebP y desfragmentada en texto plano dentro de Firestore
+ *    (`users/{uid}/moments_photos/{momentId}/chunks/*`), servida exclusivamente vía API autenticada.
  *  - `momentId` = `${YYYY-MM}_${NN}` con NN de 01 a 15. El límite de 15 al mes
  *    se garantiza con los slots (firestore.rules impide NN > 15).
  *  - Modo dev (sin Firebase): devAdapter + data URL en `photoUrl`.
@@ -186,14 +185,14 @@ export function getMomentsRealtime(uid, callback, onError) {
   };
 }
 
-// ─── Fotos privadas: se descargan autenticadas (las reglas de Storage se aplican) ───
+// ─── Fotos privadas: almacenadas desfragmentadas en Firestore y servidas autenticadas ───
 
 const photoUrlCache = new Map();
 
 /**
  * Descarga la foto privada y devuelve su URL utilizable en un tag <img>. Cacheado en memoria.
  * Intenta primero getDownloadURL (URL pública con token directo que no sufre de CORS al usarse en <img>).
- * Si falla, recurre a getBlob como alternativa.
+ * Si falla, recurre a getBlob o al endpoint autenticado /api/account/moments/photo.
  */
 export async function getMomentPhotoObjectUrl(photoPath) {
   if (!photoPath) return '';
@@ -208,23 +207,7 @@ export async function getMomentPhotoObjectUrl(photoPath) {
   }
 
   const promise = (async () => {
-    // 1. Si storage está disponible en el cliente, intentar getDownloadURL / getBlob
-    if (storage) {
-      const storageRef = ref(storage, photoPath);
-      try {
-        const downloadUrl = await getDownloadURL(storageRef);
-        if (downloadUrl) return downloadUrl;
-      } catch {
-        try {
-          const blob = await getBlob(storageRef);
-          return URL.createObjectURL(blob);
-        } catch {
-          /* continuar a API fallback */
-        }
-      }
-    }
-
-    // 2. Fallback autenticado vía API servidor /api/account/moments/photo
+    // Descarga autenticada desde el servidor que reconstruye los fragmentos WebP de Firestore
     try {
       const token = await auth?.currentUser?.getIdToken?.().catch(() => null);
       const headers = token ? { Authorization: `Bearer ${token}` } : {};
@@ -265,14 +248,19 @@ async function forgetPhotoObjectUrl(photoPath) {
 }
 
 async function deletePhotoObject(photoPath) {
-  if (!photoPath || !storage) return;
+  if (!photoPath) return;
   await forgetPhotoObjectUrl(photoPath);
+
   try {
-    await deleteObject(ref(storage, photoPath));
-  } catch (err) {
-    if (err?.code !== 'storage/object-not-found') {
-      console.warn('[Moments Service] No se pudo borrar la foto:', err?.message);
+    const token = await auth?.currentUser?.getIdToken?.().catch(() => null);
+    if (token) {
+      await fetch(`/api/account/moments/photo?path=${encodeURIComponent(photoPath)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
     }
+  } catch (err) {
+    console.warn('[Moments Service] No se pudo borrar la foto:', err?.message);
   }
 }
 
@@ -348,54 +336,34 @@ export async function createMoment(uid, momentData) {
       /* noop */
     }
 
-    let uploadSuccess = false;
-    if (storage) {
-      try {
-        await withTimeout(
-          uploadBytes(ref(storage, photoPath), momentData.photoBlob, {
-            contentType: 'image/jpeg',
-            cacheControl: 'private, max-age=0, no-store',
-          }),
-          8000,
-          'La subida directa tardó demasiado.'
-        );
-        uploadSuccess = true;
-      } catch (uploadErr) {
-        console.warn('[Moments Service] Subida directa falló, recurriendo a API de servidor:', uploadErr?.message);
+    try {
+      const token = await auth?.currentUser?.getIdToken?.().catch(() => null);
+      if (!token) throw new Error('No se pudo verificar la sesión para subir la foto.');
+
+      const ext = momentData.photoBlob.type === 'image/webp' ? 'webp' : 'jpg';
+      const formData = new FormData();
+      formData.append('file', momentData.photoBlob, `${id}.${ext}`);
+      formData.append('momentId', id);
+
+      const res = await withTimeout(
+        fetch('/api/account/moments/upload', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          body: formData,
+        }),
+        20000,
+        'Tiempo de espera agotado al subir la foto al servidor.'
+      );
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'No se pudo guardar la foto en el servidor.');
       }
-    }
-
-    // Fallback de subida mediante endpoint de servidor si la subida directa falló o Storage no está listo
-    if (!uploadSuccess) {
-      try {
-        const token = await auth?.currentUser?.getIdToken?.().catch(() => null);
-        if (!token) throw new Error('No se pudo verificar la sesión para subir la foto.');
-
-        const formData = new FormData();
-        formData.append('file', momentData.photoBlob, `${id}.jpg`);
-        formData.append('momentId', id);
-
-        const res = await withTimeout(
-          fetch('/api/account/moments/upload', {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-            body: formData,
-          }),
-          12000,
-          'Tiempo de espera agotado al subir la foto al servidor.'
-        );
-
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          throw new Error(errData.error || 'No se pudo guardar la foto en el servidor.');
-        }
-        uploadSuccess = true;
-      } catch (fallbackErr) {
-        console.error('[Moments Service] Fallback de subida falló:', fallbackErr?.message);
-        throw new Error(fallbackErr.message || 'No se pudo subir la foto. Comprueba tu conexión.');
-      }
+    } catch (uploadErr) {
+      console.error('[Moments Service] Error al subir la foto:', uploadErr?.message);
+      throw new Error(uploadErr.message || 'No se pudo subir la foto. Comprueba tu conexión.');
     }
   }
 
@@ -465,7 +433,7 @@ export async function deleteAllMoments(uid) {
  * heredado solo se borra cuando todo se ha migrado.
  */
 export async function migrateLegacyMoments(uid) {
-  if (!uid || uid === 'guest' || isDevMode() || !db || !storage) return 0;
+  if (!uid || uid === 'guest' || isDevMode() || !db) return 0;
 
   const flagKey = `moments_migrated_${uid}`;
   try {
@@ -501,14 +469,22 @@ export async function migrateLegacyMoments(uid) {
         try {
           const blob = await (await fetch(el.photoUrl)).blob();
           photoPath = photoPathFor(uid, id);
-          if (storage) {
-            await uploadBytes(ref(storage, photoPath), blob, {
-              contentType: 'image/jpeg',
-              cacheControl: 'private, max-age=0, no-store',
+          let uploaded = false;
+          const token = await auth?.currentUser?.getIdToken?.().catch(() => null);
+          if (token) {
+            const formData = new FormData();
+            formData.append('file', blob, `${id}.webp`);
+            formData.append('momentId', id);
+            const res = await fetch('/api/account/moments/upload', {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${token}` },
+              body: formData,
             });
+            uploaded = res.ok;
           }
+          if (!uploaded) photoPath = '';
         } catch {
-          /* continuar migración de metadatos */
+          photoPath = '';
         }
       }
 

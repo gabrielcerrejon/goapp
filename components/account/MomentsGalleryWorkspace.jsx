@@ -124,9 +124,16 @@ async function compressImageFile(file) {
 
     const blob = await new Promise((resolve, reject) => {
       canvas.toBlob(
-        (b) => (b ? resolve(b) : reject(new Error("No se pudo comprimir"))),
-        "image/jpeg",
-        0.8
+        (b) => {
+          if (b) return resolve(b);
+          canvas.toBlob(
+            (fallback) => (fallback ? resolve(fallback) : reject(new Error("No se pudo comprimir"))),
+            "image/jpeg",
+            0.82
+          );
+        },
+        "image/webp",
+        0.82
       );
     });
     canvas.width = 0;
