@@ -342,7 +342,16 @@ export default function CampusSyncPanel({ variant = "full" }) {
           return;
         }
 
+        const extSyncedAtMs = ping?.lastSyncState?.syncedAt
+          ? new Date(ping.lastSyncState.syncedAt).getTime()
+          : 0;
+        const extRecentlySynced =
+          Boolean(ping?.lastSyncState?.remoteConnected) &&
+          Number.isFinite(extSyncedAtMs) &&
+          extSyncedAtMs > 0 &&
+          now - extSyncedAtMs < AUTO_EXTENSION_SYNC_COOLDOWN_MS;
         const dueForExtSync =
+          !extRecentlySynced &&
           now - lastExtensionTriggerRef.current > AUTO_EXTENSION_SYNC_COOLDOWN_MS;
 
         let extensionReportedChanges = false;
@@ -351,7 +360,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
           const syncRes = await requestExtensionBridge(
             "REQUEST_CAMPUS_SYNC",
             { forceFullRefresh: false, silent: true },
-            20000
+            45000
           );
           extensionReportedChanges = Boolean(syncRes?.ok && !syncRes.result?.summary?.skippedRemoteDueToZeroDelta);
         }
@@ -469,7 +478,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
       setExtensionConnected(true);
       lastExtensionTriggerRef.current = Date.now();
       const extRes = await requestExtensionBridge(
-        "REQUEST_CAMPUS_SYNC", { forceFullRefresh: true, silent: false }, 300000
+        "REQUEST_CAMPUS_SYNC", { forceFullRefresh: false, silent: false }, 90000
       );
       if (!extRes?.ok || !extRes.result?.summary?.remoteConnected) {
         const latest = await getCampusSyncStatus(true);

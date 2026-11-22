@@ -143,19 +143,28 @@ async function refreshUI() {
   const version = ++renderVersion;
   const status = await chrome.runtime.sendMessage({ type: 'GET_STATUS' });
   const { lastPayload } = await chrome.storage.local.get('lastPayload');
+  const { syncInProgress: liveBusy } = await chrome.storage.session.get('syncInProgress').catch(() => ({}));
 
   if (version !== renderVersion) return;
   if (!status?.ok) throw new Error(status?.error || 'No se pudo consultar el estado.');
-  showBusy(status.syncInProgress);
+  showBusy(Boolean(liveBusy ?? status.syncInProgress));
 
   const settings = status.settings || {};
   const universityId = settings.universityId || 'urjc';
-  els.selectUniversity.value = universityId;
+  if (document.activeElement !== els.selectUniversity) {
+    els.selectUniversity.value = universityId;
+  }
   applyUniversityTheme(universityId);
-  els.inputCustomUrl.value = settings.customBaseUrl || '';
+  if (document.activeElement !== els.inputCustomUrl) {
+    els.inputCustomUrl.value = settings.customBaseUrl || '';
+  }
   els.customUrlRow.classList.toggle('hidden', els.selectUniversity.value !== 'custom');
-  els.inputApiUrl.value = settings.apiBaseUrl || 'http://localhost:3000';
-  els.inputSyncToken.value = settings.syncToken || '';
+  if (document.activeElement !== els.inputApiUrl) {
+    els.inputApiUrl.value = settings.apiBaseUrl || 'http://localhost:3000';
+  }
+  if (document.activeElement !== els.inputSyncToken) {
+    els.inputSyncToken.value = settings.syncToken || '';
+  }
   els.chkAutosync.checked = Boolean(settings.autoSyncEnabled);
 
   if (!settings.syncToken) {
@@ -174,24 +183,28 @@ async function refreshUI() {
   els.authBanner.classList.add('hidden');
   els.errorBanner.classList.add('hidden');
 
+  if (s) {
+    if (s.studentName) els.studentName.textContent = s.studentName;
+    if (s.coursesCount != null) els.statCourses.textContent = s.coursesCount;
+    if (s.tasksCount != null) els.statTasks.textContent = s.tasksCount;
+    if (s.notificationsCount != null) els.statNotifs.textContent = s.notificationsCount;
+    if (s.pendingTasksCount != null) els.statPending.textContent = s.pendingTasksCount;
+    if (s.syncedAt) els.lastSync.textContent = formatDate(s.syncedAt);
+  }
+
   if (s?.status === 'AUTH_REQUIRED') {
     els.authBanner.classList.remove('hidden');
   } else if (s?.status === 'ERROR') {
-    els.errorBanner.classList.remove('hidden');
-    els.errorText.textContent = s.message || 'Error desconocido al sincronizar.';
+    if (s.message || s.remoteError) {
+      els.errorBanner.classList.remove('hidden');
+      els.errorText.textContent = s.message || s.remoteError || 'Error desconocido al sincronizar.';
+    }
   } else if (s?.status === 'OK') {
-    if (s.studentName) els.studentName.textContent = s.studentName;
-    els.statCourses.textContent = s.coursesCount ?? '—';
-    els.statTasks.textContent = s.tasksCount ?? '—';
-    els.statNotifs.textContent = s.notificationsCount ?? '—';
-    els.statPending.textContent = s.pendingTasksCount ?? '—';
-    els.lastSync.textContent = formatDate(s.syncedAt);
-
     if (s.warnings?.length) {
       els.errorBanner.classList.remove('hidden');
       els.errorText.textContent = s.warnings.join(' ');
     }
-    if (!s.remoteConnected) {
+    if (!s.remoteConnected && settings.syncToken) {
       els.errorBanner.classList.remove('hidden');
       els.errorText.textContent =
         s.remoteError ||
@@ -305,6 +318,9 @@ els.btnSaveGoapp.addEventListener('click', async () => {
   els.errorBanner.classList.add('hidden');
   els.goappDetails.open = false;
   await refreshUI();
+  if (syncToken) {
+    await triggerSync(false);
+  }
 });
 
 els.btnSync.addEventListener('click', () => triggerSync(false));

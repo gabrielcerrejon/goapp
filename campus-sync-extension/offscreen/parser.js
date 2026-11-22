@@ -234,42 +234,143 @@ function parseCourseTeachers(html) {
   return Array.from(teachersMap.values());
 }
 
+function isSectionAlreadyRenderedInline(root, link, sectionId, sectionNum) {
+  if (
+    link.closest(
+      '.nav-tabs, .onetopic, .course-tabs, .single-section, .section-summary, [data-region="section-summary"], .section-navigation'
+    )
+  ) {
+    return false;
+  }
+  const inlineSec = link.closest('li.section, [data-for="section"], .course-section');
+  if (inlineSec && !inlineSec.classList.contains('section-summary')) {
+    if (
+      inlineSec.querySelector(
+        'ul.section, [data-for="cmlist"], .activity, [data-cmid], li[id^="module-"]'
+      )
+    ) {
+      return true;
+    }
+  }
+  if (link.closest('[data-region="courseindex"], #courseindex')) {
+    if (sectionId) {
+      const mainSec = root.querySelector(
+        `[data-sectionid="${sectionId}"]:not(.section-summary), [data-id="${sectionId}"][data-for="section"]:not(.section-summary)`
+      );
+      if (
+        mainSec &&
+        mainSec.querySelector(
+          'ul.section, [data-for="cmlist"], .activity, [data-cmid], li[id^="module-"]'
+        )
+      ) {
+        return true;
+      }
+    }
+    if (sectionNum) {
+      const mainSec = root.querySelector(
+        `#section-${sectionNum}:not(.section-summary), [data-sectionid="${sectionNum}"]:not(.section-summary)`
+      );
+      if (
+        mainSec &&
+        mainSec.querySelector(
+          'ul.section, [data-for="cmlist"], .activity, [data-cmid], li[id^="module-"]'
+        )
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 // Modern course formats may render the activities on individual section pages.
 function parseCourseSections(html, courseId, pageUrl) {
   const doc = parseDoc(html);
   const root = doc.querySelector('[role="main"], #region-main, .course-content') || doc;
   const sections = new Set();
   const tasks = new Map();
-  const links = new Set([...root.querySelectorAll('a[href]'),
-    ...doc.querySelectorAll('[data-region="courseindex"] a[href], #courseindex a[href]')]);
+  const links = new Set([
+    ...root.querySelectorAll('a[href]'),
+    ...doc.querySelectorAll('[data-region="courseindex"] a[href], #courseindex a[href]')
+  ]);
+  const fallbackBase = pageUrl || activeBaseUrl;
+  let activeHost = '';
+  try {
+    activeHost = new URL(activeBaseUrl).hostname.replace(/^www\./i, '');
+  } catch {
+    activeHost = '';
+  }
+
   for (const link of links) {
     let url;
-    try { url = new URL(link.getAttribute('href'), pageUrl); } catch { continue; }
-    if (url.origin !== new URL(activeBaseUrl).origin) continue;
+    try {
+      url = new URL(link.getAttribute('href'), fallbackBase);
+    } catch {
+      continue;
+    }
+    if (activeHost && url.hostname.replace(/^www\./i, '') !== activeHost) continue;
     const id = url.searchParams.get('id');
     if (!/^\d+$/.test(id || '')) continue;
     if (url.pathname.endsWith('/course/section.php')) {
-      sections.add(url.origin + url.pathname + '?id=' + id);
+      if (!isSectionAlreadyRenderedInline(root, link, id, null)) {
+        sections.add(url.origin + url.pathname + '?id=' + id);
+      }
       continue;
     }
     const section = url.searchParams.get('section');
-    if (url.pathname.endsWith('/course/view.php') && id === String(courseId) && /^\d+$/.test(section || '')) {
-      sections.add(url.origin + url.pathname + '?id=' + id + '&section=' + section);
+    if (
+      url.pathname.endsWith('/course/view.php') &&
+      id === String(courseId) &&
+      /^\d+$/.test(section || '')
+    ) {
+      if (!isSectionAlreadyRenderedInline(root, link, null, section)) {
+        sections.add(url.origin + url.pathname + '?id=' + id + '&section=' + section);
+      }
       continue;
     }
     const mod = url.pathname.match(/\/mod\/(\w+)\/view\.php$/);
     if (!mod) continue;
     const row = link.closest('.activity, [data-cmid], li[id^="module-"]') || link;
-    const title = cleanText(link.querySelector('.instancename')?.textContent || link.textContent || link.title);
+    let title = '';
+    const instEl = link.querySelector('.instancename');
+    if (instEl) {
+      const clone = instEl.cloneNode(true);
+      clone.querySelectorAll('.accesshide, .sr-only').forEach((el) => el.remove());
+      title = cleanText(clone.textContent);
+    }
+    if (!title) {
+      title = cleanText(link.textContent || link.title);
+    }
     const dates = row.querySelector('[data-region="activity-dates"], .activity-dates');
-    const deadline = Array.from(dates?.querySelectorAll('div, li') || []).find(el =>
-      /(?:cierra|cierre|vence|fecha l[ií]mite|due|closes|hasta)/i.test(el.textContent) && !el.querySelector('div, li'));
-    if (!title || !(/^(assign|quiz|workshop|lesson|scorm|h5pactivity|lti|choice|feedback|data|peerwork|hotpot|studentquiz)$/.test(mod[1]) ||
-      deadline || /examen|entrega|pr[aá]ctica|cuestionario|\btest\b|evaluable/i.test(title))) continue;
+    const deadline = Array.from(dates?.querySelectorAll('div, li') || []).find(
+      (el) =>
+        /(?:cierra|cierre|vence|vencimiento|fecha l[ií]mite|due|closes|hasta)/i.test(
+          el.textContent
+        ) && !el.querySelector('div, li')
+    );
+    if (
+      !title ||
+      !(
+        /^(assign|quiz|workshop|lesson|scorm|h5pactivity|lti|choice|feedback|data|peerwork|hotpot|studentquiz)$/.test(
+          mod[1]
+        ) ||
+        deadline ||
+        /examen|entrega|pr[aá]ctica|cuestionario|\btest\b|evaluable|parcial|control/i.test(title)
+      )
+    ) {
+      continue;
+    }
     const key = mod[1] + '_' + id;
-    tasks.set(key, { id: key, courseId, type: mod[1], title, url: url.origin + url.pathname + '?id=' + id,
+    tasks.set(key, {
+      id: key,
+      courseId,
+      type: mod[1],
+      title,
+      url: url.origin + url.pathname + '?id=' + id,
       dueDateText: deadline?.querySelector('time')?.dateTime || cleanText(deadline?.textContent),
-      hiddenFromStudents: detectHiddenFromStudents(row) || !!row.closest('.section.hidden, .section.dimmed') });
+      hiddenFromStudents:
+        detectHiddenFromStudents(row) || !!row.closest('.section.hidden, .section.dimmed')
+    });
   }
   return { sections: [...sections], tasks: [...tasks.values()] };
 }

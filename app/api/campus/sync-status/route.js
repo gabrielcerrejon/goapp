@@ -178,10 +178,15 @@ export async function POST(request) {
       }
 
 
+      const MAX_LIVE_GROQ_CALLS = 12;
       const reevaluated =
         groqTargets.length > 0
-          ? await mapWithConcurrency(groqTargets, 4, (task) =>
-              synthesizeTaskWithGroq(task, userFacets)
+          ? await mapWithConcurrency(groqTargets, 4, (task, idx) =>
+              synthesizeTaskWithGroq(
+                task,
+                userFacets,
+                idx >= MAX_LIVE_GROQ_CALLS ? { apiKey: '' } : {}
+              )
             )
           : [];
 

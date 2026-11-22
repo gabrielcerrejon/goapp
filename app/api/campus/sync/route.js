@@ -130,16 +130,21 @@ export async function POST(request) {
       scrapedCourseIds,
     });
 
-    // Only call Groq AI for brand-new or semantically altered items
+    // Only call Groq AI for brand-new or semantically altered items (cap live LLM calls to avoid rate-limit hangs; evaluate remainder deterministically)
     const aiTargets = [
       ...toCreate,
       ...toUpdateSemantic.map((u) => u.task),
     ];
 
+    const MAX_LIVE_GROQ_CALLS = 12;
     const synthesized =
       aiTargets.length > 0
-        ? await mapWithConcurrency(aiTargets, 3, (task) =>
-            synthesizeTaskWithGroq(task, userFacets)
+        ? await mapWithConcurrency(aiTargets, 3, (task, idx) =>
+            synthesizeTaskWithGroq(
+              task,
+              userFacets,
+              idx >= MAX_LIVE_GROQ_CALLS ? { apiKey: '' } : {}
+            )
           )
         : [];
 
