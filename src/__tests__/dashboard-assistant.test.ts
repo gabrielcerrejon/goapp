@@ -243,7 +243,7 @@ describe('Dashboard Corporate Assistant & Zero-Leakage Per-User Isolation', () =
         {
           message: {
             content:
-              '**Aerodinámica** — 20/11, 16:00–22:00\n<YGT_ACTION>{"type":"create_task","title":"Aerodinámica","description":"Toda la tarde","dueDate":"2026-11-20","startTime":"16:00","endTime":"22:00","status":"pending","matchedFacetName":"Universidad Alpha","matchedSubfacetName":"Álgebra Lineal"}</YGT_ACTION>',
+              '**Aerodinámica** — 20/11, 16:00–22:00\n<YGT_ACTION>{"type":"create_task","title":"Aerodinámica","description":"Toda la tarde","dueDate":"2026-11-15","startTime":"16:00","endTime":"22:00","status":"pending","matchedFacetName":"Universidad Alpha","matchedSubfacetName":"Álgebra Lineal"}</YGT_ACTION>',
           },
         },
       ],
@@ -266,8 +266,8 @@ describe('Dashboard Corporate Assistant & Zero-Leakage Per-User Isolation', () =
     const aeroTask = storedAlphaTasks.find((t) => t.title === 'Aerodinámica');
     expect(aeroTask).toBeDefined();
     expect(aeroTask.dueDate).toBe('2026-11-20');
-    expect(aeroTask.startIso).toBe('2026-11-20T16:00:00');
-    expect(aeroTask.endIso).toBe('2026-11-20T22:00:00');
+    expect(aeroTask.startIso).toBe('2026-11-20T16:00:00+01:00');
+    expect(aeroTask.endIso).toBe('2026-11-20T22:00:00+01:00');
     expect(aeroTask.facetId).toBe('fac_alpha_1');
     expect(aeroTask.source).toBe('manual');
 

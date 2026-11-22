@@ -80,11 +80,7 @@ export default function OverviewWorkspace() {
           : 1;
 
       const breakdown = stats.facetBreakdown.find((b) => b.facetId === facet.id);
-      const progress =
-        breakdown?.commitmentScore !== null &&
-        breakdown?.commitmentScore !== undefined
-          ? breakdown.commitmentScore
-          : Math.min(100, Math.max(20, avgLevel * 20));
+      const progress = breakdown?.commitmentScore ?? 0;
 
       return {
         id: facet.id,
@@ -99,16 +95,7 @@ export default function OverviewWorkspace() {
     });
   }, [facets, stats.facetBreakdown]);
 
-  const overallProgress = useMemo(() => {
-    if (stats.evaluatedCount > 0) return stats.overallCommitmentScore;
-    if (dimensionSummaries.length > 0) {
-      return Math.round(
-        dimensionSummaries.reduce((acc, d) => acc + d.progress, 0) /
-          dimensionSummaries.length
-      );
-    }
-    return 0;
-  }, [stats, dimensionSummaries]);
+  const overallProgress = stats.overallCommitmentScore;
 
   const overallLevelNum = useMemo(() => {
     if (dimensionSummaries.length === 0) return 1;

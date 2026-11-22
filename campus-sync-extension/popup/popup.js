@@ -75,7 +75,10 @@ function renderTaskPreview(payload) {
   }
 
   const items = [];
+  const seen = new Set();
+  const previewKey = item => item.url || JSON.stringify([item.courseId, item.title]);
   for (const t of payload.courseTasks || []) {
+    seen.add(previewKey(t));
     items.push({
       title: t.title,
       course: t.courseName || `Curso ${t.courseId}`,
@@ -84,7 +87,8 @@ function renderTaskPreview(payload) {
     });
   }
   for (const ev of payload.timelineEvents || []) {
-    if (!items.some((i) => i.title === ev.title)) {
+    if (!seen.has(previewKey(ev))) {
+      seen.add(previewKey(ev));
       items.push({
         title: ev.title,
         course: ev.courseName || '',
@@ -129,11 +133,20 @@ function renderTaskPreview(payload) {
   }
 }
 
+function showBusy(busy) {
+  els.btnSync.disabled = els.btnFullSync.disabled = busy;
+  els.btnSync.textContent = busy ? 'Extrayendo datos…' : 'Sincronizar ahora';
+}
+
+let renderVersion = 0;
 async function refreshUI() {
+  const version = ++renderVersion;
   const status = await chrome.runtime.sendMessage({ type: 'GET_STATUS' });
   const { lastPayload } = await chrome.storage.local.get('lastPayload');
 
-  if (!status?.ok) return;
+  if (version !== renderVersion) return;
+  if (!status?.ok) throw new Error(status?.error || 'No se pudo consultar el estado.');
+  showBusy(status.syncInProgress);
 
   const settings = status.settings || {};
   const universityId = settings.universityId || 'urjc';
@@ -149,13 +162,12 @@ async function refreshUI() {
     els.goappDetails.open = true;
     els.remotePill.textContent = 'Sin token';
     els.remotePill.className = 'pill pill-warn';
-  } else if (status.remoteHealth?.connected) {
+  } else if (status.lastSyncState?.remoteConnected) {
     els.remotePill.textContent = 'goapp ON';
     els.remotePill.className = 'pill pill-ok';
   } else {
-    els.remotePill.textContent = status.remoteHealth?.invalidToken ? 'Token inválido' : 'goapp OFF';
-    els.remotePill.className = 'pill pill-off';
-    els.remotePill.title = status.remoteHealth?.error || 'Sin conexión con goapp';
+    els.remotePill.textContent = status.lastSyncState?.remoteError ? 'Error de conexión' : 'Token guardado';
+    els.remotePill.className = 'pill pill-muted';
   }
 
   const s = status.lastSyncState;
@@ -175,6 +187,10 @@ async function refreshUI() {
     els.statPending.textContent = s.pendingTasksCount ?? '—';
     els.lastSync.textContent = formatDate(s.syncedAt);
 
+    if (s.warnings?.length) {
+      els.errorBanner.classList.remove('hidden');
+      els.errorText.textContent = s.warnings.join(' ');
+    }
     if (!s.remoteConnected) {
       els.errorBanner.classList.remove('hidden');
       els.errorText.textContent =
@@ -187,9 +203,7 @@ async function refreshUI() {
 }
 
 async function triggerSync(forceFullRefresh = false) {
-  els.btnSync.disabled = true;
-  els.btnFullSync.disabled = true;
-  els.btnSync.textContent = 'Extrayendo datos...';
+  showBusy(true);
   els.errorBanner.classList.add('hidden');
   els.authBanner.classList.add('hidden');
 
@@ -198,26 +212,32 @@ async function triggerSync(forceFullRefresh = false) {
       type: 'SYNC_NOW',
       forceFullRefresh
     });
+    await refreshUI();
     if (!res?.ok && res?.status === 'AUTH_REQUIRED') {
       els.authBanner.classList.remove('hidden');
     } else if (!res?.ok) {
       els.errorBanner.classList.remove('hidden');
-      els.errorText.textContent = res?.message || 'Error durante la sincronización.';
+      els.errorText.textContent = res?.message || res?.error || 'Error durante la sincronización.';
     }
   } catch (err) {
     els.errorBanner.classList.remove('hidden');
     els.errorText.textContent = err?.message || String(err);
   } finally {
-    els.btnSync.disabled = false;
-    els.btnFullSync.disabled = false;
-    els.btnSync.textContent = 'Sincronizar ahora';
-    await refreshUI();
+    showBusy(false);
   }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   populateUniversities();
-  refreshUI();
+  const refresh = () => refreshUI().catch(err => {
+    els.errorText.textContent = err.message;
+    els.errorBanner.classList.remove('hidden');
+  });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'session' && changes.syncInProgress) showBusy(!!changes.syncInProgress.newValue);
+    if (area === 'local' && changes.lastSyncState) refresh();
+  });
+  refresh();
 });
 
 els.selectUniversity.addEventListener('change', async (e) => {

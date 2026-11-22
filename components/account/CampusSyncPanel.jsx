@@ -333,7 +333,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
       if (!probeOnly) lastFocusRefreshRef.current = now;
 
       try {
-        const ping = await requestExtensionBridge("PING_EXTENSION", {}, 350);
+        const ping = await requestExtensionBridge("PING_EXTENSION", {}, 2000);
         if (!cancelled && ping?.installed) {
           setExtensionConnected(true);
         }
@@ -353,11 +353,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
             { forceFullRefresh: false, silent: true },
             20000
           );
-          extensionReportedChanges = Boolean(
-            syncRes?.summary &&
-              ((syncRes.summary.newlyEvaluated || 0) > 0 ||
-                (syncRes.summary.aiCallsMade || 0) > 0)
-          );
+          extensionReportedChanges = Boolean(syncRes?.ok && !syncRes.result?.summary?.skippedRemoteDueToZeroDelta);
         }
 
         // Usa caché local + negociación `knownVersion` (0 lecturas de colecciones si no cambió nada)
@@ -381,13 +377,9 @@ export default function CampusSyncPanel({ variant = "full" }) {
       }
       if (d.type === "SYNC_COMPLETED") {
         setExtensionConnected(true);
-        // Solo forzar lectura completa si la extensión reportó cambios reales
-        const hasRealChanges = Boolean(
-          d.summary &&
-            (d.summary.hasChanges !== false &&
-              ((d.summary.newlyEvaluated || 0) > 0 || (d.summary.aiCallsMade || 0) > 0 || d.summary.changedCount > 0))
-        );
-        getCampusSyncStatus(hasRealChanges)
+        window.dispatchEvent(new Event("tasks_updated"));
+        window.dispatchEvent(new Event("facetas_updated"));
+        getCampusSyncStatus(true)
           .then((res) => {
             if (!cancelled && res?.ok) setCampusData(res);
           })
@@ -468,26 +460,29 @@ export default function CampusSyncPanel({ variant = "full" }) {
     }
     setLoading(true);
     try {
-      // 1. If the browser extension is present, extract live Moodle deltas right now
-      let extSyncSummary = null;
-      const ping = await requestExtensionBridge("PING_EXTENSION", {}, 450);
-      if (ping?.installed) {
-        setExtensionConnected(true);
-        if (ping.hasToken) {
-          lastExtensionTriggerRef.current = Date.now();
-          const extRes = await requestExtensionBridge(
-            "REQUEST_CAMPUS_SYNC",
-            { forceFullRefresh: false, silent: false },
-            22000
-          );
-          if (extRes?.result?.summary) {
-            extSyncSummary = extRes.result.summary;
-          }
-        }
+      // Wait for remote acknowledgement before showing a successful refresh.
+      const ping = await requestExtensionBridge("PING_EXTENSION", {}, 2500);
+      if (!ping?.installed || !ping.hasToken) {
+        setSetupOpen(true);
+        throw new Error("Abre la extensión y vincúlala con esta app para sincronizar el Aula Virtual.");
       }
-
+      setExtensionConnected(true);
+      lastExtensionTriggerRef.current = Date.now();
+      const extRes = await requestExtensionBridge(
+        "REQUEST_CAMPUS_SYNC", { forceFullRefresh: true, silent: false }, 300000
+      );
+      if (!extRes?.ok || !extRes.result?.summary?.remoteConnected) {
+        const latest = await getCampusSyncStatus(true);
+        if (latest?.ok) setCampusData(latest);
+        throw new Error(extRes?.result?.message || extRes?.error || (extRes?.timeout
+          ? "La extensión sigue sin confirmar el resultado. Consulta su estado en el navegador."
+          : "La extensión no confirmó la sincronización con la app."));
+      }
+      const extSyncSummary = extRes.result.summary;
+      if (extSyncSummary.warnings?.length) toast(extSyncSummary.warnings.join(' '));
       const statusRes = await getCampusSyncStatus(true);
       if (statusRes?.ok) setCampusData(statusRes);
+      if (statusRes?.syncStatus?.isStale) throw new Error(statusRes.syncStatus.reason || 'Comprueba que la extensión está vinculada a esta cuenta.');
 
       const hasToken = Boolean(statusRes?.tokenMeta?.hasToken || freshToken);
       const hasSnapshot = Boolean(
@@ -531,6 +526,8 @@ export default function CampusSyncPanel({ variant = "full" }) {
       }
 
       if (finalData?.ok) setCampusData(finalData);
+      window.dispatchEvent(new Event("tasks_updated"));
+      window.dispatchEvent(new Event("facetas_updated"));
 
       if (confidentialUnlocked) {
         try {

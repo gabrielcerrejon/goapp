@@ -234,75 +234,72 @@ function parseCourseTeachers(html) {
   return Array.from(teachersMap.values());
 }
 
-function parseCourseAssignments(html, courseId) {
+// Modern course formats may render the activities on individual section pages.
+function parseCourseSections(html, courseId, pageUrl) {
   const doc = parseDoc(html);
-  const tasks = [];
-  let currentTopic = '';
-
-  doc.querySelectorAll('table.generaltable tbody tr').forEach((row) => {
-    if (row.classList.contains('emptyrow') || row.classList.contains('tabledivider')) return;
-    const cells = Array.from(row.querySelectorAll('th, td'));
-    if (cells.length < 2) return;
-
-    const link = row.querySelector('a[href*="/mod/assign/view.php"], a[href*="/mod/"]');
-    if (!link) return;
-
-    const title = cleanText(link.textContent);
-    const url = toAbsoluteUrl(link.getAttribute('href'));
-    const cellTexts = cells.map((c) => cleanText(c.textContent));
-
-    if (cellTexts[0]) currentTopic = cellTexts[0];
-
-    tasks.push({
-      id: `assign_${extractCourseIdFromUrl(url) || title}`,
-      type: 'assign',
-      courseId,
-      topic: currentTopic,
-      title,
-      url,
-      dueDateText: cellTexts[2] || '',
-      submissionStatus: cellTexts[3] || '',
-      grade: cellTexts[4] || '',
-      hiddenFromStudents: detectHiddenFromStudents(row)
-    });
-  });
-
-  return tasks;
+  const root = doc.querySelector('[role="main"], #region-main, .course-content') || doc;
+  const sections = new Set();
+  const tasks = new Map();
+  const links = new Set([...root.querySelectorAll('a[href]'),
+    ...doc.querySelectorAll('[data-region="courseindex"] a[href], #courseindex a[href]')]);
+  for (const link of links) {
+    let url;
+    try { url = new URL(link.getAttribute('href'), pageUrl); } catch { continue; }
+    if (url.origin !== new URL(activeBaseUrl).origin) continue;
+    const id = url.searchParams.get('id');
+    if (!/^\d+$/.test(id || '')) continue;
+    if (url.pathname.endsWith('/course/section.php')) {
+      sections.add(url.origin + url.pathname + '?id=' + id);
+      continue;
+    }
+    const section = url.searchParams.get('section');
+    if (url.pathname.endsWith('/course/view.php') && id === String(courseId) && /^\d+$/.test(section || '')) {
+      sections.add(url.origin + url.pathname + '?id=' + id + '&section=' + section);
+      continue;
+    }
+    const mod = url.pathname.match(/\/mod\/(\w+)\/view\.php$/);
+    if (!mod) continue;
+    const row = link.closest('.activity, [data-cmid], li[id^="module-"]') || link;
+    const title = cleanText(link.querySelector('.instancename')?.textContent || link.textContent || link.title);
+    const dates = row.querySelector('[data-region="activity-dates"], .activity-dates');
+    const deadline = Array.from(dates?.querySelectorAll('div, li') || []).find(el =>
+      /(?:cierra|cierre|vence|fecha l[ií]mite|due|closes|hasta)/i.test(el.textContent) && !el.querySelector('div, li'));
+    if (!title || !(/^(assign|quiz|workshop|lesson|scorm|h5pactivity|lti|choice|feedback|data|peerwork|hotpot|studentquiz)$/.test(mod[1]) ||
+      deadline || /examen|entrega|pr[aá]ctica|cuestionario|\btest\b|evaluable/i.test(title))) continue;
+    const key = mod[1] + '_' + id;
+    tasks.set(key, { id: key, courseId, type: mod[1], title, url: url.origin + url.pathname + '?id=' + id,
+      dueDateText: deadline?.querySelector('time')?.dateTime || cleanText(deadline?.textContent),
+      hiddenFromStudents: detectHiddenFromStudents(row) || !!row.closest('.section.hidden, .section.dimmed') });
+  }
+  return { sections: [...sections], tasks: [...tasks.values()] };
 }
 
-function parseCourseQuizzes(html, courseId) {
+function parseActivityIndex(html, courseId, type) {
   const doc = parseDoc(html);
-  const quizzes = [];
-  let currentTopic = '';
-
-  doc.querySelectorAll('table.generaltable tbody tr').forEach((row) => {
-    if (row.classList.contains('emptyrow') || row.classList.contains('tabledivider')) return;
-    const cells = Array.from(row.querySelectorAll('th, td'));
-    if (cells.length < 2) return;
-
-    const link = row.querySelector('a[href*="/mod/quiz/view.php"]');
-    if (!link) return;
-
-    const title = cleanText(link.textContent);
+  const items = new Map();
+  for (const link of doc.querySelectorAll('a[href*="/mod/' + type + '/view.php"]')) {
     const url = toAbsoluteUrl(link.getAttribute('href'));
-    const cellTexts = cells.map((c) => cleanText(c.textContent));
-    if (cellTexts[0]) currentTopic = cellTexts[0];
-
-    quizzes.push({
-      id: `quiz_${extractCourseIdFromUrl(url) || title}`,
-      type: 'quiz',
-      courseId,
-      topic: currentTopic,
-      title,
-      url,
-      dueDateText: cellTexts[2] || '',
-      submissionStatus: '',
-      grade: cellTexts[3] || '',
-      hiddenFromStudents: detectHiddenFromStudents(row)
-    });
-  });
-
-  return quizzes;
+    const cmid = extractCourseIdFromUrl(url);
+    const title = cleanText(link.textContent || link.title);
+    if (!cmid || !title) continue;
+    const row = link.closest('tr');
+    const cells = Array.from(row?.cells || []);
+    const headers = Array.from(row?.closest('table')?.querySelectorAll('thead tr:last-child th') || []);
+    const field = (pattern, offset) => {
+      const col = headers.findIndex(h => pattern.test(cleanText(h.textContent)));
+      const nameCol = cells.indexOf(link.closest('td, th'));
+      // Moodle omits the section cell on subsequent rows when it uses rowspan.
+      const cell = col >= 0 ? cells[col - Math.max(0, headers.length - cells.length)]
+        : !headers.length && nameCol >= 0 ? cells[nameCol + offset] : null;
+      return cleanText(cell?.textContent);
+    };
+    items.set(cmid, { id: type + '_' + cmid, type, courseId, title, url,
+      dueDateText: field(/fecha de entrega|l[ií]mite|cierre|cierra|due|close/i, 1),
+      submissionStatus: field(/estado|submission status|attempt/i, type === 'assign' ? 2 : 4),
+      grade: field(/calificaci[oó]n|nota|grade/i, type === 'assign' ? 3 : 2),
+      hiddenFromStudents: detectHiddenFromStudents(row || link) });
+  }
+  return [...items.values()];
 }
 
 function parseAssignmentDetail(html, url) {
@@ -366,7 +363,7 @@ function parseUpcomingCalendar(html) {
     const title = cleanText(titleEl?.textContent);
     if (!title) return;
 
-    const actionLink = card.querySelector('.card-footer a, a[href*="/mod/"]');
+    const actionLink = card.querySelector('a[href*="/mod/"]') || card.querySelector('.card-footer a');
     const courseLink = card.querySelector('a[href*="/course/view.php"]');
     const dateEl = card.querySelector('.row .col-11, .date, time, a[href*="/calendar/view.php"]');
     const descEl = card.querySelector('.description-content, .card-body p');
@@ -442,11 +439,14 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       case 'parseCourseTeachers':
         result = parseCourseTeachers(message.html);
         break;
+      case 'parseCourseSections':
+        result = parseCourseSections(message.html, message.courseId, message.pageUrl);
+        break;
       case 'parseCourseAssignments':
-        result = parseCourseAssignments(message.html, message.courseId);
+        result = parseActivityIndex(message.html, message.courseId, 'assign');
         break;
       case 'parseCourseQuizzes':
-        result = parseCourseQuizzes(message.html, message.courseId);
+        result = parseActivityIndex(message.html, message.courseId, 'quiz');
         break;
       case 'parseAssignmentDetail':
         result = parseAssignmentDetail(message.html, message.url);

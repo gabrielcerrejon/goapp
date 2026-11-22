@@ -540,11 +540,7 @@ export default function FacetsWorkspace() {
   const selectedBreakdown = stats.facetBreakdown?.find(
     (b) => b.facetId === selectedFacet?.id
   );
-  const selectedDimProgress =
-    selectedBreakdown?.commitmentScore !== null &&
-    selectedBreakdown?.commitmentScore !== undefined
-      ? selectedBreakdown.commitmentScore
-      : Math.min(100, Math.max(20, selectedAvgLevel * 20));
+  const selectedDimProgress = selectedBreakdown?.commitmentScore ?? 0;
 
   if (!uid && !isFacetsLoading) {
     return (
@@ -912,7 +908,7 @@ export default function FacetsWorkspace() {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                           {selectedFacet.elements.map((elem, idx) => {
                             const elemLvl = Number(elem.level) || 1;
-                            const elemPct = Math.min(100, Math.max(20, elemLvl * 20));
+                            const elemPct = selectedBreakdown?.elementProgress?.[elem.id] ?? 0;
                             const staggerClass = `ygt-stagger-${(idx % 6) + 1}`;
 
                             return (
@@ -1117,7 +1113,7 @@ export default function FacetsWorkspace() {
                                     <Cyan3DCylinderBar
                                       progress={elemPct}
                                       level={`LVL ${elemLvl}`}
-                                      showHeader={false}
+                                      label="Progreso de la subfaceta"
                                       size="sm"
                                     />
 
@@ -1206,7 +1202,7 @@ export default function FacetsWorkspace() {
                     {stats.overallCommitmentScore}%
                   </span>
                   <span className="text-xs font-sans text-neutral-500 tabular-nums whitespace-nowrap">
-                    ({stats.evaluatedCount} evaluadas)
+                    ({stats.total} tareas)
                   </span>
                 </div>
                 <Cyan3DCylinderBar

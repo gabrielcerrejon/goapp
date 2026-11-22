@@ -134,7 +134,7 @@ export async function POST(request) {
     const aiTargets = [
       ...toCreate,
       ...toUpdateSemantic.map((u) => u.task),
-    ].slice(0, 60);
+    ];
 
     const synthesized =
       aiTargets.length > 0
@@ -148,8 +148,9 @@ export async function POST(request) {
       applyDeterministicTaskStateUpdate(existing, task)
     );
 
-    const allUpserts = [...synthesized, ...deterministicStateUpdates];
-    const savedEntries = await upsertEvaluatedTasks(uid, allUpserts, evaluatedMap);
+    const missingAssociation = unchanged.filter(t => t.isDeliverable && (t.courseMappingVersion !== 1 || !t.facetAssociation?.elementId));
+    const allUpserts = [...synthesized, ...deterministicStateUpdates, ...missingAssociation];
+    const savedEntries = await upsertEvaluatedTasks(uid, allUpserts, evaluatedMap, userFacets);
 
     const latestByKey = { ...evaluatedMap };
     for (const s of savedEntries) {

@@ -163,7 +163,7 @@ export function Cyan3DCylinderBar({
   const [isHovered, setIsHovered] = useState(false);
   const clampedProgress = Math.min(100, Math.max(0, Number(progress) || 0));
   const hasProgress = clampedProgress > 0;
-  const effectiveProgress = hasProgress ? Math.max(8, clampedProgress) : 0;
+  const effectiveProgress = clampedProgress;
   const trackHeight = size === "sm" ? "h-4 p-[2px]" : "h-5 sm:h-6 p-[2.5px]";
 
   return (

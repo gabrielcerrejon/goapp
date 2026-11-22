@@ -62,6 +62,7 @@
         {
           source: 'goapp-campus-extension',
           type: 'SYNC_COMPLETED',
+          summary: message.summary || null,
           lastSyncState: message.summary || null,
         },
         TARGET_ORIGIN

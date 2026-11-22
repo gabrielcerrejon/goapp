@@ -10,7 +10,9 @@ import {
   getDocs, 
   updateDoc, 
   onSnapshot, 
-  orderBy, 
+  orderBy,
+  documentId,
+  startAfter,
   serverTimestamp 
 } from 'firebase/firestore';
 import * as devAdapter from '@/lib/dev/adapter';
@@ -91,7 +93,7 @@ export function getTasksRealtime(uid, callback, onError, limitCount = 50) {
       const items = devAdapter.getCollectionArray(col);
       items.sort((a, b) => new Date(b.date || b.createdAt || 0) - new Date(a.date || a.createdAt || 0));
       if (typeof callback === 'function') {
-        callback(items.slice(0, boundedLimit));
+        callback(items);
       }
     };
     fetchAndCall();
@@ -138,7 +140,7 @@ export function getTasksRealtime(uid, callback, onError, limitCount = 50) {
       callTasksServerApi('GET')
         .then((json) => {
           if (!tasksListenerPool.has(poolKey)) return;
-          const list = Array.isArray(json.tasks) ? json.tasks.slice(0, boundedLimit) : [];
+          const list = Array.isArray(json.tasks) ? json.tasks : [];
           broadcast(list);
         })
         .catch((apiErr) => {
@@ -157,29 +159,38 @@ export function getTasksRealtime(uid, callback, onError, limitCount = 50) {
     }
 
     const tasksColRef = collection(db, 'users', uid, 'tasks');
-    const q = query(tasksColRef, limit(boundedLimit));
-
-    entry.unsubscribeFirestore = onSnapshot(
-      q,
-      (snapshot) => {
-        const tasks = snapshot.docs.map((docSnap) => ({
-          id: docSnap.id,
-          ...docSnap.data(),
-        }));
+    const pages = [];
+    const closeFrom = index => {
+      for (const page of pages.splice(index)) page.unsubscribe();
+    };
+    const listenPage = (index, after = null) => {
+      const page = { rows: null, next: null, unsubscribe: null };
+      pages[index] = page;
+      const q = query(tasksColRef, orderBy(documentId()), ...(after ? [startAfter(after)] : []), limit(boundedLimit));
+      page.unsubscribe = onSnapshot(q, snapshot => {
+        if (pages[index] !== page) return;
+        page.rows = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+        const next = snapshot.size === boundedLimit ? snapshot.docs[snapshot.size - 1].id : null;
+        if (next !== page.next) {
+          closeFrom(index + 1);
+          page.next = next;
+          if (next) { listenPage(index + 1, next); return; }
+        }
+        if (pages.some(part => !part.rows)) return;
+        const tasks = pages.flatMap(part => part.rows);
         tasks.sort((a, b) => new Date(b.date || b.createdAt || 0) - new Date(a.date || a.createdAt || 0));
         broadcast(tasks);
-      },
-      (error) => {
-        console.warn('[Tasks Service] onSnapshot error:', error.message);
+      }, error => {
+        if (pages[index] !== page) return;
         if (isPermissionDeniedError(error)) {
+          closeFrom(0);
           entry.usingApiFallback = true;
           fetchViaServerApi();
-          return;
-        }
-        broadcastError(error);
-      }
-    );
-
+        } else broadcastError(error);
+      });
+    };
+    entry.unsubscribeFirestore = () => closeFrom(0);
+    listenPage(0);
     tasksListenerPool.set(poolKey, entry);
   } else if (entry.teardownTimer) {
     clearTimeout(entry.teardownTimer);

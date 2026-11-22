@@ -1,5 +1,8 @@
 "use client";
 
+import { isDevMode as usingLocalTasks } from '@/lib/dev/isDevMode';
+import * as campusLocalStore from '@/lib/dev/adapter';
+import { taskProgress } from '@/lib/facets/taskProgress';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { auth } from '@/lib/firebase/client';
@@ -756,6 +759,30 @@ export default function useTasks() {
    * Consulta estado de Campus Sync con caché persistente compartida (localStorage + memoria)
    * y negociación incremental `knownVersion` (0 lecturas de colecciones si no hubo cambios).
    */
+  const applyCampusStatus = useCallback(data => {
+    if (usingLocalTasks() && data.devMirror) {
+      const store = campusLocalStore.getStore();
+      const tasks = { ...(store['tasks_' + uid] || {}) };
+      for (const [id, task] of Object.entries(tasks)) if (task.campusTaskKey) delete tasks[id];
+      for (const task of data.devMirror.tasks) tasks[task.id] = task;
+      store['tasks_' + uid] = tasks;
+      const facets = store['facetas_' + uid] ||= {};
+      for (const { facetId, facetName, elementId, elementName } of data.devMirror.associations) {
+        if (!facetId || !elementId) continue;
+        const facet = facets[facetId] ||= { id: facetId, userId: uid, name: facetName, elements: [] };
+        if (!facet.elements.some(e => e.id === elementId)) facet.elements.push({ id: elementId, name: elementName, level: 1 });
+      }
+      campusLocalStore.saveStore(store);
+      campusLocalStore.emit('tasks_' + uid);
+      campusLocalStore.emit('facetas_' + uid);
+    }
+    campusStatusCacheRef.current = { uid, fetchedAt: Date.now(), data };
+    try {
+      localStorage.setItem('ygt_campus_status_cache_' + uid, JSON.stringify(campusStatusCacheRef.current));
+    } catch { /* Cache is optional. */ }
+    return data;
+  }, [uid]);
+
   const getCampusSyncStatus = useCallback(async (force = false) => {
     if (!uid) return null;
     const storageKey = `ygt_campus_status_cache_${uid}`;
@@ -776,6 +803,9 @@ export default function useTasks() {
       }
     }
 
+    const lastSuccess = Date.parse(cached?.data?.syncStatus?.lastSuccessAt);
+    const expired = cached?.data?.syncStatus?.status === 'OK' && Date.now() - lastSuccess > 45 * 60000;
+    if (expired) force = true;
     const CLIENT_CACHE_TTL_MS = 5 * 60 * 1000; // 5 min en memoria/localStorage antes de consultar versión
     if (!force && cached?.uid === uid && cached.data && Date.now() - cached.fetchedAt < CLIENT_CACHE_TTL_MS) {
       return cached.data;
@@ -793,6 +823,7 @@ export default function useTasks() {
 
     const res = await fetch(`/api/campus/sync-status?${qs.toString()}`, {
       method: 'GET',
+      cache: 'no-store',
       headers,
     });
     const data = await res.json();
@@ -805,17 +836,10 @@ export default function useTasks() {
         ? { ...cached.data, cacheVersion: data.cacheVersion ?? cached.data.cacheVersion }
         : data;
 
-    const nowTs = Date.now();
-    campusStatusCacheRef.current = { uid, fetchedAt: nowTs, data: effectiveData };
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(storageKey, JSON.stringify({ fetchedAt: nowTs, data: effectiveData }));
-      } catch {
-        // Ignore storage quota errors
-      }
-    }
-    return effectiveData;
-  }, [uid, getFirebaseAuthHeaders]);
+    const previous = campusStatusCacheRef.current;
+    if (previous?.uid === uid && Date.parse(previous.data?.syncStatus?.lastAttemptAt) > Date.parse(effectiveData.syncStatus?.lastAttemptAt)) return previous.data;
+    return applyCampusStatus(effectiveData);
+  }, [uid, getFirebaseAuthHeaders, applyCampusStatus]);
 
   /**
    * Genera o rota el token de vinculación para la extensión de navegador (Chrome/Edge/Opera).
@@ -871,14 +895,9 @@ export default function useTasks() {
       if (!res.ok || !data?.ok) {
         throw new Error(data?.error || 'No se pudieron reevaluar las tareas con IA');
       }
-      campusStatusCacheRef.current = {
-        uid,
-        fetchedAt: Date.now(),
-        data,
-      };
-      return data;
+      return applyCampusStatus(data);
     },
-    [uid, getFirebaseAuthHeaders]
+    [uid, getFirebaseAuthHeaders, applyCampusStatus]
   );
 
   const pushCampusTasksToGoogleCalendar = useCallback(async ({ silent = false } = {}) => {
@@ -1001,85 +1020,7 @@ export default function useTasks() {
   /**
    * Métricas y estadísticas consolidadas de compromiso (Commitment Metrics)
    */
-  const stats = useMemo(() => {
-    const total = tasks.length;
-    let completed = 0;
-    let half = 0;
-    let missed = 0;
-    let pending = 0;
-
-    let evaluatedCount = 0;
-    let totalScoreSum = 0;
-
-    const breakdown = {};
-
-    for (const t of tasks) {
-      const fId = t.facetId || 'unassigned';
-      const fName = t.facetName || 'Sin Asignar';
-
-      if (!breakdown[fId]) {
-        breakdown[fId] = {
-          facetId: fId,
-          facetName: fName,
-          total: 0,
-          completed: 0,
-          half: 0,
-          missed: 0,
-          pending: 0,
-          scoreSum: 0,
-          evaluated: 0
-        };
-      }
-
-      breakdown[fId].total++;
-
-      if (t.status === 'completed') {
-        completed++;
-        evaluatedCount++;
-        totalScoreSum += 100;
-        breakdown[fId].completed++;
-        breakdown[fId].evaluated++;
-        breakdown[fId].scoreSum += 100;
-      } else if (t.status === 'half') {
-        half++;
-        evaluatedCount++;
-        totalScoreSum += 50;
-        breakdown[fId].half++;
-        breakdown[fId].evaluated++;
-        breakdown[fId].scoreSum += 50;
-      } else if (t.status === 'missed') {
-        missed++;
-        evaluatedCount++;
-        totalScoreSum += 0;
-        breakdown[fId].missed++;
-        breakdown[fId].evaluated++;
-      } else {
-        pending++;
-        breakdown[fId].pending++;
-      }
-    }
-
-    const overallCommitmentScore = evaluatedCount > 0 
-      ? Math.round(totalScoreSum / evaluatedCount) 
-      : 0;
-
-    // Calcular score porcentual por faceta
-    const facetBreakdown = Object.values(breakdown).map(item => ({
-      ...item,
-      commitmentScore: item.evaluated > 0 ? Math.round(item.scoreSum / item.evaluated) : null
-    }));
-
-    return {
-      total,
-      completed,
-      half,
-      missed,
-      pending,
-      evaluatedCount,
-      overallCommitmentScore,
-      facetBreakdown
-    };
-  }, [tasks]);
+  const stats = useMemo(() => taskProgress(tasks), [tasks]);
 
   const facetInboxTasks = useMemo(
     () =>

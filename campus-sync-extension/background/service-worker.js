@@ -55,37 +55,13 @@ function buildLocalSnapshotFingerprints({
   }
 
   const fpMap = {};
-  for (const t of courseTasks || []) {
-    const key = buildLocalItemKey('ct', t);
-    const det = t.url ? detailsByUrl.get(t.url) : null;
-    fpMap[key] = [
-      t.title || '',
-      t.dueDateText || det?.dueDateText || '',
-      t.submissionStatus || det?.submissionStatus || '',
-      t.courseId || '',
-    ].join('|');
+  for (const task of courseTasks) {
+    const detail = detailsByUrl.get(task.url);
+    fpMap['course:' + buildLocalItemKey('ct', task)] = JSON.stringify([task, detail]);
   }
-  for (const ev of timelineEvents || []) {
-    const key = buildLocalItemKey('tl', ev);
-    if (!fpMap[key]) {
-      fpMap[key] = [
-        ev.title || '',
-        ev.dueDateFormatted || ev.timesort || '',
-        ev.actionName || '',
-        ev.courseId || '',
-      ].join('|');
-    }
-  }
-  for (const cal of upcomingCalendarEvents || []) {
-    const key = buildLocalItemKey('cal', cal);
-    if (!fpMap[key]) {
-      fpMap[key] = [cal.title || '', cal.dueDateFormatted || cal.timesort || '', cal.courseId || ''].join('|');
-    }
-  }
-  for (const n of (notifications || []).slice(0, 40)) {
-    const key = buildLocalItemKey('nf', n);
-    fpMap[`notif_${key}`] = [n.subject || '', n.timecreated || '', (n.smallmessage || '').slice(0, 120)].join('|');
-  }
+  for (const event of timelineEvents) fpMap['timeline:' + event.id] = JSON.stringify(event);
+  for (const event of upcomingCalendarEvents) fpMap['calendar:' + event.id] = JSON.stringify(event);
+  for (const { timeago, ...notice } of notifications) fpMap['notice:' + notice.id] = JSON.stringify(notice);
   return fpMap;
 }
 
@@ -106,10 +82,10 @@ function computeLocalDelta(prevMap = {}, nextMap = {}) {
   return { added, modified, unchanged, removed, hasChanges: added + modified + removed > 0 };
 }
 
-async function notifyGoAppTabsSyncCompleted(summary) {
+async function notifyGoAppTabsSyncCompleted(summary, apiBaseUrl) {
   try {
     const goappTabs = await chrome.tabs.query({
-      url: ['http://localhost:3000/*', 'http://127.0.0.1:3000/*', 'https://*.vercel.app/*'],
+      url: [new URL(apiBaseUrl || DEFAULT_API_BASE_URL).origin + '/*'],
     });
     for (const tab of goappTabs) {
       chrome.tabs.sendMessage(tab.id, { type: 'CAMPUS_SYNC_COMPLETED', summary }).catch(() => {});
@@ -353,7 +329,7 @@ async function callMoodleAjax(baseUrl, sesskey, methodname, args, settings, tabC
   return item.data;
 }
 
-async function mapWithConcurrency(items, concurrency, fn) {
+async function mapWithConcurrency(items, concurrency, fn, { optional = false } = {}) {
   const results = new Array(items.length);
   let idx = 0;
   async function worker() {
@@ -362,6 +338,7 @@ async function mapWithConcurrency(items, concurrency, fn) {
       try {
         results[current] = await fn(items[current], current);
       } catch (err) {
+        if (!optional) throw err;
         results[current] = { __error: err?.message || String(err) };
       }
     }
@@ -468,7 +445,7 @@ async function postToGoApp(settings, payload) {
     err.requiresFullSnapshot = true;
     throw err;
   }
-  if (!res.ok) {
+  if (!res.ok || data?.ok !== true) {
     throw new Error(`goapp HTTP ${res.status}: ${data?.error || ''}`);
   }
   return data;
@@ -515,13 +492,18 @@ async function clearStaleNotification() {
   }
 }
 
-async function runSync({ forceFullRefresh = false, silent = false } = {}) {
-  const { syncInProgress } = await chrome.storage.session.get('syncInProgress');
-  if (syncInProgress) {
-    return { ok: false, status: 'BUSY', message: 'Sincronización ya en curso...' };
+let activeSync = null;
+function runSync(options = {}) {
+  if (activeSync) {
+    if (options.forceFullRefresh && !activeSync.full) return activeSync.promise.then(() => runSync(options));
+    return activeSync.promise;
   }
+  const promise = extractAndSync(options).finally(() => { activeSync = null; });
+  activeSync = { promise, full: Boolean(options.forceFullRefresh) };
+  return promise;
+}
 
-  await chrome.storage.session.set({ syncInProgress: true });
+async function extractAndSync({ forceFullRefresh = false, silent = false } = {}) {
   const settings = await getSettings();
   let baseUrl = resolveBaseUrl(settings);
   const university = getUniversityById(settings.universityId);
@@ -536,6 +518,7 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
   }
 
   try {
+    await chrome.storage.session.set({ syncInProgress: true });
     // 1. Verify Moodle session (with automatic tab-delegated fallback if cookies are partitioned)
     let tabContext = await findAuthenticatedMoodleTab(settings);
     const myPage = await fetchMoodleHtml(baseUrl, '/my/', settings, tabContext);
@@ -589,31 +572,33 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
 
     for (const c of myInfo.courses || []) registerCourse(c);
 
-    for (const classification of ['inprogress', 'all']) {
-      try {
-        const data = await callMoodleAjax(
-          baseUrl,
-          sesskey,
+    const warnings = [];
+    let offset = 0;
+    try {
+      const seenPages = new Set();
+      while (true) {
+        const data = await callMoodleAjax(baseUrl, sesskey,
           'core_course_get_enrolled_courses_by_timeline_classification',
-          { offset: 0, limit: 50, classification, sort: 'fullname' },
-          settings,
-          tabContext
-        );
-        for (const c of data?.courses || []) registerCourse(c);
-        if ((data?.courses || []).length > 0 && classification === 'inprogress') break;
-      } catch {
-        // Fallback to HTML below
+          { offset, limit: 50, classification: 'all', sort: 'fullname' }, settings, tabContext);
+        if (!Array.isArray(data?.courses)) throw new Error('Lista de cursos incompleta');
+        const page = data.courses;
+        const signature = page.map(c => c.id).join(',');
+        if (seenPages.has(signature)) throw new Error('Moodle repitió una página de cursos');
+        seenPages.add(signature);
+        page.forEach(registerCourse);
+        if (!page.length) break;
+        const next = Number(data.nextoffset);
+        if (next > offset) offset = next;
+        else if (page.length < 50) break;
+        else offset += page.length;
       }
-    }
-
-    if (coursesMap.size === 0) {
-      try {
-        const coursesPage = await fetchMoodleHtml(baseUrl, '/my/courses.php', settings, tabContext);
-        const parsedCourses = await parseHtml('parseCoursesPage', coursesPage.html, baseUrl);
-        for (const c of parsedCourses) registerCourse(c);
-      } catch {
-        // Continue with discovered courses
-      }
+    } catch (err) {
+      if (err instanceof AuthRequiredError || offset) throw err;
+      const page = await fetchMoodleHtml(baseUrl, '/my/courses.php', settings, tabContext);
+      const listed = await parseHtml('parseCoursesPage', page.html, baseUrl);
+      if (!listed.length) throw new Error('No se pudo obtener el listado completo de asignaturas.');
+      listed.forEach(registerCourse);
+      warnings.push('Moodle no facilitó el listado paginado. Se han leído los cursos visibles en Mis cursos.');
     }
 
     const courses = Array.from(coursesMap.values());
@@ -633,20 +618,28 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
         tabContext
       );
 
+      const activities = new Map();
+      const pages = new Set([resolveTargetUrl(baseUrl, '/course/view.php?id=' + course.id)]);
+      for (const url of pages) {
+        const page = await fetchMoodleHtml(baseUrl, url, settings, tabContext);
+        const found = await parseHtml('parseCourseSections', page.html, baseUrl, { courseId: course.id, pageUrl: page.url });
+        found.sections.forEach(section => pages.add(section));
+        found.tasks.forEach(t => activities.set(t.id, t));
+      }
+      const enrich = item => {
+        const original = activities.get(item.id);
+        activities.set(item.id, { ...original, ...item, dueDateText: original?.dueDateText || item.dueDateText,
+          hiddenFromStudents: !!(original?.hiddenFromStudents || item.hiddenFromStudents) });
+      };
       try {
         const assignPage = await fetchMoodleHtml(baseUrl, `/mod/assign/index.php?id=${course.id}`, settings, tabContext);
         const assigns = await parseHtml('parseCourseAssignments', assignPage.html, baseUrl, {
           courseId: course.id
         });
-        for (const a of assigns) {
-          courseTasks.push({
-            ...a,
-            courseName: course.fullname,
-            teachers: course.teachers
-          });
-        }
-      } catch {
-        // No assignments module
+        assigns.forEach(enrich);
+      } catch (err) {
+        if (err instanceof AuthRequiredError) throw err;
+        // Optional index. The course sections above are authoritative.
       }
 
       try {
@@ -654,17 +647,13 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
         const quizzes = await parseHtml('parseCourseQuizzes', quizPage.html, baseUrl, {
           courseId: course.id
         });
-        for (const q of quizzes) {
-          courseTasks.push({
-            ...q,
-            courseName: course.fullname,
-            teachers: course.teachers
-          });
-        }
-      } catch {
-        // No quizzes module
+        quizzes.forEach(enrich);
+      } catch (err) {
+        if (err instanceof AuthRequiredError) throw err;
       }
+      for (const item of activities.values()) courseTasks.push({ ...item, courseName: course.fullname, teachers: course.teachers });
     });
+
 
     await chrome.storage.local.set({ cachedCourseTeachers });
 
@@ -673,7 +662,8 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
     let unreadCount = null;
     if (userid) {
       try {
-        for (const offset of [0, 50]) {
+        const seenNotices = new Set();
+        for (let offset = 0; ; offset += 50) {
           const notifData = await callMoodleAjax(
             baseUrl,
             sesskey,
@@ -686,7 +676,10 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
             unreadCount = notifData.unreadcount;
           }
           const batch = notifData?.notifications || [];
-          rawNotifications.push(...batch);
+          const fresh = batch.filter(n => !seenNotices.has(n.id));
+          if (!fresh.length) break;
+          fresh.forEach(n => seenNotices.add(n.id));
+          rawNotifications.push(...fresh);
           if (batch.length < 50) break;
         }
       } catch {
@@ -741,12 +734,15 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
     const timelineEvents = [];
     try {
       const nowSec = Math.floor(Date.now() / 1000);
-      const eventsData = await callMoodleAjax(
+      const allEvents = new Map();
+      let aftereventid = 0;
+      for (;;) {
+        const eventsData = await callMoodleAjax(
         baseUrl,
         sesskey,
         'core_calendar_get_action_events_by_timesort',
         {
-          limitnum: 50,
+          limitnum: 50, aftereventid,
           timesortfrom: nowSec - 45 * 24 * 3600,
           timesortto: nowSec + 180 * 24 * 3600,
           limittononsuspendedevents: true
@@ -754,7 +750,13 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
         settings,
         tabContext
       );
-      for (const ev of eventsData?.events || []) {
+        const batch = eventsData?.events || [];
+        const previousCount = allEvents.size;
+        batch.forEach(event => allEvents.set(event.id, event));
+        if (batch.length < 50 || previousCount === allEvents.size) break;
+        aftereventid = batch[batch.length - 1].id;
+      }
+      for (const ev of allEvents.values()) {
         timelineEvents.push({
           id: `tl_${ev.id}`,
           type: ev.modulename || ev.eventtype || 'timeline',
@@ -762,7 +764,7 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
           description: ev.description || '',
           courseId: ev.course?.id || null,
           courseName: ev.course?.fullname || '',
-          url: ev.url || ev.action?.url || '',
+          url: ev.action?.url || ev.url || '',
           timesort: ev.timesort || ev.timestart || null,
           dueDateFormatted: ev.formattedtime || '',
           actionable: Boolean(ev.action?.actionable),
@@ -772,8 +774,9 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
             ev.visible === 0 || ev.visible === false || ev.eventtype === 'gradingdue'
         });
       }
-    } catch {
-      // Optional
+    } catch (err) {
+      if (err instanceof AuthRequiredError) throw err;
+      warnings.push('Moodle no devolvió la agenda completa. Se conservan las actividades leídas en sus secciones.');
     }
 
     let upcomingCalendarEvents = [];
@@ -811,7 +814,7 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
       }
     }
 
-    const assignUrls = Array.from(assignUrlsSet).slice(0, 15);
+    const assignUrls = Array.from(assignUrlsSet);
     const urlsToFetch = [];
     const reusedDetails = [];
     const DETAIL_REUSE_TTL_MS = 30 * 60 * 1000;
@@ -832,16 +835,18 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
       }
     }
 
-    const fetchedDetails =
+    const detailResults =
       urlsToFetch.length > 0
         ? (
             await mapWithConcurrency(urlsToFetch, 2, async (url) => {
               const page = await fetchMoodleHtml(baseUrl, url, settings, tabContext);
               return await parseHtml('parseAssignmentDetail', page.html, baseUrl, { url });
-            })
-          ).filter((d) => d && !d.__error)
+            }, { optional: true })
+          )
         : [];
 
+    const fetchedDetails = detailResults.filter(d => d && !d.__error);
+    if (fetchedDetails.length < detailResults.length) warnings.push('Faltan detalles de ' + (detailResults.length - fetchedDetails.length) + ' actividades. Se conserva su ficha de sección.');
     const nowDetailTs = Date.now();
     for (const d of fetchedDetails) {
       if (d?.url) {
@@ -905,7 +910,7 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
 
     try {
       if (!forceFullRefresh && sameContext && !localDelta.hasChanges) {
-        if (heartbeatStillFresh) {
+        if (silent && heartbeatStillFresh) {
           // 0 cambios locales y último latido reciente (<25 min): 0 peticiones HTTP, 0 lecturas en Firestore
           skippedRemoteDueToZeroDelta = true;
           remoteConnected = true;
@@ -937,7 +942,9 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
     }
 
     const summary = {
-      status: 'OK',
+      status: remoteConnected ? 'OK' : 'ERROR',
+      message: remoteError,
+      warnings,
       syncedAt: payload.syncedAt,
       universityId: university.id,
       universityName: university.shortName,
@@ -974,15 +981,16 @@ async function runSync({ forceFullRefresh = false, silent = false } = {}) {
     });
 
     const badgeCount = summary.pendingTasksCount ?? notifications.length;
-    await updateBadge(badgeCount > 0 ? String(badgeCount) : 'OK', remoteConnected ? '#16A34A' : '#2563EB');
+    await updateBadge(remoteConnected ? (badgeCount > 0 ? String(badgeCount) : 'OK') : 'ERR', remoteConnected ? '#16A34A' : '#DC2626');
     await clearStaleNotification();
     // Solo notificar a las pestañas web cuando realmente hubo cambios (evita refetches vacíos en Firestore)
-    if (summary.hasChanges && !skippedRemoteDueToZeroDelta) {
-      await notifyGoAppTabsSyncCompleted(summary);
+    if (remoteConnected && !skippedRemoteDueToZeroDelta) {
+      await notifyGoAppTabsSyncCompleted(summary, settings.apiBaseUrl);
     }
 
-    return { ok: true, summary, payload };
+    return { ok: remoteConnected, status: summary.status, message: remoteError, summary };
   } catch (err) {
+    await chrome.storage.local.remove('lastDeltaMeta');
     const attemptedAt = new Date().toISOString();
     if (err instanceof AuthRequiredError) {
       const authState = {
@@ -1084,26 +1092,23 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         case 'SYNC_NOW': {
           const result = await runSync({
             forceFullRefresh: Boolean(message.forceFullRefresh),
-            silent: false
+            silent: Boolean(message.silent)
           });
           sendResponse(result);
           break;
         }
         case 'GET_STATUS': {
           const settings = await getSettings();
-          const { lastSyncState = null, lastPayload = null } = await chrome.storage.local.get([
-            'lastSyncState',
-            'lastPayload'
-          ]);
-          const { syncInProgress = false } = await chrome.storage.session.get('syncInProgress');
-          const remoteHealth = await checkRemoteHealth(settings);
+          const { lastSyncState = null } = await chrome.storage.local.get('lastSyncState');
+          const syncInProgress = Boolean(activeSync);
+          const remoteHealth = message.checkHealth ? await checkRemoteHealth(settings) : null;
           sendResponse({
             ok: true,
             settings,
             lastSyncState,
             syncInProgress,
             remoteHealth,
-            hasCachedPayload: Boolean(lastPayload)
+            hasCachedPayload: Boolean(lastSyncState?.coursesCount != null)
           });
           break;
         }
@@ -1114,6 +1119,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             next.detectedBaseUrl = '';
             next.detectedUniversityId = '';
           }
+          if (next.syncToken !== current.syncToken || next.apiBaseUrl !== current.apiBaseUrl) await chrome.storage.local.remove('lastDeltaMeta');
           await chrome.storage.local.set({ settings: next });
           await configureAlarm();
           sendResponse({ ok: true, settings: next });

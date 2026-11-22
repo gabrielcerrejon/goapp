@@ -3,9 +3,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { useLocale } from "next-intl";
-import { ArrowUp, Clock, ExternalLink, RotateCcw, Search } from "lucide-react";
+import { ArrowUp, CheckCircle2, Clock, ExternalLink, Inbox, Mic, Square, RotateCcw, Search } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { auth } from "@/lib/firebase/client";
+import { isDevMode } from "@/lib/dev/isDevMode";
+import { setDoc } from "@/lib/dev/adapter";
 import {
   DASHBOARD_GREETING_PROMPTS,
   formatDashboardGreeting,
@@ -142,6 +144,64 @@ export default function DashboardAssistantChat({ displayName = "" }) {
   const initializedUidRef = useRef(null);
   const threadEndRef = useRef(null);
   const inputRef = useRef(null);
+  const recognitionRef = useRef(null);
+  const [voiceSupported, setVoiceSupported] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [voiceFeedback, setVoiceFeedback] = useState("");
+
+  useEffect(() => {
+    setListening(false);
+    setVoiceFeedback("");
+    setVoiceSupported(!!(window.SpeechRecognition || window.webkitSpeechRecognition));
+    return () => {
+      const recognition = recognitionRef.current;
+      recognitionRef.current = null;
+      recognition?.abort();
+    };
+  }, [uid]);
+
+  const toggleDictation = () => {
+    if (recognitionRef.current) {
+      recognitionRef.current.stop();
+      return;
+    }
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) return;
+    const recognition = new Recognition();
+    recognition.lang = locale || "es-ES";
+    recognition.interimResults = false;
+    recognition.continuous = false;
+    recognitionRef.current = recognition;
+    recognition.onresult = event => {
+      if (recognitionRef.current !== recognition) return;
+      const words = Array.from(event.results).slice(event.resultIndex)
+        .filter(result => result.isFinal).map(result => result[0].transcript.trim()).join(" ");
+      if (words) setInputValue(value => [value.trimEnd(), words].filter(Boolean).join(" ").slice(0, 1500));
+      setVoiceFeedback("Revisa el dictado antes de enviar.");
+    };
+    recognition.onerror = event => {
+      if (recognitionRef.current !== recognition) return;
+      setVoiceFeedback(({ "not-allowed": "Permite el acceso al micrófono en tu navegador.",
+        "service-not-allowed": "El navegador ha bloqueado el dictado.",
+        "audio-capture": "No se ha encontrado un micrófono disponible.",
+        "no-speech": "No se ha detectado voz. Puedes volver a dictar." })[event.error] ||
+        "El dictado se interrumpió. Puedes escribir o volver a intentarlo.");
+    };
+    recognition.onend = () => {
+      if (recognitionRef.current !== recognition) return;
+      recognitionRef.current = null;
+      setListening(false);
+      inputRef.current?.focus();
+    };
+    setVoiceFeedback("");
+    try {
+      recognition.start();
+      setListening(true);
+    } catch {
+      recognitionRef.current = null;
+      setVoiceFeedback("No se pudo iniciar el micrófono. Comprueba los permisos.");
+    }
+  };
 
   // Pick a random creative phrase once per visit/entry for this UID
   useEffect(() => {
@@ -282,6 +342,11 @@ export default function DashboardAssistantChat({ displayName = "" }) {
 
         const executedActions = Array.isArray(data.actions) ? data.actions : [];
         if (executedActions.length > 0 && typeof window !== "undefined") {
+          if (isDevMode()) {
+            for (const action of executedActions) {
+              if (action.task?.id) setDoc('tasks_' + uid, action.task.id, action.task);
+            }
+          }
           window.dispatchEvent(new CustomEvent("tasks_updated"));
           if (executedActions.some((a) => Array.isArray(a.appliedChanges) && a.appliedChanges.length > 0)) {
             window.dispatchEvent(new CustomEvent("facetas_updated"));
@@ -384,7 +449,7 @@ export default function DashboardAssistantChat({ displayName = "" }) {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              sendMessage(inputValue.trim() || currentSuggestion);
+              if (!recognitionRef.current) sendMessage(inputValue.trim() || currentSuggestion);
             }}
             className="relative flex items-center gap-2 rounded-full bg-neutral-100/90 dark:bg-neutral-950/85 border border-neutral-200/85 dark:border-white/12 focus-within:border-neutral-400 dark:focus-within:border-white/30 pl-4 pr-1.5 py-1.5 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)] transition-colors duration-200"
           >
@@ -426,6 +491,12 @@ export default function DashboardAssistantChat({ displayName = "" }) {
               )}
             </div>
 
+            <button type="button" onClick={toggleDictation} disabled={!voiceSupported || !uid || isSending}
+              aria-pressed={listening} aria-label={listening ? "Detener dictado" : "Dictar mensaje"}
+              title={!voiceSupported ? "Dictado no disponible en este navegador" : listening ? "Detener dictado" : "Dictar mensaje"}
+              className="ygt-glass-icon-btn h-9 w-9 shrink-0 rounded-full disabled:opacity-40">
+              {listening ? <Square size={15} aria-hidden="true" /> : <Mic size={16} aria-hidden="true" />}
+            </button>
             {messages.length > 0 && (
               <button
                 type="button"
@@ -440,13 +511,16 @@ export default function DashboardAssistantChat({ displayName = "" }) {
 
             <button
               type="submit"
-              disabled={!uid || isSending}
+              disabled={!uid || isSending || listening}
               aria-label="Enviar consulta"
               className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 flex items-center justify-center shrink-0 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] hover:opacity-90 active:scale-[0.95]"
             >
               <ArrowUp className="w-4 h-4" strokeWidth={2} aria-hidden="true" />
             </button>
           </form>
+          <p role="status" className="text-xs text-neutral-600 dark:text-neutral-400">
+            {listening ? "Escuchando…" : voiceFeedback}
+          </p>
         </div>
       </div>
 

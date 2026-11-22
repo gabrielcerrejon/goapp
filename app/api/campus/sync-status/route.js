@@ -40,6 +40,7 @@ function buildStatusResponsePayload(data, extra = {}) {
   return {
     ok: true,
     cacheVersion: Number(data?.cacheVersion) || 0,
+    ...(data?.devMirror ? { devMirror: data.devMirror } : {}),
     syncStatus: data?.syncStatus,
     settings: data?.settings,
     tokenMeta: data?.tokenMeta,
@@ -176,17 +177,17 @@ export async function POST(request) {
         }
       }
 
-      const limitedGroqTargets = groqTargets.slice(0, 35);
+
       const reevaluated =
-        limitedGroqTargets.length > 0
-          ? await mapWithConcurrency(limitedGroqTargets, 4, (task) =>
+        groqTargets.length > 0
+          ? await mapWithConcurrency(groqTargets, 4, (task) =>
               synthesizeTaskWithGroq(task, userFacets)
             )
           : [];
 
       const combinedUpdated = [...deterministicFacultyUpdates, ...reevaluated];
       if (combinedUpdated.length > 0) {
-        await upsertEvaluatedTasks(uid, combinedUpdated, evaluatedMap);
+        await upsertEvaluatedTasks(uid, combinedUpdated, evaluatedMap, userFacets);
       }
       await cleanupStaleCampusTasksMirror(uid);
 

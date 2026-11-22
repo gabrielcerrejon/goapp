@@ -185,6 +185,7 @@ export default function CalendarWorkspace() {
       let dStr = t.dueDate || t.date || "";
       if (!dStr && t.start?.dateTime) dStr = t.start.dateTime.slice(0, 10);
       if (!dStr && t.start?.date) dStr = t.start.date.slice(0, 10);
+      if (!dStr && t.campusTaskKey) continue;
       if (!dStr && t.createdAtMs) dStr = toDateStr(new Date(t.createdAtMs));
       if (!dStr) dStr = toDateStr(new Date());
       const key = String(dStr).slice(0, 10);
