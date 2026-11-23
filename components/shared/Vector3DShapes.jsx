@@ -208,15 +208,21 @@ export function Cyan3DCylinderBar({
         <div className="relative w-full h-full rounded-full overflow-hidden">
           {/* ─── SLIDING CONVEX 3D CYLINDER ROD ─── */}
           <div
-            className="ygt-cylinder-rod relative w-full h-full rounded-full pointer-events-none"
+            className="ygt-cylinder-rod relative w-full h-full rounded-full overflow-hidden pointer-events-none"
             style={{
               transform: `translate3d(${hasProgress ? effectiveProgress - 100 : -100}%, 0, 0)`,
               opacity: hasProgress ? 1 : 0,
               filter: isHovered
-                ? "brightness(1.06) drop-shadow(0 2px 6px var(--ygt-cyl-glow, rgba(14,165,233,0.45)))"
-                : "drop-shadow(0 1px 2px var(--ygt-cyl-shadow, rgba(3,55,92,0.35)))",
+                ? "brightness(1.08) drop-shadow(0 0 10px var(--ygt-cyl-glow, rgba(14,165,233,0.62)))"
+                : "drop-shadow(0 0 6px var(--ygt-cyl-glow, rgba(14,165,233,0.42)))",
             }}
           >
+            {hasProgress && (
+              <>
+                <div className="ygt-cylinder-energy-stream" aria-hidden="true" />
+                <div className="ygt-cylinder-energy-pulse" aria-hidden="true" />
+              </>
+            )}
             <div className="ygt-cylinder-specular" />
             <div className="ygt-cylinder-bounce" />
             <div className="ygt-cylinder-tip-cap" />

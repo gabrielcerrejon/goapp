@@ -2264,6 +2264,97 @@ img[src*="3d-cyan-"] {
   );
 }
 
+/* ─── Neon Energy Left-to-Right Flow (GPU transform + opacity only) ─── */
+@keyframes ygtNeonEnergyStream {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0%, 0, 0);
+  }
+}
+
+@keyframes ygtNeonEnergyPulse {
+  0% {
+    transform: translate3d(-125%, 0, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.92;
+  }
+  84% {
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate3d(340%, 0, 0);
+    opacity: 0;
+  }
+}
+
+.ygt-cylinder-energy-stream {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 200%;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: 0.62;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent 9%,
+    var(--ygt-cyl-highlight, rgba(156, 232, 255, 0.52)) 16%,
+    rgba(255, 255, 255, 0.82) 19%,
+    var(--ygt-cyl-mid-light, rgba(56, 189, 248, 0.45)) 23%,
+    transparent 31%,
+    transparent 50%
+  );
+  will-change: transform;
+  animation: ygtNeonEnergyStream 2.4s linear infinite;
+}
+
+.dark .ygt-cylinder-energy-stream {
+  opacity: 0.78;
+}
+
+.ygt-cylinder-energy-pulse {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 34%;
+  border-radius: 9999px;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--ygt-cyl-mid-light, rgba(56, 189, 248, 0.45)) 32%,
+    var(--ygt-cyl-highlight, rgba(186, 242, 255, 0.92)) 68%,
+    rgba(255, 255, 255, 0.96) 82%,
+    var(--ygt-cyl-highlight, rgba(156, 232, 255, 0.55)) 92%,
+    transparent 100%
+  );
+  filter: blur(1px);
+  will-change: transform, opacity;
+  animation: ygtNeonEnergyPulse 2.1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ygt-cylinder-energy-stream,
+  .ygt-cylinder-energy-pulse {
+    animation: none !important;
+    transform: none !important;
+  }
+  .ygt-cylinder-energy-stream {
+    opacity: 0.25;
+  }
+  .ygt-cylinder-energy-pulse {
+    opacity: 0;
+  }
+}
+
 /* ─── Apple Liquid Glass Specular Pills & Control Buttons (Foto 3) ─── */
 .ygt-glass-pill,
 .ygt-glass-btn,

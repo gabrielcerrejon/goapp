@@ -109,5 +109,14 @@ describe('Facet custom icon (.png without background or .svg) and mobile text co
       'utf8'
     );
     expect(accountLayout).toContain('ygt-account-shell');
+
+    const shapesUi = fs.readFileSync(
+      path.join(ROOT, 'components/shared/Vector3DShapes.jsx'),
+      'utf8'
+    );
+    expect(shapesUi).toContain('ygt-cylinder-energy-stream');
+    expect(shapesUi).toContain('ygt-cylinder-energy-pulse');
+    expect(globalsCss).toContain('@keyframes ygtNeonEnergyStream');
+    expect(globalsCss).toContain('@keyframes ygtNeonEnergyPulse');
   });
 });
