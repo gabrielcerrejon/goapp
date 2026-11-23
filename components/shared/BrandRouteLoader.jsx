@@ -15,21 +15,27 @@ export function normalizeBrandPath(rawPath = "") {
   return withoutLocale;
 }
 
+const BRAND_LOADER_DESTINATIONS = new Set([
+  "/",
+  "/account/profile",
+  "/account/calendar",
+]);
+
 export function isBrandLoaderTargetPath(rawPath = "") {
   const norm = normalizeBrandPath(rawPath);
-  return norm === "/" || norm === "/account" || norm.startsWith("/account/");
+  return BRAND_LOADER_DESTINATIONS.has(norm);
 }
 
 export function shouldShowBrandLoader(fromPath = "", toPath = "") {
   const from = normalizeBrandPath(fromPath);
   const to = normalizeBrandPath(toPath);
   if (from === to) return false;
-  return isBrandLoaderTargetPath(from) && isBrandLoaderTargetPath(to);
+  return isBrandLoaderTargetPath(to);
 }
 
 /**
- * Loader de transición (~1.5s) al navegar entre la pantalla principal, el dashboard
- * y el panel personal: logo "YOU GOT THIS" con la pelota a la derecha rebotando de forma elástica.
+ * Loader de transición (~1.5s) solo al entrar a la página inicial (/), perfil (/account/profile)
+ * o calendario (/account/calendar): logo "YOU GOT THIS" con la pelota a la derecha rebotando de forma elástica.
  */
 export default function BrandRouteLoader() {
   const pathname = usePathname();

@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { AuthError } from '@/lib/utils/auth';
 import {
+  DEFAULT_CAMPUS_STALE_MINUTES,
+  computeLiveStaleness,
   getCampusStatusAndEvaluatedTasks,
   getEvaluatedTasksMap,
   getUserFacetsForCampus,
@@ -34,7 +36,7 @@ function buildStatusResponsePayload(data, extra = {}) {
     (t) => t.isDeliverable && !t.isSubmitted && t.isPastDue
   ).length;
   const syncedCalendarCount = evaluatedTasks.filter(
-    (t) => t.isDeliverable && Boolean(t.calendarEventId)
+    (t) => t.isDeliverable && Boolean(t.calendarEventId || t.googleEventId)
   ).length;
 
   return {
@@ -89,7 +91,7 @@ export async function GET(request) {
       null;
     const force = url.searchParams.get('force') === '1';
 
-    const data = await getCampusStatusAndEvaluatedTasks(uid, 45, {
+    const data = await getCampusStatusAndEvaluatedTasks(uid, DEFAULT_CAMPUS_STALE_MINUTES, {
       knownVersion: force ? null : knownVersion,
       forceManifestCheck: force,
     });
@@ -196,20 +198,21 @@ export async function POST(request) {
       }
       await cleanupStaleCampusTasksMirror(uid);
 
-      const fresh = await getCampusStatusAndEvaluatedTasks(uid, 45);
+      const fresh = await getCampusStatusAndEvaluatedTasks(uid, DEFAULT_CAMPUS_STALE_MINUTES);
       return NextResponse.json(
         buildStatusResponsePayload(fresh, { reevaluatedCount: combinedUpdated.length }),
         { headers: corsHeaders }
       );
     }
 
-    const syncStatus = await saveCampusSyncFailure(uid, {
+    const rawSyncStatus = await saveCampusSyncFailure(uid, {
       status: body.status || 'AUTH_REQUIRED',
       is_stale: body.is_stale !== false,
       reason: body.reason || 'Sesión cerrada en Aula Virtual: resultados desactualizados.',
       attempted_at: body.attempted_at,
       universityId: body.universityId,
     });
+    const syncStatus = computeLiveStaleness(rawSyncStatus, DEFAULT_CAMPUS_STALE_MINUTES);
     return NextResponse.json({ ok: true, syncStatus }, { headers: corsHeaders });
   } catch (err) {
     const status = err instanceof AuthError ? err.status : 500;

@@ -7,26 +7,47 @@ import {
   normalizeBrandPath,
   shouldShowBrandLoader,
 } from '../../components/shared/BrandRouteLoader';
+import {
+  DEFAULT_CAMPUS_STALE_MINUTES,
+  computeLiveStaleness,
+  reconcileEvaluatedTasksWithMirroredTasks,
+} from '../../lib/campus/storage';
 
 const ROOT = path.resolve(__dirname, '../..');
 
-describe('Full-width sections, signed-in landing access via logo, and elastic ball route loader', () => {
-  it('triggers the ~1.5s brand loader when navigating between landing, dashboard, and personal panel sections', () => {
+describe('Full-width sections, signed-in landing access via logo, and restricted elastic ball route loader', () => {
+  it('triggers the ~1.5s brand loader ONLY when entering /, /account/profile, or /account/calendar — never during dashboard navigation', () => {
     expect(BRAND_LOADER_DURATION_MS).toBeGreaterThanOrEqual(1300);
     expect(BRAND_LOADER_DURATION_MS).toBeLessThanOrEqual(1700);
 
     expect(normalizeBrandPath('/es-ES')).toBe('/');
     expect(normalizeBrandPath('/es-ES/account/ear')).toBe('/account/ear');
+
+    // Allowed destinations only
     expect(isBrandLoaderTargetPath('/es-ES')).toBe(true);
-    expect(isBrandLoaderTargetPath('/es-ES/account')).toBe(true);
     expect(isBrandLoaderTargetPath('/es-ES/account/profile')).toBe(true);
+    expect(isBrandLoaderTargetPath('/es-ES/account/calendar')).toBe(true);
+
+    // Dashboard and other routes must NOT trigger the loader
+    expect(isBrandLoaderTargetPath('/es-ES/account')).toBe(false);
+    expect(isBrandLoaderTargetPath('/es-ES/account/facets')).toBe(false);
+    expect(isBrandLoaderTargetPath('/es-ES/account/ear')).toBe(false);
+    expect(isBrandLoaderTargetPath('/es-ES/account/moments')).toBe(false);
+    expect(isBrandLoaderTargetPath('/es-ES/account/lock-in')).toBe(false);
     expect(isBrandLoaderTargetPath('/es-ES/login')).toBe(false);
 
+    // Navigating INTO /, /account/profile, or /account/calendar triggers loader
     expect(shouldShowBrandLoader('/es-ES/account', '/es-ES?home=1')).toBe(true);
-    expect(shouldShowBrandLoader('/es-ES?home=1', '/es-ES/account')).toBe(true);
-    expect(shouldShowBrandLoader('/es-ES/account', '/es-ES/account/ear')).toBe(true);
-    expect(shouldShowBrandLoader('/es-ES/account/ear', '/es-ES/account/profile')).toBe(true);
-    expect(shouldShowBrandLoader('/es-ES/account', '/es-ES/account')).toBe(false);
+    expect(shouldShowBrandLoader('/es-ES/account', '/es-ES/account/profile')).toBe(true);
+    expect(shouldShowBrandLoader('/es-ES/account', '/es-ES/account/calendar')).toBe(true);
+    expect(shouldShowBrandLoader('/es-ES/account/facets', '/es-ES/account/calendar#campus-sync')).toBe(true);
+
+    // Navigating INSIDE the dashboard or back to /account does NOT trigger loader
+    expect(shouldShowBrandLoader('/es-ES?home=1', '/es-ES/account')).toBe(false);
+    expect(shouldShowBrandLoader('/es-ES/account', '/es-ES/account/ear')).toBe(false);
+    expect(shouldShowBrandLoader('/es-ES/account/ear', '/es-ES/account/facets')).toBe(false);
+    expect(shouldShowBrandLoader('/es-ES/account/profile', '/es-ES/account')).toBe(false);
+    expect(shouldShowBrandLoader('/es-ES/account/calendar', '/es-ES/account/calendar#campus-sync')).toBe(false);
   });
 
   it('uses full-width layout without thick rounded bezel pillow frames, links YOU GOT THIS logo to ?home=1, and mounts the bouncing ball loader', () => {
@@ -51,4 +72,95 @@ describe('Full-width sections, signed-in landing access via logo, and elastic ba
     const rootLayout = fs.readFileSync(path.join(ROOT, 'app/[locale]/layout.js'), 'utf8');
     expect(rootLayout).toContain('BrandRouteLoader');
   });
+
+  it('renders university subareas (selectedFacet.elements) before Aula Virtual tasks (CampusSyncPanel)', () => {
+    const facetsWorkspace = fs.readFileSync(
+      path.join(ROOT, 'components/facets/FacetsWorkspace.jsx'),
+      'utf8'
+    );
+    const elementsGridIdx = facetsWorkspace.indexOf('{/* Grid de Elementos */}');
+    const campusPanelIdx = facetsWorkspace.indexOf('<CampusSyncPanel variant="university" />');
+    expect(elementsGridIdx).toBeGreaterThan(-1);
+    expect(campusPanelIdx).toBeGreaterThan(elementsGridIdx);
+  });
+
+  it('reconciles Google Calendar event IDs from mirrored tasks so VAXUR syncedCalendarCount is accurate', () => {
+    const evaluated = [
+      {
+        taskKey: 'urjc_assign_1',
+        courseAbbr: 'ALG',
+        generalConcept: 'Entrega Tema 3',
+        title: 'Entrega Tema 3',
+        dueIso: '2026-11-30T23:59:00.000Z',
+        isDeliverable: true,
+        calendarEventId: null,
+      },
+      {
+        taskKey: 'urjc_assign_2',
+        courseAbbr: 'FIS',
+        generalConcept: 'Práctica Laboratorio',
+        title: 'Práctica Laboratorio',
+        dueIso: '2026-12-02T23:59:00.000Z',
+        isDeliverable: true,
+        calendarEventId: null,
+      },
+      {
+        taskKey: 'urjc_assign_3',
+        courseAbbr: 'SO',
+        generalConcept: 'Entrega pendiente sin calendario',
+        title: 'Entrega pendiente sin calendario',
+        dueIso: '2026-12-05T23:59:00.000Z',
+        isDeliverable: true,
+        calendarEventId: null,
+      },
+    ];
+
+    const mirroredTasks = [
+      {
+        id: 'campus_urjc_assign_1',
+        campusTaskKey: 'urjc_assign_1',
+        title: 'ALG; Entrega Tema 3',
+        dueDate: '2026-11-30',
+        googleEventId: 'gcal_ev_101',
+        googleHtmlLink: 'https://calendar.google.com/event?eid=101',
+      },
+      {
+        id: 'gcal_imported_202',
+        source: 'google_calendar',
+        title: 'FIS; Práctica Laboratorio',
+        dueDate: '2026-12-02',
+        googleEventId: 'gcal_ev_202',
+        googleHtmlLink: 'https://calendar.google.com/event?eid=202',
+      },
+    ];
+
+    const reconciled = reconcileEvaluatedTasksWithMirroredTasks(evaluated, mirroredTasks);
+    expect(reconciled[0].calendarEventId).toBe('gcal_ev_101');
+    expect(reconciled[1].calendarEventId).toBe('gcal_ev_202');
+    expect(reconciled[2].calendarEventId).toBeNull();
+  });
+
+  it('does not falsely flag recent syncs or passive Moodle idle cookie timeouts as stale', () => {
+    expect(DEFAULT_CAMPUS_STALE_MINUTES).toBeGreaterThanOrEqual(24 * 60);
+
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+    const okTwoHours = computeLiveStaleness({ status: 'OK', lastSuccessAt: twoHoursAgo });
+    expect(okTwoHours.isStale).toBe(false);
+    expect(okTwoHours.status).toBe('OK');
+
+    const authExpiredButRecentlySynced = computeLiveStaleness({
+      status: 'AUTH_REQUIRED',
+      isStale: true,
+      lastSuccessAt: twoHoursAgo,
+      reason: 'Sesión cerrada en URJC',
+    });
+    expect(authExpiredButRecentlySynced.isStale).toBe(false);
+    expect(authExpiredButRecentlySynced.status).toBe('OK');
+
+    const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString();
+    const genuinelyStale = computeLiveStaleness({ status: 'OK', lastSuccessAt: fiveDaysAgo });
+    expect(genuinelyStale.isStale).toBe(true);
+    expect(genuinelyStale.status).toBe('STALE_TIMEOUT');
+  });
 });
+

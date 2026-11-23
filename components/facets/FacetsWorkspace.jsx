@@ -909,10 +909,6 @@ export default function FacetsWorkspace() {
                         </div>
                       </div>
 
-                      {/universidad|\buni\b|campus|facultad|grado|estudios/i.test(
-                        selectedFacet.name || ''
-                      ) && <CampusSyncPanel variant="university" />}
-
                       {/* Grid de Elementos */}
                       {(!selectedFacet.elements || selectedFacet.elements.length === 0) ? (
                         <div className="py-20 rounded-3xl border border-dashed border-neutral-300 dark:border-neutral-800 text-center">
@@ -1249,6 +1245,10 @@ export default function FacetsWorkspace() {
                           })}
                         </div>
                       )}
+
+                      {/universidad|\buni\b|campus|facultad|grado|estudios/i.test(
+                        selectedFacet.name || ''
+                      ) && <CampusSyncPanel variant="university" />}
                     </div>
                   ) : (
                     <div className="p-12 rounded-3xl border border-neutral-200 dark:border-neutral-800 text-center font-mono text-xs text-neutral-500">

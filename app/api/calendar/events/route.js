@@ -28,6 +28,7 @@ import {
   getUserGoogleCalendarAccessToken,
   saveUserGoogleCalendarTokens,
 } from '@/lib/calendar/googleOAuthStore';
+import { markEvaluatedTaskCalendarSynced } from '@/lib/campus/storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -274,6 +275,15 @@ export async function POST(request) {
             upsertedDocs: [{ ...task, ...patch, id: task.id }],
             idKey: 'id',
           });
+        }
+        const campusKey =
+          task.campusTaskKey ||
+          (String(task.id || '').startsWith('campus_') ? String(task.id).replace(/^campus_/, '') : '');
+        if (campusKey) {
+          await markEvaluatedTaskCalendarSynced(uid, campusKey, {
+            calendarEventId: res.googleEventId,
+            calendarHtmlLink: res.googleHtmlLink || null,
+          }).catch(() => {});
         }
       }
 
@@ -584,6 +594,27 @@ export async function POST(request) {
           deletedIds,
           idKey: 'id',
         });
+      }
+    }
+
+    // Mirror Google Calendar event links back into campusEvaluatedTasks so VAXUR triage counts stay exact
+    if (linkUpdates.length > 0) {
+      const localTasksByIdMap = new Map(localTasks.map((t) => [t.id, t]));
+      for (const lu of linkUpdates) {
+        const googleEventId = lu.patch?.googleEventId;
+        if (!googleEventId) continue;
+        const localTask = localTasksByIdMap.get(lu.taskId);
+        const campusKey =
+          localTask?.campusTaskKey ||
+          (String(lu.taskId || '').startsWith('campus_')
+            ? String(lu.taskId).replace(/^campus_/, '')
+            : '');
+        if (campusKey) {
+          await markEvaluatedTaskCalendarSynced(uid, campusKey, {
+            calendarEventId: googleEventId,
+            calendarHtmlLink: lu.patch?.googleHtmlLink || null,
+          }).catch(() => {});
+        }
       }
     }
 
