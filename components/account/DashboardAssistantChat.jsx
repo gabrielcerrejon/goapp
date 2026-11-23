@@ -146,47 +146,106 @@ export default function DashboardAssistantChat({ displayName = "" }) {
   const threadEndRef = useRef(null);
   const inputRef = useRef(null);
   const recognitionRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const mediaStreamRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const recordMaxTimerRef = useRef(null);
   const [voiceSupported, setVoiceSupported] = useState(false);
   const [listening, setListening] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
   const [voiceFeedback, setVoiceFeedback] = useState("");
+
+  const cleanupMediaCapture = useCallback(() => {
+    if (recordMaxTimerRef.current) {
+      clearTimeout(recordMaxTimerRef.current);
+      recordMaxTimerRef.current = null;
+    }
+    const recorder = mediaRecorderRef.current;
+    mediaRecorderRef.current = null;
+    if (recorder && recorder.state !== "inactive") {
+      try {
+        recorder.ondataavailable = null;
+        recorder.onstop = null;
+        recorder.onerror = null;
+        recorder.stop();
+      } catch {}
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {}
+      });
+      mediaStreamRef.current = null;
+    }
+    audioChunksRef.current = [];
+  }, []);
 
   useEffect(() => {
     setListening(false);
+    setTranscribing(false);
     setVoiceFeedback("");
-    setVoiceSupported(!!(window.SpeechRecognition || window.webkitSpeechRecognition));
+    const hasMediaRecorder =
+      typeof navigator !== "undefined" &&
+      Boolean(navigator.mediaDevices?.getUserMedia) &&
+      typeof window !== "undefined" &&
+      Boolean(window.MediaRecorder);
+    const hasSpeech =
+      typeof window !== "undefined" &&
+      Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+    setVoiceSupported(hasMediaRecorder || hasSpeech);
     return () => {
+      cleanupMediaCapture();
       const recognition = recognitionRef.current;
       recognitionRef.current = null;
       recognition?.abort();
     };
-  }, [uid]);
+  }, [uid, cleanupMediaCapture]);
 
-  const toggleDictation = () => {
-    if (recognitionRef.current) {
-      recognitionRef.current.stop();
+  const appendTranscribedWords = useCallback((rawText) => {
+    const words = String(rawText || "").replace(/\s+/g, " ").trim();
+    if (!words) return false;
+    setInputValue((value) =>
+      [value.trimEnd(), words].filter(Boolean).join(" ").slice(0, 1200)
+    );
+    return true;
+  }, []);
+
+  const startWebSpeechFallback = useCallback(() => {
+    const Recognition =
+      typeof window !== "undefined" &&
+      (window.SpeechRecognition || window.webkitSpeechRecognition);
+    if (!Recognition) {
+      setVoiceFeedback("El dictado de voz no está disponible en este navegador.");
       return;
     }
-    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) return;
     const recognition = new Recognition();
     recognition.lang = locale || "es-ES";
     recognition.interimResults = false;
     recognition.continuous = false;
     recognitionRef.current = recognition;
-    recognition.onresult = event => {
+    recognition.onresult = (event) => {
       if (recognitionRef.current !== recognition) return;
-      const words = Array.from(event.results).slice(event.resultIndex)
-        .filter(result => result.isFinal).map(result => result[0].transcript.trim()).join(" ");
-      if (words) setInputValue(value => [value.trimEnd(), words].filter(Boolean).join(" ").slice(0, 1500));
-      setVoiceFeedback("Revisa el dictado antes de enviar.");
+      const words = Array.from(event.results)
+        .slice(event.resultIndex)
+        .filter((result) => result.isFinal)
+        .map((result) => result[0].transcript.trim())
+        .join(" ");
+      if (appendTranscribedWords(words)) {
+        setVoiceFeedback("Dictado transcrito. Revísalo o pulsa enviar.");
+      }
     };
-    recognition.onerror = event => {
+    recognition.onerror = (event) => {
       if (recognitionRef.current !== recognition) return;
-      setVoiceFeedback(({ "not-allowed": "Permite el acceso al micrófono en tu navegador.",
-        "service-not-allowed": "El navegador ha bloqueado el dictado.",
-        "audio-capture": "No se ha encontrado un micrófono disponible.",
-        "no-speech": "No se ha detectado voz. Puedes volver a dictar." })[event.error] ||
-        "El dictado se interrumpió. Puedes escribir o volver a intentarlo.");
+      setVoiceFeedback(
+        {
+          "not-allowed": "Permite el acceso al micrófono en tu navegador.",
+          "service-not-allowed": "El navegador ha bloqueado el dictado.",
+          "audio-capture": "No se ha encontrado un micrófono disponible.",
+          "no-speech": "No se ha detectado voz. Puedes volver a dictar.",
+        }[event.error] ||
+          "El dictado se interrumpió. Puedes escribir o volver a intentarlo."
+      );
     };
     recognition.onend = () => {
       if (recognitionRef.current !== recognition) return;
@@ -201,6 +260,166 @@ export default function DashboardAssistantChat({ displayName = "" }) {
     } catch {
       recognitionRef.current = null;
       setVoiceFeedback("No se pudo iniciar el micrófono. Comprueba los permisos.");
+    }
+  }, [locale, appendTranscribedWords]);
+
+  const toggleDictation = async () => {
+    if (transcribing) return;
+
+    // Si está grabando audio con MediaRecorder, detener para transcribir
+    if (mediaRecorderRef.current) {
+      if (recordMaxTimerRef.current) {
+        clearTimeout(recordMaxTimerRef.current);
+        recordMaxTimerRef.current = null;
+      }
+      try {
+        if (mediaRecorderRef.current.state !== "inactive") {
+          mediaRecorderRef.current.stop();
+        }
+      } catch {
+        cleanupMediaCapture();
+        setListening(false);
+      }
+      return;
+    }
+
+    if (recognitionRef.current) {
+      recognitionRef.current.stop();
+      return;
+    }
+
+    const canCaptureAudio =
+      typeof navigator !== "undefined" &&
+      Boolean(navigator.mediaDevices?.getUserMedia) &&
+      typeof window !== "undefined" &&
+      Boolean(window.MediaRecorder);
+
+    if (!canCaptureAudio) {
+      startWebSpeechFallback();
+      return;
+    }
+
+    setVoiceFeedback("");
+    let stream;
+    try {
+      // Pide permiso explícito al navegador / móvil y captura el micrófono real
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+    } catch (permErr) {
+      const errName = String(permErr?.name || "");
+      if (errName === "NotAllowedError" || errName === "PermissionDeniedError" || errName === "SecurityError") {
+        setVoiceFeedback("Permite el acceso al micrófono en los ajustes de tu navegador.");
+      } else if (errName === "NotFoundError" || errName === "DevicesNotFoundError") {
+        setVoiceFeedback("No se ha encontrado ningún micrófono en este dispositivo.");
+      } else if (errName === "NotReadableError" || errName === "TrackStartError") {
+        setVoiceFeedback("Otra aplicación está usando el micrófono. Ciérrala e inténtalo de nuevo.");
+      } else {
+        setVoiceFeedback("No se pudo acceder al micrófono.");
+      }
+      return;
+    }
+
+    try {
+      const preferredTypes = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+        "audio/ogg;codecs=opus",
+        "audio/ogg",
+      ];
+      const mimeType =
+        preferredTypes.find((type) =>
+          typeof MediaRecorder.isTypeSupported === "function" ? MediaRecorder.isTypeSupported(type) : false
+        ) || "";
+
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      const effectiveMime = recorder.mimeType || mimeType || "audio/webm";
+
+      mediaStreamRef.current = stream;
+      mediaRecorderRef.current = recorder;
+      audioChunksRef.current = [];
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onerror = () => {
+        cleanupMediaCapture();
+        setListening(false);
+        setVoiceFeedback("Error al capturar el audio. Vuelve a intentarlo.");
+      };
+
+      recorder.onstop = async () => {
+        const chunks = audioChunksRef.current.slice();
+        cleanupMediaCapture();
+        setListening(false);
+
+        const audioBlob = new Blob(chunks, { type: effectiveMime });
+        if (!audioBlob || audioBlob.size < 250) {
+          setVoiceFeedback("No se ha captado voz suficiente. Vuelve a intentarlo.");
+          return;
+        }
+
+        setTranscribing(true);
+        setVoiceFeedback("Transcribiendo voz…");
+        try {
+          const headers = {};
+          if (auth?.currentUser && typeof auth.currentUser.getIdToken === "function") {
+            const idToken = await auth.currentUser.getIdToken();
+            if (idToken) headers.Authorization = `Bearer ${idToken}`;
+          }
+          const ext = effectiveMime.includes("mp4")
+            ? "m4a"
+            : effectiveMime.includes("ogg")
+            ? "ogg"
+            : "webm";
+          const formData = new FormData();
+          formData.append("audio", audioBlob, `voice-note.${ext}`);
+          formData.append("locale", locale || "es-ES");
+
+          const res = await fetch("/api/account/assistant/transcribe", {
+            method: "POST",
+            headers,
+            credentials: "same-origin",
+            body: formData,
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data?.ok) {
+            throw new Error(data?.error || "No se pudo transcribir el audio.");
+          }
+          if (appendTranscribedWords(data.text)) {
+            setVoiceFeedback("Audio transcrito. Revísalo o pulsa enviar.");
+            inputRef.current?.focus();
+          } else {
+            setVoiceFeedback("No se ha detectado voz en el audio. Vuelve a intentarlo.");
+          }
+        } catch (err) {
+          setVoiceFeedback(err?.message || "No se pudo transcribir el audio.");
+        } finally {
+          setTranscribing(false);
+        }
+      };
+
+      recorder.start(250);
+      setListening(true);
+      recordMaxTimerRef.current = setTimeout(() => {
+        if (mediaRecorderRef.current === recorder && recorder.state !== "inactive") {
+          try {
+            recorder.stop();
+          } catch {}
+        }
+      }, 60000);
+    } catch {
+      cleanupMediaCapture();
+      setListening(false);
+      startWebSpeechFallback();
     }
   };
 
@@ -455,7 +674,9 @@ export default function DashboardAssistantChat({ displayName = "" }) {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (!recognitionRef.current) sendMessage(inputValue.trim() || currentSuggestion);
+              if (!recognitionRef.current && !mediaRecorderRef.current && !transcribing) {
+                sendMessage(inputValue.trim() || currentSuggestion);
+              }
             }}
             className="relative flex items-center gap-2 rounded-full bg-neutral-100/90 dark:bg-neutral-950/85 border border-neutral-200/85 dark:border-white/12 focus-within:border-neutral-400 dark:focus-within:border-white/30 pl-4 pr-1.5 py-1.5 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)] transition-colors duration-200"
           >
@@ -475,8 +696,8 @@ export default function DashboardAssistantChat({ displayName = "" }) {
                 type="text"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
-                disabled={!uid || isSending}
-                maxLength={1500}
+                disabled={!uid || isSending || transcribing}
+                maxLength={1200}
                 autoComplete="off"
                 className="w-full h-9 bg-transparent border-0 outline-none text-xs sm:text-sm font-rounded text-neutral-950 dark:text-white pr-2"
               />
@@ -497,10 +718,23 @@ export default function DashboardAssistantChat({ displayName = "" }) {
               )}
             </div>
 
-            <button type="button" onClick={toggleDictation} disabled={!voiceSupported || !uid || isSending}
-              aria-pressed={listening} aria-label={listening ? "Detener dictado" : "Dictar mensaje"}
-              title={!voiceSupported ? "Dictado no disponible en este navegador" : listening ? "Detener dictado" : "Dictar mensaje"}
-              className="ygt-glass-icon-btn h-9 w-9 shrink-0 rounded-full disabled:opacity-40">
+            <button
+              type="button"
+              onClick={toggleDictation}
+              disabled={!voiceSupported || !uid || isSending || transcribing}
+              aria-pressed={listening}
+              aria-label={listening ? "Detener y transcribir" : "Dictar por voz"}
+              title={
+                !voiceSupported
+                  ? "Dictado no disponible en este navegador"
+                  : listening
+                  ? "Detener y transcribir"
+                  : "Dictar por voz"
+              }
+              className={`ygt-glass-icon-btn h-9 w-9 shrink-0 rounded-full disabled:opacity-40 ${
+                listening ? "ring-1 ring-red-500/60 text-red-600 dark:text-red-400" : ""
+              }`}
+            >
               {listening ? <Square size={15} aria-hidden="true" /> : <Mic size={16} aria-hidden="true" />}
             </button>
             {messages.length > 0 && (
@@ -517,15 +751,17 @@ export default function DashboardAssistantChat({ displayName = "" }) {
 
             <button
               type="submit"
-              disabled={!uid || isSending || listening}
+              disabled={!uid || isSending || listening || transcribing}
               aria-label="Enviar consulta"
               className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 flex items-center justify-center shrink-0 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] hover:opacity-90 active:scale-[0.95]"
             >
               <ArrowUp className="w-4 h-4" strokeWidth={2} aria-hidden="true" />
             </button>
           </form>
-          <p role="status" className="text-xs text-neutral-600 dark:text-neutral-400">
-            {listening ? "Escuchando…" : voiceFeedback}
+          <p role="status" className="text-xs text-neutral-600 dark:text-neutral-400 mt-1 px-2">
+            {listening
+              ? "Escuchando… pulsa el botón cuadrado para transcribir."
+              : voiceFeedback}
           </p>
         </div>
       </div>

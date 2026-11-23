@@ -346,4 +346,28 @@ describe('Dashboard Corporate Assistant & Zero-Leakage Per-User Isolation', () =
       })
     ).rejects.toThrow(/demasiados datos o consultas/i);
   });
+
+  it('habilita microphone=(self) en Permissions-Policy y conecta getUserMedia + MediaRecorder con transcripción', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const root = path.resolve(__dirname, '../..');
+
+    for (const rel of ['middleware.js', 'next.config.js', 'lib/security/headers.js']) {
+      const content = fs.readFileSync(path.join(root, rel), 'utf8');
+      expect(content).toContain('microphone=(self)');
+      expect(content).not.toContain('microphone=()');
+    }
+
+    const chatUi = fs.readFileSync(path.join(root, 'components/account/DashboardAssistantChat.jsx'), 'utf8');
+    expect(chatUi).toContain('navigator.mediaDevices?.getUserMedia');
+    expect(chatUi).toContain('/api/account/assistant/transcribe');
+    expect(chatUi).toContain('MediaRecorder');
+
+    const transcribeRoute = fs.readFileSync(
+      path.join(root, 'app/api/account/assistant/transcribe/route.js'),
+      'utf8'
+    );
+    expect(transcribeRoute).toContain('whisper-large-v3-turbo');
+    expect(transcribeRoute).toContain('verifyAuthToken');
+  });
 });
