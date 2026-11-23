@@ -48,9 +48,9 @@ export default function AccountLayout({ children }) {
   return (
     <LockInCronoProvider>
       <AutoMobilePushInitializer />
-      <div className="ygt-interactive-typography flex w-full min-h-screen bg-gradient-to-br from-neutral-50 via-white to-neutral-100 dark:from-[#050811] dark:via-[#070B14] dark:to-[#0A1020] flex-col">
+      <div className="ygt-account-shell ygt-interactive-typography flex w-full min-h-screen bg-gradient-to-br from-neutral-50 via-white to-neutral-100 dark:from-[#050811] dark:via-[#070B14] dark:to-[#0A1020] flex-col">
         <AccountTopNav />
-        <main className="w-full flex-1 px-4 sm:px-6 lg:px-10 xl:px-12 py-6">
+        <main className="w-full flex-1 px-3 sm:px-6 lg:px-10 xl:px-12 py-4 sm:py-6">
           {children}
         </main>
       </div>

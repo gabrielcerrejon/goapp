@@ -1009,7 +1009,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
 
         {/* Metrics Strip */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-sans">
-          <div className="p-3.5 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/65 border border-neutral-200/70 dark:border-white/10">
+          <div className="ygt-mobile-flat p-3.5 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/65 border border-neutral-200/70 dark:border-white/10">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
               Pendientes (&gt;50%)
             </span>
@@ -1017,7 +1017,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
               {pendingDeliverables.length}
             </p>
           </div>
-          <div className="p-3.5 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/65 border border-neutral-200/70 dark:border-white/10">
+          <div className="ygt-mobile-flat p-3.5 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/65 border border-neutral-200/70 dark:border-white/10">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
               Entregadas
             </span>
@@ -1025,7 +1025,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
               {submittedDeliverables.length}
             </p>
           </div>
-          <div className="p-3.5 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/65 border border-neutral-200/70 dark:border-white/10">
+          <div className="ygt-mobile-flat p-3.5 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/65 border border-neutral-200/70 dark:border-white/10">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
               En Google Calendar
             </span>
@@ -1033,7 +1033,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
               {summary.syncedCalendarCount || 0}
             </p>
           </div>
-          <div className="p-3.5 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/65 border border-neutral-200/70 dark:border-white/10">
+          <div className="ygt-mobile-flat p-3.5 rounded-2xl bg-neutral-50/90 dark:bg-neutral-950/65 border border-neutral-200/70 dark:border-white/10">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
               Filtradas IA
             </span>

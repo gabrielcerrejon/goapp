@@ -780,7 +780,7 @@ export default function EarWorkspace() {
 
           {/* Barra de estado en vivo mientras escucha o si hay borrador recuperado */}
           {(listening || transcript || micStatus || !speechSupported) && (
-            <div className="rounded-xl border border-neutral-200/80 dark:border-white/10 bg-neutral-50/85 dark:bg-neutral-950/70 p-4 space-y-3">
+            <div className="ygt-mobile-flat rounded-xl border border-neutral-200/80 dark:border-white/10 bg-neutral-50/85 dark:bg-neutral-950/70 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
                 <div className="flex items-center gap-2 text-neutral-700 dark:text-neutral-300">
                   <span

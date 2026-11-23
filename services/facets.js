@@ -19,6 +19,7 @@ import * as devAdapter from '@/lib/dev/adapter';
 import { isDevMode } from '@/lib/dev/isDevMode';
 import { computeNextSubfacetStats } from '@/lib/lockin/stats';
 import { sanitizeFacetColorInput } from '@/lib/facets/colors';
+import { sanitizeFacetImageData } from '@/lib/facets/media';
 import {
   applyLockInDurationTickets,
   applyTicketDeltaToElement,
@@ -425,7 +426,7 @@ export async function getUserFacets(uid, limitCount = 50) {
  */
 export async function createFacet(
   uid,
-  { name, description = '', order = 0, elements = [], colorId = '', colorHex = '' }
+  { name, description = '', order = 0, elements = [], colorId = '', colorHex = '', photo = '' }
 ) {
   if (!uid || !name) throw new Error('UserId and Name are required to create a Facet.');
 
@@ -433,6 +434,7 @@ export async function createFacet(
   const nowMs = Date.now();
   const now = new Date(nowMs).toISOString();
   const safeColor = sanitizeFacetColorInput({ colorId, colorHex });
+  const safePhoto = sanitizeFacetImageData(photo);
 
   const facetDoc = {
     id: facetId,
@@ -442,6 +444,7 @@ export async function createFacet(
     order: Number(order) || 0,
     ...(safeColor.colorId ? { colorId: safeColor.colorId } : {}),
     ...(safeColor.colorHex ? { colorHex: safeColor.colorHex } : {}),
+    ...(safePhoto ? { photo: safePhoto } : {}),
     elements: Array.isArray(elements) ? elements : [],
     createdAt: now,
     updatedAt: now,
@@ -477,6 +480,7 @@ export async function createFacet(
         order: facetDoc.order,
         colorId: facetDoc.colorId || '',
         colorHex: facetDoc.colorHex || '',
+        photo: facetDoc.photo || '',
         elements: facetDoc.elements,
       });
       notifyFacetsUpdated();
@@ -487,7 +491,7 @@ export async function createFacet(
 }
 
 /**
- * Actualiza los metadatos de una Faceta (nombre, descripción, orden, color)
+ * Actualiza los metadatos de una Faceta (nombre, descripción, orden, color, imagen)
  */
 export async function updateFacet(uid, facetId, updateData) {
   if (!uid || !facetId) throw new Error('UserId and FacetId are required.');
@@ -510,6 +514,9 @@ export async function updateFacet(uid, facetId, updateData) {
     });
     cleanUpdate.colorId = safeColor.colorId;
     cleanUpdate.colorHex = safeColor.colorHex;
+  }
+  if ('photo' in updateData) {
+    cleanUpdate.photo = sanitizeFacetImageData(updateData.photo);
   }
   cleanUpdate.updatedAt = new Date(nowMs).toISOString();
   cleanUpdate.updatedAtMs = nowMs;

@@ -2019,6 +2019,61 @@ input.\!bg-transparent,
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
+/* ─── Mobile Editorial Flattening: remove redundant text card containers on mobile ─── */
+@media (max-width: 767px) {
+  .ygt-account-shell .ygt-bezel-core {
+    background-color: transparent !important;
+    border-width: 0 !important;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.09) !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    padding-top: 0.5rem;
+    padding-bottom: 1.15rem;
+  }
+
+  .dark .ygt-account-shell .ygt-bezel-core {
+    background-color: transparent !important;
+    border-color: transparent !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09) !important;
+    box-shadow: none !important;
+  }
+
+  .ygt-account-shell .ygt-mobile-flat {
+    background-color: transparent !important;
+    border-width: 0 !important;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.08) !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+
+  .dark .ygt-account-shell .ygt-mobile-flat {
+    background-color: transparent !important;
+    border-color: transparent !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+    box-shadow: none !important;
+  }
+
+  /* Restore crisp surface framing inside modals and dialogs on mobile */
+  .ygt-account-shell .fixed .ygt-bezel-core,
+  .ygt-account-shell [role="dialog"] .ygt-bezel-core {
+    background-color: var(--background, #ffffff) !important;
+    border: 1px solid rgba(15, 23, 42, 0.12) !important;
+    border-radius: 0.75rem !important;
+    box-shadow: 0 20px 44px -16px rgba(15, 23, 42, 0.22) !important;
+    padding: 1.25rem !important;
+  }
+
+  .dark .ygt-account-shell .fixed .ygt-bezel-core,
+  .dark .ygt-account-shell [role="dialog"] .ygt-bezel-core {
+    background-color: #10141f !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  }
+}
+
 /* ─── Elastic Bouncing Ball Route Loader (~1.5s) ─── */
 @keyframes ygtElasticBallBounce {
   0% {

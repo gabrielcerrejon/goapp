@@ -9,6 +9,7 @@ import {
   Cyan3DCylinderBar,
   getLevelStageMeta,
 } from '@/components/shared/Vector3DShapes';
+import FacetVisualIcon from '@/components/shared/FacetVisualIcon';
 import { 
   Plus, 
   Trash2, 
@@ -16,6 +17,7 @@ import {
   Layers, 
   ChevronRight, 
   Image as ImageIcon, 
+  Upload,
   TrendingUp, 
   Award,
   Sparkles,
@@ -33,6 +35,7 @@ import {
   FACET_COLOR_PALETTE,
   resolveFacetColor,
 } from '@/lib/facets/colors';
+import { validateAndPrepareFacetImageFile } from '@/lib/facets/media';
 import {
   formatInvestedTime,
   getProductivityBarGradient,
@@ -146,6 +149,10 @@ export default function FacetsWorkspace() {
   const [facetFormName, setFacetFormName] = useState('');
   const [facetFormDesc, setFacetFormDesc] = useState('');
   const [facetFormColorId, setFacetFormColorId] = useState('7');
+  const [facetFormPhoto, setFacetFormPhoto] = useState('');
+  const [facetPhotoError, setFacetPhotoError] = useState('');
+  const [facetPhotoLoading, setFacetPhotoLoading] = useState(false);
+  const facetPhotoInputRef = useRef(null);
   const [editingFacetId, setEditingFacetId] = useState(null);
 
   const [isElementModalOpen, setIsElementModalOpen] = useState(false);
@@ -190,6 +197,8 @@ export default function FacetsWorkspace() {
     setFacetFormName('');
     setFacetFormDesc('');
     setFacetFormColorId('7');
+    setFacetFormPhoto('');
+    setFacetPhotoError('');
     setIsFacetModalOpen(true);
   };
 
@@ -199,7 +208,30 @@ export default function FacetsWorkspace() {
     setFacetFormName(facet.name || '');
     setFacetFormDesc(facet.description || '');
     setFacetFormColorId(resolvedColor?.colorId || '');
+    setFacetFormPhoto(facet.photo || '');
+    setFacetPhotoError('');
     setIsFacetModalOpen(true);
+  };
+
+  const handleFacetPhotoFileChange = async (e) => {
+    const file = e.target?.files?.[0];
+    if (e.target) e.target.value = '';
+    if (!file) return;
+    setFacetPhotoError('');
+    setFacetPhotoLoading(true);
+    try {
+      const preparedDataUrl = await validateAndPrepareFacetImageFile(file);
+      setFacetFormPhoto(preparedDataUrl);
+      toast.success('Imagen de sección lista.');
+    } catch (err) {
+      const msg =
+        err?.message ||
+        'Solo se permiten archivos .png sin fondo (transparente) o .svg.';
+      setFacetPhotoError(msg);
+      toast.error(msg);
+    } finally {
+      setFacetPhotoLoading(false);
+    }
   };
 
   const handleSaveFacet = async (e) => {
@@ -217,6 +249,7 @@ export default function FacetsWorkspace() {
           description: facetFormDesc.trim(),
           colorId: chosenColor ? chosenColor.colorId : '',
           colorHex: chosenColor ? chosenColor.hex : '',
+          photo: facetFormPhoto || '',
         });
         toast.success(
           chosenColor
@@ -229,6 +262,7 @@ export default function FacetsWorkspace() {
           description: facetFormDesc.trim(),
           colorId: chosenColor ? chosenColor.colorId : '',
           colorHex: chosenColor ? chosenColor.hex : '',
+          photo: facetFormPhoto || '',
           order: facets.length,
           elements: [],
         });
@@ -239,6 +273,8 @@ export default function FacetsWorkspace() {
       setFacetFormName('');
       setFacetFormDesc('');
       setFacetFormColorId('7');
+      setFacetFormPhoto('');
+      setFacetPhotoError('');
       setEditingFacetId(null);
     } catch (err) {
       toast.error(err.message || 'Error al guardar la dimensión.');
@@ -702,7 +738,9 @@ export default function FacetsWorkspace() {
                           : 'bg-neutral-100/90 dark:bg-neutral-900 border border-neutral-200/80 dark:border-white/10 text-neutral-600 dark:text-neutral-400'
                       }`}
                     >
-                      {facetColor ? (
+                      {facet.photo ? (
+                        <FacetVisualIcon facet={facet} level={avgLvl} size={20} className="shrink-0" />
+                      ) : facetColor ? (
                         <span
                           className="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-black/15"
                           style={{ backgroundColor: facetColor.hex }}
@@ -775,7 +813,7 @@ export default function FacetsWorkspace() {
                             }`}
                           >
                             <div className="flex items-center gap-3 min-w-0 pr-2">
-                              <LevelShapeIcon level={avgLvl} size={28} className="shrink-0" />
+                              <FacetVisualIcon facet={facet} level={avgLvl} size={30} className="shrink-0" />
                               <div className="min-w-0">
                                 <div className="flex items-center gap-2">
                                   {facetColor && (
@@ -808,7 +846,7 @@ export default function FacetsWorkspace() {
                                   handleOpenEditFacet(facet);
                                 }}
                                 className="p-1.5 hover:text-neutral-950 dark:hover:text-white text-neutral-400 rounded-lg transition-colors cursor-pointer"
-                                title="Editar nombre"
+                                title="Editar sección y foto"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
                               </button>
@@ -835,16 +873,23 @@ export default function FacetsWorkspace() {
                 <div className="lg:col-span-8">
                   {selectedFacet ? (
                     <div key={selectedFacet.id} className="ygt-enter space-y-6">
-                      {/* Cabecera de la Dimensión Activa (Double-Bezel) */}
+                      {/* Cabecera de la Dimensión Activa */}
                       <div className="ygt-bezel-shell bg-neutral-100/80 dark:bg-white/[0.04] border border-neutral-200/80 dark:border-white/10">
                         <div className="ygt-bezel-core bg-white dark:bg-neutral-900/95 border border-neutral-200/70 dark:border-white/[0.08] p-5 sm:p-6 space-y-4">
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                             <div className="flex items-center gap-4 min-w-0">
-                              <LevelShapeIcon
-                                level={selectedAvgLevel}
-                                size={46}
-                                className="shrink-0"
-                              />
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditFacet(selectedFacet)}
+                                title="Cambiar imagen (.png sin fondo o .svg) o editar sección"
+                                className="shrink-0 cursor-pointer hover:opacity-85 transition-opacity"
+                              >
+                                <FacetVisualIcon
+                                  facet={selectedFacet}
+                                  level={selectedAvgLevel}
+                                  size={48}
+                                />
+                              </button>
                               <div className="min-w-0">
                                 <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-cyan-600 dark:text-cyan-400 tabular-nums">
                                   Fase {selectedStageMeta.stage}: {selectedStageMeta.name} · LVL {selectedAvgLevel}
@@ -888,16 +933,27 @@ export default function FacetsWorkspace() {
                               </div>
                             </div>
 
-                            <button
-                              type="button"
-                              onClick={handleOpenCreateElement}
-                              className="group inline-flex items-center justify-center gap-2.5 pl-4 pr-2 py-2 rounded-full text-xs font-heading font-bold uppercase tracking-wider bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 hover:opacity-95 active:scale-[0.98] transition-[transform,opacity] duration-150 shrink-0 shadow-sm cursor-pointer self-start sm:self-center"
-                            >
-                              <span>Añadir Elemento</span>
-                              <span className="w-6 h-6 rounded-full bg-white/15 dark:bg-neutral-950/10 flex items-center justify-center">
-                                <Plus className="w-3.5 h-3.5" />
-                              </span>
-                            </button>
+                            <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditFacet(selectedFacet)}
+                                title="Editar sección y foto"
+                                className="ygt-glass-btn min-h-[38px] px-3 py-2 text-xs font-heading font-bold uppercase tracking-wider gap-1.5 cursor-pointer"
+                              >
+                                <ImageIcon className="w-3.5 h-3.5" />
+                                <span className="hidden sm:inline">Editar</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleOpenCreateElement}
+                                className="group inline-flex items-center justify-center gap-2.5 pl-4 pr-2 py-2 rounded-full text-xs font-heading font-bold uppercase tracking-wider bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 hover:opacity-95 active:scale-[0.98] transition-[transform,opacity] duration-150 shrink-0 shadow-sm cursor-pointer"
+                              >
+                                <span>Añadir Elemento</span>
+                                <span className="w-6 h-6 rounded-full bg-white/15 dark:bg-neutral-950/10 flex items-center justify-center">
+                                  <Plus className="w-3.5 h-3.5" />
+                                </span>
+                              </button>
+                            </div>
                           </div>
 
                           <Cyan3DCylinderBar
@@ -1190,7 +1246,7 @@ export default function FacetsWorkspace() {
 
                                     {/* Registro con fechas en el panel de avances */}
                                     {recentTicketLog.length > 0 && (
-                                      <div className="rounded-xl border border-neutral-200/70 dark:border-white/10 bg-neutral-50/60 dark:bg-neutral-950/40 p-2.5 space-y-1.5">
+                                      <div className="ygt-mobile-flat rounded-xl border border-neutral-200/70 dark:border-white/10 bg-neutral-50/60 dark:bg-neutral-950/40 p-2.5 space-y-1.5">
                                         <p className="text-[10px] font-mono uppercase tracking-wider text-neutral-500">
                                           Registro de avances ({ticketInfo.totalTicketsEarned} tickets)
                                         </p>
@@ -1747,6 +1803,79 @@ export default function FacetsWorkspace() {
                     onChange={(e) => setFacetFormDesc(e.target.value)}
                     className="w-full rounded-xl px-3.5 py-2.5 border border-neutral-300 dark:border-neutral-700 bg-neutral-50/70 dark:bg-neutral-950/60 text-neutral-900 dark:text-white focus:outline-none focus:border-neutral-950 dark:focus:border-white transition-colors"
                   />
+                </div>
+
+                <div data-testid="facet-photo-picker" className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="inline-flex items-center gap-1.5 text-neutral-500 uppercase tracking-wider">
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      <span>Foto / Icono (.png sin fondo o .svg)</span>
+                    </label>
+                    {facetFormPhoto && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFacetFormPhoto('');
+                          setFacetPhotoError('');
+                        }}
+                        className="text-[11px] font-sans text-red-600 dark:text-red-400 hover:underline cursor-pointer"
+                      >
+                        Quitar
+                      </button>
+                    )}
+                  </div>
+
+                  <input
+                    ref={facetPhotoInputRef}
+                    type="file"
+                    accept=".png,.svg,image/png,image/svg+xml"
+                    onChange={handleFacetPhotoFileChange}
+                    className="hidden"
+                  />
+
+                  <div className="flex items-center gap-3 p-3 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/70 dark:bg-neutral-950/50">
+                    <div
+                      className="w-12 h-12 rounded-lg border border-neutral-200 dark:border-white/10 flex items-center justify-center shrink-0 overflow-hidden"
+                      style={{
+                        backgroundImage:
+                          'linear-gradient(45deg, rgba(148,163,184,0.16) 25%, transparent 25%), linear-gradient(-45deg, rgba(148,163,184,0.16) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(148,163,184,0.16) 75%), linear-gradient(-45deg, transparent 75%, rgba(148,163,184,0.16) 75%)',
+                        backgroundSize: '12px 12px',
+                        backgroundPosition: '0 0, 0 6px, 6px -6px, -6px 0px',
+                      }}
+                    >
+                      <FacetVisualIcon
+                        facet={{ name: facetFormName || 'Sección', photo: facetFormPhoto }}
+                        level={1}
+                        size={36}
+                      />
+                    </div>
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <button
+                        type="button"
+                        disabled={facetPhotoLoading}
+                        onClick={() => facetPhotoInputRef.current?.click()}
+                        className="ygt-glass-btn px-3 py-1.5 text-[11px] font-heading font-bold uppercase tracking-wider gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>
+                          {facetPhotoLoading
+                            ? 'Validando...'
+                            : facetFormPhoto
+                            ? 'Cambiar imagen'
+                            : 'Elegir .png o .svg'}
+                        </span>
+                      </button>
+                      <p className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug">
+                        Solo <strong>.png sin fondo</strong> (transparente) o <strong>.svg</strong>.
+                      </p>
+                    </div>
+                  </div>
+
+                  {facetPhotoError && (
+                    <p role="alert" className="text-[11px] font-medium text-red-600 dark:text-red-400">
+                      {facetPhotoError}
+                    </p>
+                  )}
                 </div>
 
                 <div data-testid="facet-color-picker">
