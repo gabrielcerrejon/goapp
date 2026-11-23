@@ -330,7 +330,10 @@ export default function useTasks() {
         const deltaToApply = progressDelta - prevAppliedDelta;
         let appliedChanges = [];
         if (deltaToApply !== 0) {
-          appliedChanges = await applyProgressionToUserFacets(uid, associations, deltaToApply);
+          appliedChanges = await applyProgressionToUserFacets(uid, associations, deltaToApply, {
+            taskId: effectiveTask.id,
+            concept: effectiveTask.title,
+          });
         }
 
         const primaryApplied = appliedChanges[0] || null;

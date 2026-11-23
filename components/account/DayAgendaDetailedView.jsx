@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { auth } from "@/lib/firebase/client";
 import { resolveTaskColor, resolveFacetColor } from "@/lib/facets/colors";
 import { getTaskCompactPresentation } from "@/lib/campus/taskPresentation";
 import {
@@ -11,6 +12,7 @@ import {
   ChevronRight,
   Clock,
   ExternalLink,
+  FileText,
   Folder,
   Layers,
   MapPin,
@@ -108,6 +110,34 @@ export default function DayAgendaDetailedView({
 }) {
   const [facetFilterId, setFacetFilterId] = useState("all");
   const [onlyImportant, setOnlyImportant] = useState(false);
+  const [dailyReport, setDailyReport] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!selectedDate) return undefined;
+    (async () => {
+      try {
+        const headers = {};
+        if (auth?.currentUser && typeof auth.currentUser.getIdToken === "function") {
+          const token = await auth.currentUser.getIdToken().catch(() => null);
+          if (token) headers.Authorization = `Bearer ${token}`;
+        }
+        const res = await fetch(`/api/account/daily-report?date=${encodeURIComponent(selectedDate)}`, {
+          headers,
+          cache: "no-store",
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!cancelled && res.ok && data?.ok) {
+          setDailyReport(data.report || null);
+        }
+      } catch {
+        if (!cancelled) setDailyReport(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedDate]);
 
   const dayStats = useMemo(() => {
     const total = tasks.length;
@@ -480,6 +510,24 @@ export default function DayAgendaDetailedView({
               </p>
             </div>
           </div>
+
+          {dailyReport?.reportText && (
+            <div
+              data-testid="agenda-daily-report-card"
+              className="rounded-xl border border-neutral-200/80 dark:border-white/10 bg-neutral-50/85 dark:bg-neutral-950/60 p-4 space-y-1.5"
+            >
+              <div className="flex items-center justify-between gap-2 text-[11px] font-mono uppercase tracking-wider text-neutral-500">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-neutral-700 dark:text-neutral-200">
+                  <FileText className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                  <span>Informe diario matutino</span>
+                </span>
+                <span>{dailyReport.date}</span>
+              </div>
+              <p className="text-xs sm:text-sm font-sans text-neutral-700 dark:text-neutral-200 leading-relaxed">
+                {dailyReport.reportText}
+              </p>
+            </div>
+          )}
 
           {/* Facet color & importance filter bar */}
           <div className="flex flex-wrap items-center gap-2 pt-1">

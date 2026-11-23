@@ -11,6 +11,7 @@ import {
   updateElementInFacet as apiUpdateElement, 
   removeElementFromFacet as apiRemoveElement,
   recordSubfacetLockInSession as apiRecordSubfacetLockInSession,
+  addManualTicketToSubfacet as apiAddManualTicketToSubfacet,
   isDevMode
 } from '@/services/facets';
 import { DEV_USERS } from '@/lib/dev/adapter';
@@ -100,6 +101,11 @@ export default function useFacets() {
     });
   }, [uid, facets]);
 
+  const addManualTicket = useCallback(async (facetId, elementId, payload = {}) => {
+    if (!uid) throw new Error('Debes iniciar sesión para registrar un ticket.');
+    return apiAddManualTicketToSubfacet(uid, facetId, elementId, payload);
+  }, [uid]);
+
   return {
     uid,
     facets,
@@ -112,5 +118,6 @@ export default function useFacets() {
     updateElement,
     removeElement,
     recordLockInSession,
+    addManualTicket,
   };
 }

@@ -60,7 +60,11 @@ export async function GET(req: NextRequest) {
     let totalSentDevices = 0;
 
     for (const uid of uids) {
-      const res = await dispatchImportantTasksPushForUser(uid, { isTest: false }).catch(() => null);
+      const res = await dispatchImportantTasksPushForUser(uid, {
+        isTest: false,
+        respectDailyDedupe: true,
+        morningReport: true,
+      }).catch(() => null);
       if (res && typeof res.sentCount === 'number' && res.sentCount > 0) {
         sentUsers += 1;
         totalSentDevices += res.sentCount;

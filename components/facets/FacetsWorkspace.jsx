@@ -39,6 +39,10 @@ import {
   getProductivityBlueColor,
   aggregateFacetLockInStats,
 } from '@/lib/lockin/stats';
+import {
+  getSubfacetTicketProgress,
+  LOCKIN_MS_PER_TICKET,
+} from '@/lib/facets/tickets';
 import toast from 'react-hot-toast';
 import useI18n from '@/hooks/useI18n';
 
@@ -66,6 +70,7 @@ export default function FacetsWorkspace() {
     addElement,
     updateElement,
     removeElement,
+    addManualTicket,
   } = useFacets();
 
   const {
@@ -323,13 +328,31 @@ export default function FacetsWorkspace() {
     }
   };
 
-  const handleQuickLevelChange = async (elementId, currentLevel, delta) => {
-    if (!selectedFacet) return;
-    const nextLevel = Math.max(1, (Number(currentLevel) || 1) + delta);
+  const [ticketComposerElemId, setTicketComposerElemId] = useState(null);
+  const [ticketConceptInput, setTicketConceptInput] = useState('');
+  const [savingTicket, setSavingTicket] = useState(false);
+
+  const handleQuickTicketDelta = async (elementId, deltaTickets, conceptText = '') => {
+    if (!selectedFacet || savingTicket) return;
+    setSavingTicket(true);
     try {
-      await updateElement(selectedFacet.id, elementId, { level: nextLevel });
+      const res = await addManualTicket(selectedFacet.id, elementId, {
+        tickets: deltaTickets,
+        concept: conceptText,
+      });
+      if (res?.ticketResult?.leveledUp) {
+        toast.success(`¡Subfaceta subió a LVL ${res.ticketResult.level}!`);
+      } else if (deltaTickets > 0) {
+        toast.success('+1 ticket registrado');
+      } else {
+        toast.success('-1 ticket ajustado');
+      }
+      setTicketComposerElemId(null);
+      setTicketConceptInput('');
     } catch (err) {
-      toast.error('Error al actualizar nivel.');
+      toast.error(err?.message || 'No se pudo registrar el ticket.');
+    } finally {
+      setSavingTicket(false);
     }
   };
 
@@ -907,8 +930,14 @@ export default function FacetsWorkspace() {
                       ) : (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                           {selectedFacet.elements.map((elem, idx) => {
-                            const elemLvl = Number(elem.level) || 1;
-                            const elemPct = selectedBreakdown?.elementProgress?.[elem.id] ?? 0;
+                            const ticketInfo = getSubfacetTicketProgress(elem);
+                            const elemLvl = ticketInfo.level;
+                            const elemPct = ticketInfo.pct;
+                            const isComposingTicket = ticketComposerElemId === elem.id;
+                            const lockInMinuteProgress = Math.floor(
+                              ((Number(elem?.lockInCreditMs) || 0) % LOCKIN_MS_PER_TICKET) / 60000
+                            );
+                            const recentTicketLog = ticketInfo.history.slice(0, 4);
                             const staggerClass = `ygt-stagger-${(idx % 6) + 1}`;
 
                             return (
@@ -955,29 +984,71 @@ export default function FacetsWorkspace() {
                                         </h3>
                                       </div>
 
-                                      {/* Badge de Nivel Touch Ergonómico */}
+                                      {/* Badge de Nivel & +1 Ticket */}
                                       <div className="flex items-center rounded-xl border border-neutral-300/80 dark:border-white/15 overflow-hidden shrink-0 font-sans text-xs shadow-xs">
                                         <span className="px-2.5 py-1.5 bg-neutral-100 dark:bg-neutral-800 font-bold text-neutral-950 dark:text-white tabular-nums">
-                                          LVL {elemLvl}
+                                          LVL {elemLvl}{ticketInfo.isMaxLevel ? ' MAX' : ''}
                                         </span>
                                         <button
                                           type="button"
-                                          onClick={() => handleQuickLevelChange(elem.id, elem.level, -1)}
-                                          className="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center hover:bg-neutral-200 dark:hover:bg-neutral-700 active:scale-[0.93] border-l border-neutral-300/80 dark:border-white/15 transition-[background-color,transform] duration-150 text-base sm:text-xs font-bold cursor-pointer"
-                                          title="Bajar nivel"
+                                          disabled={savingTicket}
+                                          onClick={() => handleQuickTicketDelta(elem.id, -1, 'Ajuste manual (-1)')}
+                                          className="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center hover:bg-neutral-200 dark:hover:bg-neutral-700 active:scale-[0.93] border-l border-neutral-300/80 dark:border-white/15 transition-[background-color,transform] duration-150 text-base sm:text-xs font-bold cursor-pointer disabled:opacity-40"
+                                          title="Restar 1 ticket"
                                         >
                                           -
                                         </button>
                                         <button
                                           type="button"
-                                          onClick={() => handleQuickLevelChange(elem.id, elem.level, 1)}
-                                          className="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center hover:bg-neutral-200 dark:hover:bg-neutral-700 active:scale-[0.93] border-l border-neutral-300/80 dark:border-white/15 transition-[background-color,transform] duration-150 text-base sm:text-xs font-bold cursor-pointer"
-                                          title="Subir nivel"
+                                          disabled={savingTicket}
+                                          onClick={() => {
+                                            setTicketComposerElemId((prev) => (prev === elem.id ? null : elem.id));
+                                            setTicketConceptInput('');
+                                          }}
+                                          className={`w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center border-l border-neutral-300/80 dark:border-white/15 transition-[background-color,transform] duration-150 text-base sm:text-xs font-bold cursor-pointer disabled:opacity-40 ${
+                                            isComposingTicket
+                                              ? 'bg-neutral-950 text-white dark:bg-white dark:text-neutral-950'
+                                              : 'hover:bg-neutral-200 dark:hover:bg-neutral-700'
+                                          }`}
+                                          title="Añadir +1 ticket con concepto"
+                                          aria-label="Añadir ticket"
                                         >
                                           +
                                         </button>
                                       </div>
                                     </div>
+
+                                    {isComposingTicket && (
+                                      <form
+                                        onSubmit={(e) => {
+                                          e.preventDefault();
+                                          handleQuickTicketDelta(elem.id, 1, ticketConceptInput);
+                                        }}
+                                        className="mt-3 p-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-950 border border-neutral-200 dark:border-white/10 space-y-2"
+                                      >
+                                        <label className="block text-[11px] font-sans font-semibold text-neutral-700 dark:text-neutral-300">
+                                          Concepto del ticket (+1)
+                                        </label>
+                                        <div className="flex items-center gap-1.5">
+                                          <input
+                                            type="text"
+                                            value={ticketConceptInput}
+                                            onChange={(e) => setTicketConceptInput(e.target.value)}
+                                            placeholder="Ej. Tema 3 repasado / Práctica extra"
+                                            maxLength={140}
+                                            autoFocus
+                                            className="flex-1 min-w-0 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-900 px-2.5 py-1.5 text-xs text-neutral-950 dark:text-white focus:outline-none focus:border-neutral-950 dark:focus:border-white"
+                                          />
+                                          <button
+                                            type="submit"
+                                            disabled={savingTicket}
+                                            className="px-3 py-1.5 rounded-lg bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 text-[11px] font-bold shrink-0 cursor-pointer disabled:opacity-50"
+                                          >
+                                            +1
+                                          </button>
+                                        </div>
+                                      </form>
+                                    )}
 
                                     {elem.notes && (
                                       <p className="mt-2 text-xs font-sans text-neutral-500 leading-relaxed">
@@ -1024,7 +1095,7 @@ export default function FacetsWorkspace() {
                                               <span>Tiempo invertido</span>
                                             </span>
                                             <span className="font-semibold text-neutral-900 dark:text-neutral-100 tabular-nums">
-                                              {formatInvestedTime(totalMs)}
+                                              {formatInvestedTime(totalMs)} · {lockInMinuteProgress}/60 min p/ ticket
                                             </span>
                                           </div>
 
@@ -1113,9 +1184,40 @@ export default function FacetsWorkspace() {
                                     <Cyan3DCylinderBar
                                       progress={elemPct}
                                       level={`LVL ${elemLvl}`}
-                                      label="Progreso de la subfaceta"
+                                      label={
+                                        ticketInfo.isMaxLevel
+                                          ? `Nivel máximo (${ticketInfo.totalTicketsEarned} tickets totales)`
+                                          : `${ticketInfo.tickets} / ${ticketInfo.target} tickets para LVL ${elemLvl + 1}`
+                                      }
                                       size="sm"
                                     />
+
+                                    {/* Registro con fechas en el panel de avances */}
+                                    {recentTicketLog.length > 0 && (
+                                      <div className="rounded-xl border border-neutral-200/70 dark:border-white/10 bg-neutral-50/60 dark:bg-neutral-950/40 p-2.5 space-y-1.5">
+                                        <p className="text-[10px] font-mono uppercase tracking-wider text-neutral-500">
+                                          Registro de avances ({ticketInfo.totalTicketsEarned} tickets)
+                                        </p>
+                                        <ul className="space-y-1">
+                                          {recentTicketLog.map((item) => (
+                                            <li
+                                              key={item.id}
+                                              className="flex items-center justify-between gap-2 text-[11px] font-sans text-neutral-700 dark:text-neutral-300"
+                                            >
+                                              <span className="truncate">
+                                                <span className="font-mono text-[10px] text-neutral-400 mr-1.5">
+                                                  {item.date}
+                                                </span>
+                                                {item.concept}
+                                              </span>
+                                              <span className="font-mono text-[10px] font-bold shrink-0 tabular-nums text-cyan-700 dark:text-cyan-400">
+                                                {item.tickets > 0 ? `+${item.tickets}` : item.tickets}
+                                              </span>
+                                            </li>
+                                          ))}
+                                        </ul>
+                                      </div>
+                                    )}
 
                                     <div className="pt-2 border-t border-neutral-100 dark:border-neutral-800/80 flex items-center justify-between text-xs font-mono">
                                       <span className="text-[10px] uppercase tracking-wider text-neutral-400">

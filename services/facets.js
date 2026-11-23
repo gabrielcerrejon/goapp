@@ -19,6 +19,11 @@ import * as devAdapter from '@/lib/dev/adapter';
 import { isDevMode } from '@/lib/dev/isDevMode';
 import { computeNextSubfacetStats } from '@/lib/lockin/stats';
 import { sanitizeFacetColorInput } from '@/lib/facets/colors';
+import {
+  applyLockInDurationTickets,
+  applyTicketDeltaToElement,
+  TICKET_SOURCES,
+} from '@/lib/facets/tickets';
 
 export { isDevMode };
 
@@ -94,7 +99,7 @@ function sanitizePlainObject(obj) {
  */
 function sanitizeElement(el, fallbackId = null) {
   const now = new Date().toISOString();
-  return {
+  const base = {
     id: String(el?.id || fallbackId || generateId('elem')).slice(0, 100),
     name: String(el?.name || '').trim().slice(0, 150),
     photo: el?.photo ? String(el.photo).trim().slice(0, 2048) : '',
@@ -106,6 +111,30 @@ function sanitizeElement(el, fallbackId = null) {
     createdAt: el?.createdAt || now,
     updatedAt: now,
   };
+
+  if (el?.lockInStats && typeof el.lockInStats === 'object') {
+    base.lockInStats = sanitizePlainObject(el.lockInStats);
+  }
+  if (Array.isArray(el?.lockInSessions)) {
+    base.lockInSessions = el.lockInSessions.slice(0, 25);
+  }
+  if (Number.isFinite(Number(el?.tickets))) {
+    base.tickets = Math.max(0, Math.round(Number(el.tickets)));
+  }
+  if (Number.isFinite(Number(el?.totalTicketsEarned))) {
+    base.totalTicketsEarned = Math.max(0, Math.round(Number(el.totalTicketsEarned)));
+  }
+  if (Number.isFinite(Number(el?.lockInCreditMs))) {
+    base.lockInCreditMs = Math.max(0, Math.round(Number(el.lockInCreditMs)));
+  }
+  if (el?.ticketTargets && typeof el.ticketTargets === 'object') {
+    base.ticketTargets = sanitizePlainObject(el.ticketTargets);
+  }
+  if (Array.isArray(el?.ticketHistory)) {
+    base.ticketHistory = el.ticketHistory.slice(0, 120);
+  }
+
+  return base;
 }
 
 /**
@@ -787,11 +816,84 @@ export const createFaceta = createFacet;
 export const updateFaceta = updateFacet;
 export const deleteFaceta = deleteFacet;
 
+async function readSubfacetElement(uid, facetId, elementId) {
+  if (isDevMode()) {
+    const facet = devAdapter.getDoc(getDevFacetCol(uid), facetId);
+    const elems = Array.isArray(facet?.elements) ? facet.elements : [];
+    return {
+      facetData: facet || null,
+      element: elems.find((e) => e.id === elementId) || null,
+    };
+  }
+  const shared = facetsListenerPool.get(`${uid}:50`);
+  if (shared?.hasData) {
+    const foundFacet = shared.lastData.find((f) => f.id === facetId);
+    if (foundFacet) {
+      const elems = Array.isArray(foundFacet.elements) ? foundFacet.elements : [];
+      return {
+        facetData: foundFacet,
+        element: elems.find((e) => e.id === elementId) || null,
+      };
+    }
+  }
+  if (db) {
+    const snap = await getDoc(doc(db, 'users', uid, 'facetas', facetId));
+    if (snap.exists()) {
+      const facetData = { id: snap.id, ...snap.data() };
+      const elems = Array.isArray(facetData.elements) ? facetData.elements : [];
+      return {
+        facetData,
+        element: elems.find((e) => e.id === elementId) || null,
+      };
+    }
+  }
+  return { facetData: null, element: null };
+}
+
 /**
- * Aplica un delta de progreso (+1) o caída (-1) en las facetas/subfacetas del usuario
- * en Firebase (`users/{uid}/facetas/{facetId}`) a partir de las asociaciones obtenidas de Groq.
+ * Añade manualmente ticket(s) a una subfaceta con concepto y fecha en su historial.
  */
-export async function applyProgressionToUserFacets(uid, associations = [], delta = 0) {
+export async function addManualTicketToSubfacet(
+  uid,
+  facetId,
+  elementId,
+  { concept = '', tickets = 1 } = {}
+) {
+  if (!uid || !facetId || !elementId) {
+    throw new Error('Se requiere una faceta y subfaceta válidas.');
+  }
+  const { element } = await readSubfacetElement(uid, facetId, elementId);
+  if (!element) {
+    throw new Error('Subfaceta no encontrada.');
+  }
+  const delta = Math.max(-50, Math.min(50, Math.round(Number(tickets) || 1)));
+  if (delta === 0) return { element, ticketResult: null };
+
+  const ticketResult = applyTicketDeltaToElement(element, {
+    deltaTickets: delta,
+    source: TICKET_SOURCES.MANUAL,
+    concept: String(concept || '').trim() || 'Aporte manual',
+  });
+
+  const updated = await updateElementInFacet(uid, facetId, elementId, {
+    level: ticketResult.level,
+    tickets: ticketResult.tickets,
+    totalTicketsEarned: ticketResult.totalTicketsEarned,
+    ticketTargets: ticketResult.ticketTargets,
+    ticketHistory: ticketResult.ticketHistory,
+  });
+
+  return {
+    element: updated,
+    ticketResult,
+  };
+}
+
+/**
+ * Aplica un delta de tickets (+1 al completar tarea del calendario, -1 al revertir/omitir)
+ * en las subfacetas asociadas del usuario, respetando los umbrales 20/30/40/50 por nivel.
+ */
+export async function applyProgressionToUserFacets(uid, associations = [], delta = 0, meta = {}) {
   if (!uid || !Array.isArray(associations) || associations.length === 0 || !delta) {
     return [];
   }
@@ -822,40 +924,37 @@ export async function applyProgressionToUserFacets(uid, associations = [], delta
         const normSub = String(assoc.rawSubfacetName).trim().toLowerCase();
         targetEl = elements.find((e) => String(e.name || '').trim().toLowerCase() === normSub);
       }
-      if (!targetEl && elements.length > 0) {
-        targetEl = elements[0];
-      }
 
-      if (targetEl) {
-        const currentLvl = Number(targetEl.level) || 1;
-        const newLvl = Math.max(1, currentLvl + delta);
-        await updateElementInFacet(uid, assoc.facetId, targetEl.id, { level: newLvl });
-        appliedChanges.push({
-          facetId: assoc.facetId,
-          facetName: facetData.name,
-          elementId: targetEl.id,
-          elementName: targetEl.name,
-          previousLevel: currentLvl,
-          newLevel: newLvl,
-          delta,
-        });
-      } else if (assoc.rawSubfacetName) {
-        // Si la faceta aún no tenía sub-elementos creados, crear la subfaceta asociada con el nivel resultante
-        const initialLvl = Math.max(1, 1 + delta);
-        const createdEl = await addElementToFacet(uid, assoc.facetId, {
-          name: assoc.rawSubfacetName,
-          level: initialLvl,
-        });
-        appliedChanges.push({
-          facetId: assoc.facetId,
-          facetName: facetData.name,
-          elementId: createdEl.id,
-          elementName: createdEl.name,
-          previousLevel: 1,
-          newLevel: initialLvl,
-          delta,
-        });
-      }
+      if (!targetEl) continue;
+
+      const ticketResult = applyTicketDeltaToElement(targetEl, {
+        deltaTickets: delta,
+        source: TICKET_SOURCES.CALENDAR_TASK,
+        concept: String(meta?.concept || meta?.taskTitle || 'Tarea de calendario').slice(0, 140),
+        taskId: meta?.taskId || null,
+      });
+
+      await updateElementInFacet(uid, assoc.facetId, targetEl.id, {
+        level: ticketResult.level,
+        tickets: ticketResult.tickets,
+        totalTicketsEarned: ticketResult.totalTicketsEarned,
+        ticketTargets: ticketResult.ticketTargets,
+        ticketHistory: ticketResult.ticketHistory,
+      });
+
+      appliedChanges.push({
+        facetId: assoc.facetId,
+        facetName: facetData.name,
+        elementId: targetEl.id,
+        elementName: targetEl.name,
+        previousLevel: ticketResult.previousLevel,
+        newLevel: ticketResult.level,
+        previousTickets: ticketResult.previousTickets,
+        newTickets: ticketResult.tickets,
+        targetTickets: ticketResult.targetAfter,
+        leveledUp: ticketResult.leveledUp,
+        delta,
+      });
     } catch (err) {
       console.warn('[Facets Service] Error aplicando progresión en faceta:', err.message);
     }
@@ -869,7 +968,7 @@ export const removeElementFromFaceta = removeElementFromFacet;
 
 /**
  * Registra una sesión completada de Lock in (Crono, Tempo o Pomodoro) en la subfaceta elegida,
- * acumulando tiempo invertido y la autoevaluación de productividad (0..100).
+ * acumulando tiempo invertido, productividad y concediendo +1 ticket por cada hora completada.
  */
 export async function recordSubfacetLockInSession(
   uid,
@@ -882,48 +981,36 @@ export async function recordSubfacetLockInSession(
   let currentElement = elementSnapshot;
 
   if (!currentElement) {
-    if (isDevMode()) {
-      const facet = devAdapter.getDoc(getDevFacetCol(uid), facetId);
-      currentElement = Array.isArray(facet?.elements)
-        ? facet.elements.find((e) => e.id === elementId) || {}
-        : {};
-    } else {
-      const shared = facetsListenerPool.get(`${uid}:50`);
-      if (shared?.hasData) {
-        const foundFacet = shared.lastData.find((f) => f.id === facetId);
-        currentElement = Array.isArray(foundFacet?.elements)
-          ? foundFacet.elements.find((e) => e.id === elementId) || null
-          : null;
-      }
-      if (!currentElement && db) {
-        try {
-          const snap = await getDoc(doc(db, 'users', uid, 'facetas', facetId));
-          if (snap.exists()) {
-            const elems = Array.isArray(snap.data()?.elements) ? snap.data().elements : [];
-            currentElement = elems.find((e) => e.id === elementId) || {};
-          }
-        } catch {
-          currentElement = {};
-        }
-      }
-    }
+    const resolved = await readSubfacetElement(uid, facetId, elementId).catch(() => ({ element: {} }));
+    currentElement = resolved.element || {};
   }
 
+  const recordedAt = new Date().toISOString();
   const next = computeNextSubfacetStats(currentElement || {}, {
     mode,
     durationMs,
     productivity,
-    recordedAt: new Date().toISOString(),
+    recordedAt,
+  });
+
+  const lockInTicketGain = applyLockInDurationTickets(currentElement || {}, durationMs, {
+    mode,
+    recordedAt,
+    sessionId: next.sessionEntry?.id || null,
   });
 
   const updated = await updateElementInFacet(uid, facetId, elementId, {
     lockInStats: next.lockInStats,
     lockInSessions: next.lockInSessions,
+    ...lockInTicketGain.patch,
   });
 
   return {
     element: updated,
     lockInStats: next.lockInStats,
     sessionEntry: next.sessionEntry,
+    ticketsEarned: lockInTicketGain.ticketsEarned,
+    leveledUp: lockInTicketGain.leveledUp,
+    ticketEntry: lockInTicketGain.entry,
   };
 }
