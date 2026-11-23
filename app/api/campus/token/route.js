@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { verifyAuthToken, AuthError } from '@/lib/utils/auth';
 import { isDevMode } from '@/lib/dev/isDevMode';
-import { generateAndStoreSyncToken, getSyncTokenMeta } from '@/lib/campus/storage';
+import { generateAndStoreSyncToken, getSyncTokenMeta, revealExistingSyncToken } from '@/lib/campus/storage';
 import { buildCampusCorsHeaders } from '@/lib/campus/http';
 
 export const dynamic = 'force-dynamic';
@@ -26,6 +26,15 @@ export async function GET(request) {
   const corsHeaders = buildCampusCorsHeaders(request);
   try {
     const uid = await resolveDashboardUid(request);
+    const url = new URL(request.url);
+    const shouldReveal = url.searchParams.get('reveal') === '1';
+    if (shouldReveal) {
+      const revealed = await revealExistingSyncToken(uid);
+      return NextResponse.json(
+        { ok: true, ...revealed },
+        { headers: { ...corsHeaders, 'Cache-Control': 'no-store, private' } }
+      );
+    }
     const meta = await getSyncTokenMeta(uid);
     return NextResponse.json({ ok: true, ...meta }, { headers: corsHeaders });
   } catch (err) {

@@ -370,4 +370,44 @@ describe('Dashboard Corporate Assistant & Zero-Leakage Per-User Isolation', () =
     expect(transcribeRoute).toContain('whisper-large-v3-turbo');
     expect(transcribeRoute).toContain('verifyAuthToken');
   });
+
+  it('recupera 400 tool_use_failed de YGT_ACTION, deja la tarea sin subfaceta en el buzón de notificaciones y permite ver la clave sin rotarla', async () => {
+    const {
+      generateAndStoreSyncToken,
+      revealExistingSyncToken,
+      resolveUidFromSyncToken,
+    } = await import('../../lib/campus/storage');
+
+    // 1. Ver clave activa sin rotarla (mismo hash/validación sigue funcionando)
+    const created = await generateAndStoreSyncToken(UID_ALPHA);
+    const revealed = await revealExistingSyncToken(UID_ALPHA);
+    expect(revealed.hasToken).toBe(true);
+    expect(revealed.canReveal).toBe(true);
+    expect(revealed.token).toBe(created.token);
+    expect(await resolveUidFromSyncToken(revealed.token)).toBe(UID_ALPHA);
+    expect((await revealExistingSyncToken('uid_sin_token')).token).toBeNull();
+
+    // 2. Error 400 tool_use_failed cuando el modelo llama a YGT_ACTION como tool y no existe la subfaceta
+    const toolUseErr = new Error(
+      '400 {"error":{"message":"Tool choice is none, but model called a tool","type":"invalid_request_error","code":"tool_use_failed","failed_generation":"{\\"name\\": \\"YGT_ACTION\\", \\"arguments\\": {\\"type\\":\\"create_task\\",\\"title\\":\\"Visita al dentista\\",\\"description\\":\\"Cita con el dentista\\",\\"dueDate\\":\\"2026-12-04\\",\\"startTime\\":\\"16:00\\",\\"endTime\\":\\"22:00\\",\\"status\\":\\"pending\\",\\"matchedFacetName\\":\\"\\",\\"matchedSubfacetName\\":\\"\\",\\"suggestedNewFacet\\":\\"salud\\",\\"suggestedNewSubfacet\\":\\"dentista\\",\\"reason\\":\\"No existe dimensión ni subfaceta para salud\\"}}"}}'
+    );
+    const mockToolFail = vi.fn().mockRejectedValue(toolUseErr);
+
+    const res = await askDashboardAssistant({
+      uid: UID_ALPHA,
+      message: 'añademe el 4 de diciembre visita al dentista de 4 a 10',
+      useAdmin: false,
+      now: new Date('2026-11-23T11:00:00+01:00'),
+      groqClient: { chat: { completions: { create: mockToolFail } } },
+    });
+
+    expect(res.ok).toBe(true);
+    expect(res.actions).toHaveLength(1);
+    expect(res.actions[0].matchedFacet).toBe(false);
+    expect(res.actions[0].needsFacetInbox).toBe(true);
+    expect(res.actions[0].task?.title).toBe('Visita al dentista');
+    expect(res.actions[0].task?.readState).toBe('por_leer');
+    expect(res.actions[0].suggestion?.name).toBe('salud');
+    expect(res.actions[0].suggestion?.subfacetName).toBe('dentista');
+  });
 });

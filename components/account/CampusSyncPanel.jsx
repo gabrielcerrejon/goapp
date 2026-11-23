@@ -206,6 +206,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
   const {
     getCampusSyncStatus,
     generateCampusSyncToken,
+    revealCampusSyncToken,
     updateCampusSyncSettings,
     reevaluateCampusTasks,
     pushCampusTasksToGoogleCalendar,
@@ -220,6 +221,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
   const [loading, setLoading] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [generatingToken, setGeneratingToken] = useState(false);
+  const [revealingToken, setRevealingToken] = useState(false);
   const [freshToken, setFreshToken] = useState("");
   const [setupOpen, setSetupOpen] = useState(false);
   const [calendarAuthError, setCalendarAuthError] = useState("");
@@ -438,6 +440,28 @@ export default function CampusSyncPanel({ variant = "full" }) {
       toast.error(err?.message || "No se pudo generar el token.");
     } finally {
       setGeneratingToken(false);
+    }
+  };
+
+  const handleRevealToken = async () => {
+    if (freshToken) {
+      setFreshToken("");
+      return;
+    }
+    setRevealingToken(true);
+    try {
+      const res = await revealCampusSyncToken();
+      if (res?.token) {
+        setFreshToken(res.token);
+      } else {
+        toast.error(
+          "Esta clave antigua se guardó sin copia recuperable. Pulsa «Rotar» una última vez para poder verla siempre sin volver a rotar."
+        );
+      }
+    } catch (err) {
+      toast.error(err?.message || "No se pudo mostrar la clave actual.");
+    } finally {
+      setRevealingToken(false);
     }
   };
 
@@ -1245,16 +1269,29 @@ export default function CampusSyncPanel({ variant = "full" }) {
               </div>
 
               <div className="p-3 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/70 dark:border-white/10 space-y-2">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-500">
                     2. Token de vinculación
                   </span>
                   <div className="flex items-center gap-1.5">
                     {freshToken && <CopyFieldButton value={freshToken} label="Copiar token" />}
+                    {campusData?.tokenMeta?.hasToken && (
+                      <button
+                        type="button"
+                        onClick={handleRevealToken}
+                        disabled={revealingToken || generatingToken}
+                        className="ygt-glass-btn min-h-[28px] px-2.5 py-1 rounded-full text-[11px] font-heading font-bold uppercase tracking-wider inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      >
+                        {freshToken ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                        <span>
+                          {revealingToken ? "Cargando..." : freshToken ? "Ocultar" : "Ver clave"}
+                        </span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={handleGenerateToken}
-                      disabled={generatingToken}
+                      disabled={generatingToken || revealingToken}
                       className="min-h-[28px] px-3 py-1 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 text-[11px] font-heading font-bold uppercase tracking-wider active:scale-[0.98] disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
                     >
                       <KeyRound className="w-3 h-3" />
@@ -1271,7 +1308,7 @@ export default function CampusSyncPanel({ variant = "full" }) {
                 <code className="block font-mono text-[11px] text-neutral-900 dark:text-neutral-100 break-all">
                   {freshToken ||
                     (campusData?.tokenMeta?.hasToken
-                      ? `Token activo (${campusData.tokenMeta.tokenPrefix}) — pulsa Rotar si necesitas copiar uno nuevo`
+                      ? `Token activo (${campusData.tokenMeta.tokenPrefix}) — pulsa «Ver clave» para mostrarla sin rotar`
                       : "Pulsa Generar para obtener tu token privado")}
                 </code>
               </div>

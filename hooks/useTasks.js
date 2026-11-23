@@ -860,6 +860,21 @@ export default function useTasks() {
     return data;
   }, [uid, getFirebaseAuthHeaders]);
 
+  const revealCampusSyncToken = useCallback(async () => {
+    if (!uid) throw new Error('Usuario no autenticado.');
+    const headers = await getFirebaseAuthHeaders();
+    const res = await fetch('/api/campus/token?reveal=1', {
+      method: 'GET',
+      headers,
+      cache: 'no-store',
+    });
+    const data = await res.json();
+    if (!res.ok || !data?.ok) {
+      throw new Error(data?.error || 'No se pudo obtener la clave activa de Campus Sync');
+    }
+    return data;
+  }, [uid, getFirebaseAuthHeaders]);
+
   /**
    * Añade o actualiza en Google Calendar las tareas evaluadas sin duplicar.
    */
@@ -1069,6 +1084,7 @@ export default function useTasks() {
     saveCalendarConfig,
     getCampusSyncStatus,
     generateCampusSyncToken,
+    revealCampusSyncToken,
     updateCampusSyncSettings,
     reevaluateCampusTasks,
     pushCampusTasksToGoogleCalendar,
