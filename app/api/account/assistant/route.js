@@ -92,7 +92,7 @@ export async function POST(request) {
       ? 'No se pudo conectar con los datos de tu cuenta en este momento. Inténtalo de nuevo en unos segundos.'
       : rawMessage || 'No se pudo procesar tu consulta.';
 
-    const status = isValidation ? 400 : 500;
+    const status = err?.status === 429 ? 429 : isValidation ? 400 : 500;
     return NextResponse.json(
       { ok: false, error: safeMessage },
       { status, headers: PRIVATE_NO_STORE_HEADERS }

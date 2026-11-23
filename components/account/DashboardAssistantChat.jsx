@@ -142,6 +142,7 @@ export default function DashboardAssistantChat({ displayName = "" }) {
   }, []);
 
   const initializedUidRef = useRef(null);
+  const sendingRef = useRef(false);
   const threadEndRef = useRef(null);
   const inputRef = useRef(null);
   const recognitionRef = useRef(null);
@@ -299,7 +300,8 @@ export default function DashboardAssistantChat({ displayName = "" }) {
   const sendMessage = useCallback(
     async (rawPrompt) => {
       const text = String(rawPrompt ?? inputValue).trim();
-      if (!text || isSending || !uid) return;
+      if (!text || isSending || sendingRef.current || !uid) return;
+      sendingRef.current = true;
 
       const userTurn = {
         id: `u_${Date.now()}`,
@@ -307,8 +309,11 @@ export default function DashboardAssistantChat({ displayName = "" }) {
         content: text,
       };
       const historySnapshot = messages
-        .slice(-8)
-        .map((m) => ({ role: m.role, content: m.content }));
+        .slice(-4)
+        .map((m) => ({
+          role: m.role,
+          content: String(m.content || "").slice(0, 400),
+        }));
 
       setMessages((prev) => [...prev, userTurn]);
       setInputValue("");
@@ -408,6 +413,7 @@ export default function DashboardAssistantChat({ displayName = "" }) {
       } catch (err) {
         setErrorMsg(err?.message || "No se pudo completar la consulta.");
       } finally {
+        sendingRef.current = false;
         setIsSending(false);
       }
     },

@@ -308,4 +308,42 @@ describe('Dashboard Corporate Assistant & Zero-Leakage Per-User Isolation', () =
     expect(swimTask.needsFacetInbox).toBe(true);
     expect(swimTask.facetSuggestion?.name).toBe('Deporte y Salud');
   });
+
+  it('compacta el prompt debajo del límite TPM (8000) omitiendo detalles pesados de Moodle y maneja 413/429', async () => {
+    for (let i = 0; i < 20; i++) {
+      devAdapter.setDoc(`campusEvaluatedTasks_${UID_ALPHA}`, `k_heavy_${i}`, {
+        taskKey: `k_heavy_${i}`,
+        title: `Entrega pesada número ${i} con texto muy largo`,
+        courseShort: `ASIG-${i}`,
+        dueIso: '2026-11-29T23:59:00+01:00',
+        status: 'pendiente',
+        isDeliverable: true,
+        isSubmitted: false,
+        isPastDue: false,
+        audience: 'student',
+        isFacultyInternal: false,
+        description: 'X'.repeat(1200),
+        url: `https://aulavirtual.example.edu/mod/assign/view.php?id=${10000 + i}&token=${'y'.repeat(120)}`,
+        teachers: [{ name: 'Profesor Larga Lista Uno' }, { name: 'Profesor Dos' }],
+      });
+    }
+
+    const ctxHeavy = await fetchScopedUserDashboardContext(UID_ALPHA, { useAdmin: false });
+    const prompt = buildAssistantSystemPrompt(ctxHeavy);
+
+    // Stripped UI-only heavy fields from the LLM prompt, keeping serialized JSON comfortably bounded
+    expect(prompt.length).toBeLessThan(9500);
+    expect(prompt).not.toContain('aulavirtual.example.edu');
+    expect(prompt).not.toContain('Profesor Larga Lista Uno');
+
+    const mock413 = vi.fn().mockRejectedValue(new Error('413 {"error":{"code":"rate_limit_exceeded"}}'));
+    await expect(
+      askDashboardAssistant({
+        uid: UID_ALPHA,
+        message: '¿Qué entregas tengo?',
+        useAdmin: false,
+        groqClient: { chat: { completions: { create: mock413 } } },
+      })
+    ).rejects.toThrow(/demasiados datos o consultas/i);
+  });
 });
