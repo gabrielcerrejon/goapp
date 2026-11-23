@@ -11,6 +11,7 @@ import {
   Layers,
   Calendar,
   Camera,
+  Ear,
   Timer,
   User,
   LogOut,
@@ -44,6 +45,7 @@ export default function AccountTopNav() {
   const isCalendarActive = pathname?.includes("/account/calendar");
   const isMomentsActive = pathname?.includes("/account/moments");
   const isLockInActive = pathname?.includes("/account/lock-in");
+  const isEarActive = pathname?.includes("/account/ear");
   const isProfileActive = pathname?.includes("/account/profile");
 
   const activeModuleId = isFacetsActive
@@ -54,6 +56,8 @@ export default function AccountTopNav() {
     ? "moments"
     : isLockInActive
     ? "lockin"
+    : isEarActive
+    ? "ear"
     : isOverviewActive
     ? "overview"
     : null;
@@ -107,6 +111,8 @@ export default function AccountTopNav() {
 
   const activeMobileTitle = isProfileActive
     ? "Perfil"
+    : isEarActive
+    ? "Ear"
     : isLockInActive
     ? "Lock in"
     : isMomentsActive
@@ -157,6 +163,14 @@ export default function AccountTopNav() {
       href: `/${locale}/account/lock-in`,
       icon: Timer,
       active: isLockInActive,
+    },
+    {
+      id: "ear",
+      label: "Ear",
+      desc: "Escucha continua y transcripción .txt",
+      href: `/${locale}/account/ear`,
+      icon: Ear,
+      active: isEarActive,
     },
   ];
 
