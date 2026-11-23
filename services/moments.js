@@ -43,8 +43,8 @@ function slotId(monthKey, slot) {
   return `${monthKey}_${String(slot).padStart(2, '0')}`;
 }
 
-function photoPathFor(uid, momentId) {
-  return `users/${uid}/moments/${momentId}.jpg`;
+function photoPathFor(uid, momentId, ext = 'webp') {
+  return `users/${uid}/moments/${momentId}.${ext}`;
 }
 
 function pickFreeSlotId(monthKey, usedIds) {
@@ -367,7 +367,7 @@ export async function createMoment(uid, momentData) {
     }
   }
 
-  const moment = { ...base, id, photoPath };
+  let moment = { ...base, id, photoPath };
   try {
     await withTimeout(
       setDoc(doc(db, 'users', uid, 'moments', id), moment),
@@ -375,6 +375,25 @@ export async function createMoment(uid, momentData) {
       'No se pudo guardar el registro de la foto.'
     );
   } catch (err) {
+    const errMsg = String(err?.code || err?.message || '').toLowerCase();
+    const isPermDenied = errMsg.includes('permission-denied') || errMsg.includes('insufficient permissions');
+    if (isPermDenied && photoPath.endsWith('.webp')) {
+      const legacyPath = photoPathFor(uid, id, 'jpg');
+      const cachedPreview = photoUrlCache.get(photoPath);
+      if (cachedPreview) photoUrlCache.set(legacyPath, cachedPreview);
+      moment = { ...base, id, photoPath: legacyPath };
+      try {
+        await withTimeout(
+          setDoc(doc(db, 'users', uid, 'moments', id), moment),
+          15000,
+          'No se pudo guardar el registro de la foto.'
+        );
+        return moment;
+      } catch (retryErr) {
+        await deletePhotoObject(photoPath);
+        throw retryErr;
+      }
+    }
     if (photoPath) await deletePhotoObject(photoPath);
     throw err;
   }

@@ -16,7 +16,7 @@ async function convertToWebp(inputBuffer, originalMime) {
     const webpBuffer = await sharp(inputBuffer)
       .rotate()
       .resize(1280, 1280, { fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 82 })
+      .webp({ quality: 80, effort: 5 })
       .toBuffer();
     return { buffer: webpBuffer, contentType: 'image/webp' };
   } catch {
@@ -81,7 +81,7 @@ export async function POST(request) {
     const { buffer: finalBuffer, contentType } = await convertToWebp(rawBuffer, file.type);
     const base64Text = finalBuffer.toString('base64');
     const chunks = splitIntoChunks(base64Text, CHUNK_CHAR_SIZE);
-    const photoPath = `users/${uid}/moments/${momentId}.jpg`;
+    const photoPath = `users/${uid}/moments/${momentId}.webp`;
 
     const photoDocRef = adminDB
       .collection('users')

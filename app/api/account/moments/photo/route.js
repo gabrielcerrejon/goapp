@@ -15,10 +15,14 @@ function parseAuthorizedMomentPath(uid, photoPath) {
     return { error: 'Acceso denegado a este recurso', status: 403 };
   }
   const fileName = photoPath.slice(expectedPrefix.length);
-  if (!fileName.endsWith('.jpg') || fileName.includes('/') || fileName.includes('..')) {
+  if (fileName.includes('/') || fileName.includes('..')) {
     return { error: 'Ruta de foto no válida', status: 400 };
   }
-  const momentId = fileName.slice(0, -4);
+  const extMatch = fileName.match(/\.(webp|jpg)$/);
+  if (!extMatch) {
+    return { error: 'Ruta de foto no válida', status: 400 };
+  }
+  const momentId = fileName.slice(0, -extMatch[0].length);
   if (!MOMENT_ID_REGEX.test(momentId)) {
     return { error: 'ID de momento no válido', status: 400 };
   }
@@ -26,7 +30,7 @@ function parseAuthorizedMomentPath(uid, photoPath) {
 }
 
 /**
- * GET /api/account/moments/photo?path=users/{uid}/moments/{momentId}.jpg
+ * GET /api/account/moments/photo?path=users/{uid}/moments/{momentId}.webp
  * Reconstruye la imagen WebP desde los fragmentos de texto plano en Cloud Firestore
  * (`users/{uid}/moments_photos/{momentId}/chunks/*`) de forma autenticada.
  */
