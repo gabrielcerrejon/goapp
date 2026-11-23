@@ -154,13 +154,13 @@ export default function Header({ isMobileViewport = false, isEditMode = false })
 
             <span className={`${isMobileViewport ? "!hidden" : "hidden md:inline-block"} w-px h-3.5 bg-black/10 dark:bg-white/15`} aria-hidden="true" />
 
-            {/* Botón Iniciar Sesión (Reemplaza icono de perfil antes de autenticarse) */}
+            {/* Botón Iniciar Sesión / Mi Panel */}
             <Link
-              href="/login?redirect=/account"
+              href={user ? "/account" : "/login?redirect=/account"}
               onClick={isEditMode ? (e) => e.preventDefault() : undefined}
               className="group relative inline-flex items-center gap-2 px-4 sm:px-5 py-2 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 font-heading font-bold text-[11px] sm:text-xs uppercase tracking-wider hover:opacity-90 active:scale-[0.98] transition-all duration-200 corux-tactile"
             >
-              <span>{t('login', 'Iniciar Sesión')}</span>
+              <span>{user ? t('dashboard', 'Mi Panel') : t('login', 'Iniciar Sesión')}</span>
               <ArrowUpRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
             </Link>
 
@@ -273,14 +273,14 @@ export default function Header({ isMobileViewport = false, isEditMode = false })
             </button>
           </div>
 
-          {/* Botón Iniciar Sesión */}
+          {/* Botón Iniciar Sesión / Mi Panel */}
           <div className="pt-2">
             <Link 
-              href="/login?redirect=/account" 
+              href={user ? "/account" : "/login?redirect=/account"} 
               onClick={() => setMobileMenuOpen(false)} 
               className="group flex items-center justify-between px-4 py-3 rounded-xl bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 hover:opacity-90 font-heading tracking-wide font-bold uppercase transition-all text-xs corux-tactile"
             >
-              <span>{t('login', 'Iniciar Sesión')}</span>
+              <span>{user ? t('dashboard', 'Mi Panel') : t('login', 'Iniciar Sesión')}</span>
               <ArrowUpRight className="w-3.5 h-3.5 opacity-80 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
             </Link>
           </div>

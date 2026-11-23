@@ -194,13 +194,13 @@ export default function AccountTopNav() {
           - Sin botón web de "Inicio"
          ═══════════════════════════════════════════════════════════════════════ */}
       <header className="hidden md:block w-full border-b border-neutral-200/80 dark:border-white/10 bg-white/85 dark:bg-neutral-950/85 backdrop-blur-xl sticky top-0 z-40 transition-colors duration-200">
-        <div className="w-full max-w-[1440px] mx-auto px-6 lg:px-10 h-[72px] flex items-center justify-between gap-6">
-          {/* Izquierda: Identidad del Punto de Foco */}
+        <div className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 h-[72px] flex items-center justify-between gap-6">
+          {/* Izquierda: Identidad del Punto de Foco (abre la pantalla principal incluso con sesión iniciada) */}
           <Link
-            href={`/${locale}/account`}
+            href={`/${locale}?home=1`}
             className="flex items-center gap-3 shrink-0 group focus:outline-none active:scale-[0.98]"
             style={{ transition: "transform 160ms var(--ease-out)" }}
-            aria-label="Resumen de YOU GOT THIS"
+            aria-label="Ir a la pantalla principal de YOU GOT THIS"
           >
             <BrandFlatDot size={18} className="w-4 h-4 sm:w-5 sm:h-5" />
             <span className="font-heading font-black text-base tracking-[-0.03em] uppercase text-neutral-950 dark:text-white">
@@ -316,7 +316,8 @@ export default function AccountTopNav() {
         <div className="w-full px-3 h-14 flex items-center justify-between">
           {/* Izquierda: Punto de foco + Título del módulo activo de la app */}
           <Link
-            href={`/${locale}/account`}
+            href={`/${locale}?home=1`}
+            aria-label="Ir a la pantalla principal de YOU GOT THIS"
             className="flex items-center gap-2.5 pl-1 min-w-0 min-h-[44px] focus:outline-none active:scale-[0.98]"
             style={{ transition: "transform 160ms var(--ease-out)" }}
           >
@@ -406,12 +407,16 @@ export default function AccountTopNav() {
         <div className="rounded-[calc(1.5rem-0.375rem)] bg-white dark:bg-neutral-950 p-4 space-y-4 max-h-[calc(100dvh-5.5rem)] overflow-y-auto">
           {/* Identidad YOU GOT THIS + Usuario */}
           <div className="flex items-center justify-between pb-3 border-b border-neutral-200/70 dark:border-white/10">
-            <div className="flex items-center gap-2.5">
+            <Link
+              href={`/${locale}?home=1`}
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center gap-2.5 focus:outline-none active:scale-[0.98]"
+            >
               <BrandFlatDot size={14} className="w-3.5 h-3.5" />
               <span className="font-heading font-black text-xs tracking-[-0.02em] uppercase text-neutral-950 dark:text-white">
                 YOU GOT THIS
               </span>
-            </div>
+            </Link>
             <span className="text-[11px] font-sans text-neutral-500 truncate max-w-[140px]">
               {userData?.firstName || user?.displayName || user?.email}
             </span>

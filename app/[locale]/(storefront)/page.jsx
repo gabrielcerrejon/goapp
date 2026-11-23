@@ -69,9 +69,16 @@ export default function HomePage() {
   const mainSections = totalSlides > 1 ? effectivePageData.sections.slice(0, -1) : [];
   const lastSection = effectivePageData.sections[totalSlides - 1];
 
-  // When authenticated, immediately transition into the App Interface
+  const [allowLandingForUser, setAllowLandingForUser] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('home') === '1';
+  });
+
   useEffect(() => {
-    if (!authLoading && user) {
+    if (typeof window === 'undefined') return;
+    const isExplicitHome = new URLSearchParams(window.location.search).get('home') === '1';
+    setAllowLandingForUser(isExplicitHome);
+    if (!authLoading && user && !isExplicitHome) {
       router.replace(`/${locale || 'es-ES'}/account`);
     }
   }, [authLoading, user, router, locale]);
@@ -408,13 +415,17 @@ export default function HomePage() {
     };
   }, [goToSlide, locale, totalSlides]);
 
-  if (user) {
+  if (user && !allowLandingForUser) {
     return (
       <div className="w-full h-[calc(100dvh-4rem)] sm:h-[calc(100dvh-5rem)] flex items-center justify-center bg-background">
-        <div className="flex items-center gap-3 animate-pulse">
-          <BrandFlatDot size={20} className="w-5 h-5" />
+        <div className="flex items-center gap-3">
           <span className="font-heading font-black text-base tracking-[-0.03em] uppercase text-neutral-950 dark:text-white">
             YOU GOT THIS
+          </span>
+          <span className="inline-flex flex-col items-center">
+            <span className="ygt-elastic-ball inline-block">
+              <BrandFlatDot size={18} interactive={false} className="w-4 h-4" />
+            </span>
           </span>
         </div>
       </div>

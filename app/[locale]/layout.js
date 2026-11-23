@@ -31,6 +31,7 @@ import CookieSettingsModal from "@/components/cookies/CookieSettingsModal";
 import FlyToCartOverlay from "@/components/motion/FlyToCartOverlay";
 import AdminCartBlockedModal from "@/components/admin/AdminCartBlockedModal";
 import NavigationProgressBar from "@/components/shared/NavigationProgressBar";
+import BrandRouteLoader from "@/components/shared/BrandRouteLoader";
 import VariableFontReactiveController from "@/components/motion/VariableFontReactiveController";
 import MicroInteractionsController from "@/components/motion/MicroInteractionsController";
 import LazyFloatingChatbot from '@/chatbot-module/components/LazyFloatingChatbot';
@@ -329,6 +330,7 @@ export default async function RootLayout({ children, params }) {
       </head>
       <body className="antialiased bg-background text-foreground w-full min-w-full min-h-screen overflow-x-hidden">
         <Suspense fallback={null}><NavigationProgressBar /></Suspense>
+        <Suspense fallback={null}><BrandRouteLoader /></Suspense>
         <NextIntlClientProvider locale={locale} messages={messages}>
         <StoreConfigProvider initialConfig={initialStoreConfig}>
         <CookieConsentProvider>

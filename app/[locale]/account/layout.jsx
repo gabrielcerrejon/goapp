@@ -26,8 +26,8 @@ export default function AccountLayout({ children }) {
     return (
       <div className="flex w-full min-h-screen bg-gradient-to-br from-neutral-50 via-white to-neutral-100 dark:from-[#050811] dark:via-[#070B14] dark:to-[#0A1020] flex-col">
         <AccountTopNav />
-        <main className="w-full flex-1 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="w-full max-w-4xl mx-auto bg-white/65 dark:bg-white/[0.03] backdrop-blur-2xl p-6 sm:p-8 rounded-2xl border border-black/[0.06] dark:border-white/[0.08] space-y-4 animate-pulse">
+        <main className="w-full flex-1 px-4 sm:px-6 lg:px-10 xl:px-12 py-6">
+          <div className="w-full bg-white/65 dark:bg-white/[0.03] backdrop-blur-2xl p-6 sm:p-8 rounded-xl border border-black/[0.06] dark:border-white/[0.08] space-y-4 animate-pulse">
             <div className="h-7 w-48 bg-neutral-200 dark:bg-white/10 rounded-md" />
             <div className="h-14 w-full bg-neutral-100 dark:bg-white/5 rounded-md" />
             <div className="grid grid-cols-2 gap-4">
@@ -50,7 +50,7 @@ export default function AccountLayout({ children }) {
       <AutoMobilePushInitializer />
       <div className="ygt-interactive-typography flex w-full min-h-screen bg-gradient-to-br from-neutral-50 via-white to-neutral-100 dark:from-[#050811] dark:via-[#070B14] dark:to-[#0A1020] flex-col">
         <AccountTopNav />
-        <main className="w-full flex-1 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <main className="w-full flex-1 px-4 sm:px-6 lg:px-10 xl:px-12 py-6">
           {children}
         </main>
       </div>

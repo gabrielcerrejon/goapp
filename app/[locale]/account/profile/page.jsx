@@ -34,20 +34,20 @@ export default function ProfilePage() {
 
   if (isLoading && !userData && !user) {
     return (
-      <div className="w-full max-w-4xl mx-auto bg-white/80 dark:bg-neutral-900/60 backdrop-blur-xl p-6 sm:p-10 shadow-sm border border-neutral-200/80 dark:border-white/10 rounded-3xl animate-pulse space-y-6">
+      <div className="w-full bg-white/80 dark:bg-neutral-900/60 backdrop-blur-xl p-6 sm:p-8 shadow-xs border border-neutral-200/80 dark:border-white/10 rounded-xl animate-pulse space-y-6">
         <div className="h-7 w-48 bg-neutral-200 dark:bg-white/10 rounded-md" />
-        <div className="h-20 w-full bg-neutral-100 dark:bg-white/5 rounded-2xl" />
-        <div className="h-10 w-full bg-neutral-100 dark:bg-white/5 rounded-xl" />
+        <div className="h-20 w-full bg-neutral-100 dark:bg-white/5 rounded-xl" />
+        <div className="h-10 w-full bg-neutral-100 dark:bg-white/5 rounded-lg" />
         <div className="grid grid-cols-2 gap-4">
-          <div className="h-10 bg-neutral-100 dark:bg-white/5 rounded-xl" />
-          <div className="h-10 bg-neutral-100 dark:bg-white/5 rounded-xl" />
+          <div className="h-10 bg-neutral-100 dark:bg-white/5 rounded-lg" />
+          <div className="h-10 bg-neutral-100 dark:bg-white/5 rounded-lg" />
         </div>
       </div>
     );
   }
 
   return (
-    <div className="w-full max-w-4xl mx-auto bg-white/80 dark:bg-neutral-900/60 backdrop-blur-xl p-6 sm:p-10 shadow-sm border border-neutral-200/80 dark:border-white/10 rounded-3xl">
+    <div className="w-full bg-white/80 dark:bg-neutral-900/60 backdrop-blur-xl p-6 sm:p-8 shadow-xs border border-neutral-200/80 dark:border-white/10 rounded-xl">
       <div className="mb-6 sm:mb-8 pb-5 border-b border-neutral-200/80 dark:border-white/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div>
           <h1 className="text-xl sm:text-2xl font-heading font-black tracking-tight text-neutral-900 dark:text-white uppercase">

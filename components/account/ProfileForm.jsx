@@ -277,7 +277,7 @@ export default function ProfileForm({ user: propUser, initialData, onSubmit }) {
 
   return (
     <>
-      <form onSubmit={handleSubmitInternal} className="max-w-xl space-y-6">
+      <form onSubmit={handleSubmitInternal} className="w-full max-w-4xl space-y-6">
         {/* Sección: Foto de Perfil */}
         <div className="p-4 sm:p-5 rounded-2xl bg-black/[0.02] dark:bg-white/[0.03] backdrop-blur-xl border border-black/[0.06] dark:border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-4 font-sans">
           <input
