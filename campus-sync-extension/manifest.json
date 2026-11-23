@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Campus Sync — YOU GOT THIS",
   "short_name": "Campus Sync",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Extrae notificaciones, tareas, asignaturas, profesores y fechas límite de aulas virtuales Moodle de Madrid y los sincroniza con YOU GOT THIS (goapp) y Google Calendar.",
   "icons": {
     "16": "icons/icon-16.png",
@@ -27,7 +27,9 @@
     "https://*.comillas.edu/*",
     "http://localhost:3000/*",
     "http://127.0.0.1:3000/*",
-    "https://*.vercel.app/*"
+    "https://*.vercel.app/*",
+    "https://yougotthis.app/*",
+    "https://*.yougotthis.app/*"
   ],
   "optional_host_permissions": [
     "https://*/*"
@@ -67,7 +69,9 @@
       "matches": [
         "http://localhost:3000/*",
         "http://127.0.0.1:3000/*",
-        "https://*.vercel.app/*"
+        "https://*.vercel.app/*",
+        "https://yougotthis.app/*",
+        "https://*.yougotthis.app/*"
       ],
       "js": [
         "content/campus-sync-bridge.js"

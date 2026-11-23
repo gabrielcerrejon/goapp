@@ -9,7 +9,6 @@ const els = {
   inputCustomUrl: document.getElementById('input-custom-url'),
   btnSaveCustom: document.getElementById('btn-save-custom'),
   goappDetails: document.getElementById('goapp-details'),
-  inputApiUrl: document.getElementById('input-api-url'),
   inputSyncToken: document.getElementById('input-sync-token'),
   btnSaveGoapp: document.getElementById('btn-save-goapp'),
   authBanner: document.getElementById('auth-banner'),
@@ -159,9 +158,6 @@ async function refreshUI() {
     els.inputCustomUrl.value = settings.customBaseUrl || '';
   }
   els.customUrlRow.classList.toggle('hidden', els.selectUniversity.value !== 'custom');
-  if (document.activeElement !== els.inputApiUrl) {
-    els.inputApiUrl.value = settings.apiBaseUrl || 'http://localhost:3000';
-  }
   if (document.activeElement !== els.inputSyncToken) {
     els.inputSyncToken.value = settings.syncToken || '';
   }
@@ -290,30 +286,10 @@ els.btnSaveCustom.addEventListener('click', async () => {
 });
 
 els.btnSaveGoapp.addEventListener('click', async () => {
-  const apiBaseUrl = (els.inputApiUrl.value.trim() || 'http://localhost:3000').replace(/\/+$/, '');
   const syncToken = els.inputSyncToken.value.trim();
-  let originPattern = '';
-  try {
-    const parsed = new URL(apiBaseUrl);
-    originPattern = `${parsed.origin}/*`;
-  } catch {
-    els.errorBanner.classList.remove('hidden');
-    els.errorText.textContent = 'URL de goapp inválida (ej. http://localhost:3000 o https://tu-app.vercel.app).';
-    return;
-  }
-
-  if (originPattern.startsWith('https://')) {
-    const granted = await chrome.permissions.request({ origins: [originPattern] });
-    if (!granted) {
-      els.errorBanner.classList.remove('hidden');
-      els.errorText.textContent = 'Permiso denegado para conectar con ese dominio de goapp.';
-      return;
-    }
-  }
-
   await chrome.runtime.sendMessage({
     type: 'UPDATE_SETTINGS',
-    settings: { apiBaseUrl, syncToken }
+    settings: { syncToken }
   });
   els.errorBanner.classList.add('hidden');
   els.goappDetails.open = false;

@@ -226,7 +226,6 @@ export default function CampusSyncPanel({ variant = "full" }) {
   const [setupOpen, setSetupOpen] = useState(false);
   const [calendarAuthError, setCalendarAuthError] = useState("");
   const [connectingCalendar, setConnectingCalendar] = useState(false);
-  const [appOrigin, setAppOrigin] = useState("http://localhost:3000");
 
   const [confidentialOpen, setConfidentialOpen] = useState(false);
   const [confidentialUnlocked, setConfidentialUnlocked] = useState(false);
@@ -247,12 +246,6 @@ export default function CampusSyncPanel({ variant = "full" }) {
       ...prev,
       [taskKey]: !prev[taskKey],
     }));
-  }, []);
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      setAppOrigin(window.location.origin);
-    }
   }, []);
 
   const loadStatus = useCallback(
@@ -1255,63 +1248,54 @@ export default function CampusSyncPanel({ variant = "full" }) {
           </summary>
 
           <div className="pt-4 space-y-4 text-xs font-sans text-neutral-600 dark:text-neutral-300">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div className="p-3 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/70 dark:border-white/10 space-y-2">
-                <div className="flex items-center justify-between gap-2">
+            <div className="p-3 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/70 dark:border-white/10 space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="space-y-0.5">
                   <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-500">
-                    1. URL de tu instancia goapp
+                    Token de vinculación
                   </span>
-                  <CopyFieldButton value={appOrigin} label="Copiar URL de goapp" />
+                  <p className="text-[11px] text-neutral-400">
+                    La extensión se conecta automáticamente con esta app; solo pega este token.
+                  </p>
                 </div>
-                <code className="block font-mono text-[11px] text-neutral-900 dark:text-neutral-100 break-all">
-                  {appOrigin}
-                </code>
-              </div>
-
-              <div className="p-3 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/70 dark:border-white/10 space-y-2">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-500">
-                    2. Token de vinculación
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    {freshToken && <CopyFieldButton value={freshToken} label="Copiar token" />}
-                    {campusData?.tokenMeta?.hasToken && (
-                      <button
-                        type="button"
-                        onClick={handleRevealToken}
-                        disabled={revealingToken || generatingToken}
-                        className="ygt-glass-btn min-h-[28px] px-2.5 py-1 rounded-full text-[11px] font-heading font-bold uppercase tracking-wider inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                      >
-                        {freshToken ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                        <span>
-                          {revealingToken ? "Cargando..." : freshToken ? "Ocultar" : "Ver clave"}
-                        </span>
-                      </button>
-                    )}
+                <div className="flex items-center gap-1.5">
+                  {freshToken && <CopyFieldButton value={freshToken} label="Copiar token" />}
+                  {campusData?.tokenMeta?.hasToken && (
                     <button
                       type="button"
-                      onClick={handleGenerateToken}
-                      disabled={generatingToken || revealingToken}
-                      className="min-h-[28px] px-3 py-1 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 text-[11px] font-heading font-bold uppercase tracking-wider active:scale-[0.98] disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
+                      onClick={handleRevealToken}
+                      disabled={revealingToken || generatingToken}
+                      className="ygt-glass-btn min-h-[28px] px-2.5 py-1 rounded-full text-[11px] font-heading font-bold uppercase tracking-wider inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                     >
-                      <KeyRound className="w-3 h-3" />
+                      {freshToken ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
                       <span>
-                        {generatingToken
-                          ? "Generando..."
-                          : campusData?.tokenMeta?.hasToken
-                          ? "Rotar"
-                          : "Generar"}
+                        {revealingToken ? "Cargando..." : freshToken ? "Ocultar" : "Ver clave"}
                       </span>
                     </button>
-                  </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleGenerateToken}
+                    disabled={generatingToken || revealingToken}
+                    className="min-h-[28px] px-3 py-1 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 text-[11px] font-heading font-bold uppercase tracking-wider active:scale-[0.98] disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <KeyRound className="w-3 h-3" />
+                    <span>
+                      {generatingToken
+                        ? "Generando..."
+                        : campusData?.tokenMeta?.hasToken
+                        ? "Rotar"
+                        : "Generar"}
+                    </span>
+                  </button>
                 </div>
-                <code className="block font-mono text-[11px] text-neutral-900 dark:text-neutral-100 break-all">
-                  {freshToken ||
-                    (campusData?.tokenMeta?.hasToken
-                      ? `Token activo (${campusData.tokenMeta.tokenPrefix}) — pulsa «Ver clave» para mostrarla sin rotar`
-                      : "Pulsa Generar para obtener tu token privado")}
-                </code>
               </div>
+              <code className="block font-mono text-[11px] text-neutral-900 dark:text-neutral-100 break-all">
+                {freshToken ||
+                  (campusData?.tokenMeta?.hasToken
+                    ? `Token activo (${campusData.tokenMeta.tokenPrefix}) — pulsa «Ver clave» para mostrarla sin rotar`
+                    : "Pulsa Generar para obtener tu token privado")}
+              </code>
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">

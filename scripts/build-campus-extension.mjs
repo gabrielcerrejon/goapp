@@ -44,13 +44,41 @@ function collectFiles(dir, base = dir) {
   return out.sort((a, b) => a.relPath.localeCompare(b.relPath));
 }
 
-function buildZipBuffer(files) {
+function resolveBuildAppBaseUrl() {
+  const candidates = [
+    process.env.NEXT_PUBLIC_SITE_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.replace(/^https?:\/\//, '')}`
+      : '',
+    process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL.replace(/^https?:\/\//, '')}`
+      : '',
+  ];
+  for (const raw of candidates) {
+    const trimmed = String(raw || '').trim().replace(/\/+$/, '');
+    if (!trimmed) continue;
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.origin;
+      }
+    } catch {
+      // ignore invalid env value
+    }
+  }
+  return null;
+}
+
+function buildZipBuffer(files, overrides = {}) {
   const localParts = [];
   const centralParts = [];
   let offset = 0;
 
   for (const f of files) {
-    const raw = fs.readFileSync(f.fullPath);
+    const raw =
+      overrides[f.relPath] !== undefined
+        ? Buffer.from(overrides[f.relPath], 'utf8')
+        : fs.readFileSync(f.fullPath);
     const compressed = zlib.deflateRawSync(raw);
     const nameBuf = Buffer.from(f.relPath, 'utf8');
     const crc = crc32(raw);
@@ -109,6 +137,16 @@ function buildZipBuffer(files) {
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
 const files = collectFiles(EXT_DIR);
-const zipBuffer = buildZipBuffer(files);
+const resolvedAppUrl = resolveBuildAppBaseUrl();
+const overrides = resolvedAppUrl
+  ? {
+      'shared/app-config.js': `export const DEFAULT_APP_BASE_URL = ${JSON.stringify(resolvedAppUrl)};\n`,
+    }
+  : {};
+const zipBuffer = buildZipBuffer(files, overrides);
 fs.writeFileSync(OUT_ZIP, zipBuffer);
-console.log(`Built ${OUT_ZIP} (${zipBuffer.length} bytes, ${files.length} files)`);
+console.log(
+  `Built ${OUT_ZIP} (${zipBuffer.length} bytes, ${files.length} files${
+    resolvedAppUrl ? `, appUrl=${resolvedAppUrl}` : ''
+  })`
+);

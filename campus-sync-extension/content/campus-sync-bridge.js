@@ -1,6 +1,15 @@
 (() => {
   const TARGET_ORIGIN = window.location.origin;
 
+  // Auto-registrar automáticamente la URL de la app en la extensión sin pedirle al usuario que la copie
+  try {
+    chrome.runtime
+      .sendMessage({ type: 'REGISTER_APP_ORIGIN', apiBaseUrl: TARGET_ORIGIN })
+      .catch(() => {});
+  } catch {
+    // Extensión reiniciándose o no disponible
+  }
+
   window.addEventListener('message', (event) => {
     if (event.source !== window) return;
     const msg = event.data;
@@ -19,7 +28,7 @@
 
     if (msg.type === 'PING_EXTENSION') {
       chrome.runtime
-        .sendMessage({ type: 'GET_STATUS' })
+        .sendMessage({ type: 'GET_STATUS', apiBaseUrl: TARGET_ORIGIN })
         .then((res) => {
           reply({
             ok: Boolean(res?.ok),
@@ -40,6 +49,7 @@
       chrome.runtime
         .sendMessage({
           type: 'SYNC_NOW',
+          apiBaseUrl: TARGET_ORIGIN,
           forceFullRefresh: Boolean(msg.forceFullRefresh),
           silent: Boolean(msg.silent),
         })

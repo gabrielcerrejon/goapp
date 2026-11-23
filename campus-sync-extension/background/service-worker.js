@@ -3,8 +3,9 @@ import {
   getUniversityById,
   detectUniversityFromUrl
 } from '../shared/universities.js';
+import { DEFAULT_APP_BASE_URL } from '../shared/app-config.js';
 
-const DEFAULT_API_BASE_URL = 'http://localhost:3000';
+const DEFAULT_API_BASE_URL = DEFAULT_APP_BASE_URL;
 const ALARM_NAME = 'campus-sync-auto';
 const NOTIF_AUTH_ID = 'campus-sync-auth-expired';
 const TEACHER_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -17,6 +18,77 @@ class AuthRequiredError extends Error {
     super(message);
     this.name = 'AuthRequiredError';
   }
+}
+
+function normalizeAppOrigin(rawUrl) {
+  const s = String(rawUrl || '').trim();
+  if (!s) return '';
+  try {
+    const parsed = new URL(s);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+    return parsed.origin;
+  } catch {
+    return '';
+  }
+}
+
+function isLocalhostOrigin(origin) {
+  return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(String(origin || ''));
+}
+
+async function discoverOpenAppOrigin() {
+  try {
+    const tabs = await chrome.tabs.query({
+      url: [
+        'https://yougotthis.app/*',
+        'https://*.yougotthis.app/*',
+        'https://*.vercel.app/*',
+        'http://localhost:3000/*',
+        'http://127.0.0.1:3000/*'
+      ]
+    });
+    const origins = (tabs || [])
+      .map((t) => normalizeAppOrigin(t?.url))
+      .filter(Boolean);
+    const prodOrigin = origins.find((o) => !isLocalhostOrigin(o));
+    return prodOrigin || origins[0] || '';
+  } catch {
+    return '';
+  }
+}
+
+async function rememberAppOrigin(rawOrigin) {
+  const origin = normalizeAppOrigin(rawOrigin);
+  if (!origin) return '';
+  const current = await getSettings();
+  if (current.apiBaseUrl !== origin) {
+    await chrome.storage.local.set({
+      settings: { ...current, apiBaseUrl: origin }
+    });
+  }
+  return origin;
+}
+
+async function resolveApiBaseUrl(settings = {}) {
+  const stored = normalizeAppOrigin(settings?.apiBaseUrl);
+  if (stored && !isLocalhostOrigin(stored)) {
+    return stored;
+  }
+  const openOrigin = await discoverOpenAppOrigin();
+  if (openOrigin) {
+    if (openOrigin !== stored) {
+      await rememberAppOrigin(openOrigin);
+    }
+    return openOrigin;
+  }
+  const fallback = normalizeAppOrigin(DEFAULT_API_BASE_URL);
+  if (fallback && !isLocalhostOrigin(fallback)) {
+    if (stored !== fallback) {
+      await rememberAppOrigin(fallback);
+    }
+    return fallback;
+  }
+  return stored || fallback || 'https://yougotthis.app';
 }
 
 async function getSettings() {
@@ -422,7 +494,7 @@ function getApiHeaders(settings) {
 }
 
 async function checkRemoteHealth(settings) {
-  const apiBaseUrl = (settings.apiBaseUrl || DEFAULT_API_BASE_URL).replace(/\/+$/, '');
+  const apiBaseUrl = (await resolveApiBaseUrl(settings)).replace(/\/+$/, '');
   if (!settings.syncToken) {
     return { connected: false, missingToken: true, error: 'Falta token de goapp' };
   }
@@ -448,7 +520,7 @@ async function postToGoApp(settings, payload) {
   if (!settings.syncToken) {
     throw new Error('Configura el token de vinculación de goapp para sincronizar en la nube.');
   }
-  const apiBaseUrl = (settings.apiBaseUrl || DEFAULT_API_BASE_URL).replace(/\/+$/, '');
+  const apiBaseUrl = (await resolveApiBaseUrl(settings)).replace(/\/+$/, '');
   const res = await fetch(`${apiBaseUrl}/api/campus/sync`, {
     method: 'POST',
     headers: getApiHeaders(settings),
@@ -468,7 +540,7 @@ async function postToGoApp(settings, payload) {
 
 async function reportSyncStatusToGoApp(settings, statusPayload) {
   if (!settings.syncToken) return;
-  const apiBaseUrl = (settings.apiBaseUrl || DEFAULT_API_BASE_URL).replace(/\/+$/, '');
+  const apiBaseUrl = (await resolveApiBaseUrl(settings)).replace(/\/+$/, '');
   try {
     await fetch(`${apiBaseUrl}/api/campus/sync-status`, {
       method: 'POST',
@@ -991,11 +1063,13 @@ async function extractAndSync({ forceFullRefresh = false, silent = false } = {})
 
     // Re-read latest settings right before remote push in case the user saved their token while Moodle extraction was running
     const latestSettings = await getSettings();
+    const resolvedApiBaseUrl = await resolveApiBaseUrl(latestSettings);
+    const effectiveSettings = { ...latestSettings, apiBaseUrl: resolvedApiBaseUrl };
     const nextFingerprints = buildLocalSnapshotFingerprints(payload);
     const sameContext =
       lastDeltaMeta &&
       lastDeltaMeta.universityId === university.id &&
-      lastDeltaMeta.apiBaseUrl === (latestSettings.apiBaseUrl || DEFAULT_API_BASE_URL) &&
+      lastDeltaMeta.apiBaseUrl === resolvedApiBaseUrl &&
       lastDeltaMeta.remoteConnected === true;
     const localDelta = sameContext
       ? computeLocalDelta(lastDeltaMeta.fingerprints || {}, nextFingerprints)
@@ -1023,7 +1097,7 @@ async function extractAndSync({ forceFullRefresh = false, silent = false } = {})
           remoteConnected = true;
         } else {
           try {
-            remoteResult = await postToGoApp(latestSettings, {
+            remoteResult = await postToGoApp(effectiveSettings, {
               deltaHeartbeat: true,
               university: payload.university,
               syncedAt: payload.syncedAt,
@@ -1033,7 +1107,7 @@ async function extractAndSync({ forceFullRefresh = false, silent = false } = {})
             remoteConnected = true;
           } catch (hbErr) {
             if (hbErr?.requiresFullSnapshot) {
-              remoteResult = await postToGoApp(latestSettings, payload);
+              remoteResult = await postToGoApp(effectiveSettings, payload);
               remoteConnected = true;
             } else {
               throw hbErr;
@@ -1041,7 +1115,7 @@ async function extractAndSync({ forceFullRefresh = false, silent = false } = {})
           }
         }
       } else {
-        remoteResult = await postToGoApp(latestSettings, payload);
+        remoteResult = await postToGoApp(effectiveSettings, payload);
         remoteConnected = true;
       }
     } catch (err) {
@@ -1080,7 +1154,7 @@ async function extractAndSync({ forceFullRefresh = false, silent = false } = {})
       lastPayload: payload,
       lastDeltaMeta: {
         universityId: university.id,
-        apiBaseUrl: latestSettings.apiBaseUrl || DEFAULT_API_BASE_URL,
+        apiBaseUrl: resolvedApiBaseUrl,
         remoteConnected,
         fingerprints: remoteConnected ? nextFingerprints : lastDeltaMeta?.fingerprints || {},
         updatedAt: payload.syncedAt,
@@ -1096,7 +1170,7 @@ async function extractAndSync({ forceFullRefresh = false, silent = false } = {})
     await clearStaleNotification();
     // Solo notificar a las pestañas web cuando realmente hubo cambios (evita refetches vacíos en Firestore)
     if (remoteConnected && !skippedRemoteDueToZeroDelta) {
-      await notifyGoAppTabsSyncCompleted(summary, latestSettings.apiBaseUrl);
+      await notifyGoAppTabsSyncCompleted(summary, resolvedApiBaseUrl);
     }
 
     return { ok: remoteConnected, status: summary.status, message: remoteError, summary };
@@ -1202,7 +1276,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   (async () => {
     try {
       switch (message?.type) {
+        case 'REGISTER_APP_ORIGIN': {
+          const origin = await rememberAppOrigin(message.apiBaseUrl);
+          sendResponse({ ok: true, apiBaseUrl: origin || DEFAULT_API_BASE_URL });
+          break;
+        }
         case 'SYNC_NOW': {
+          if (message.apiBaseUrl) {
+            await rememberAppOrigin(message.apiBaseUrl);
+          }
           const result = await runSync({
             forceFullRefresh: Boolean(message.forceFullRefresh),
             silent: Boolean(message.silent)
@@ -1211,13 +1293,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           break;
         }
         case 'GET_STATUS': {
+          if (message.apiBaseUrl) {
+            await rememberAppOrigin(message.apiBaseUrl);
+          }
           const settings = await getSettings();
+          const resolvedOrigin = await resolveApiBaseUrl(settings);
+          const effectiveSettings = { ...settings, apiBaseUrl: resolvedOrigin };
           const { lastSyncState = null } = await chrome.storage.local.get('lastSyncState');
           const syncInProgress = Boolean(activeSync);
-          const remoteHealth = message.checkHealth ? await checkRemoteHealth(settings) : null;
+          const remoteHealth = message.checkHealth ? await checkRemoteHealth(effectiveSettings) : null;
           sendResponse({
             ok: true,
-            settings,
+            settings: effectiveSettings,
             lastSyncState,
             syncInProgress,
             remoteHealth,
@@ -1227,7 +1314,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
         case 'UPDATE_SETTINGS': {
           const current = await getSettings();
-          const next = { ...current, ...(message.settings || {}) };
+          const resolvedOrigin = await resolveApiBaseUrl({
+            ...current,
+            ...(message.settings || {})
+          });
+          const next = {
+            ...current,
+            ...(message.settings || {}),
+            apiBaseUrl: resolvedOrigin
+          };
           if (message.settings?.universityId && message.settings.universityId !== current.universityId) {
             next.detectedBaseUrl = '';
             next.detectedUniversityId = '';

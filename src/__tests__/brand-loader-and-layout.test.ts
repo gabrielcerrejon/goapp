@@ -162,5 +162,41 @@ describe('Full-width sections, signed-in landing access via logo, and restricted
     expect(genuinelyStale.isStale).toBe(true);
     expect(genuinelyStale.status).toBe('STALE_TIMEOUT');
   });
+
+  it('removes manual app URL copy/paste from CampusSyncPanel and the extension, auto-detecting the app origin instead', () => {
+    const panel = fs.readFileSync(
+      path.join(ROOT, 'components/account/CampusSyncPanel.jsx'),
+      'utf8'
+    );
+    expect(panel).not.toContain('URL de tu instancia goapp');
+    expect(panel).not.toContain('Copiar URL de goapp');
+
+    const popupHtml = fs.readFileSync(
+      path.join(ROOT, 'campus-sync-extension/popup/popup.html'),
+      'utf8'
+    );
+    expect(popupHtml).not.toContain('input-api-url');
+    expect(popupHtml).not.toContain('URL de goapp');
+
+    const popupJs = fs.readFileSync(
+      path.join(ROOT, 'campus-sync-extension/popup/popup.js'),
+      'utf8'
+    );
+    expect(popupJs).not.toContain('inputApiUrl');
+
+    const bridge = fs.readFileSync(
+      path.join(ROOT, 'campus-sync-extension/content/campus-sync-bridge.js'),
+      'utf8'
+    );
+    expect(bridge).toContain('REGISTER_APP_ORIGIN');
+
+    const sw = fs.readFileSync(
+      path.join(ROOT, 'campus-sync-extension/background/service-worker.js'),
+      'utf8'
+    );
+    expect(sw).toContain('resolveApiBaseUrl');
+    expect(sw).toContain('REGISTER_APP_ORIGIN');
+    expect(sw).not.toContain("const DEFAULT_API_BASE_URL = 'http://localhost:3000'");
+  });
 });
 
