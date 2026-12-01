@@ -39,6 +39,10 @@
     --main-bg: #ffffff;
     --main-fg: #09090b;
     --ygt-asset-filter: none;
+    --ygt-accent-soft: #7dd3fc;
+    --ygt-accent-soft-end: #38bdf8;
+    --ygt-accent-strong-light: #0369a1;
+    --ygt-accent-strong-dark: #7dd3fc;
     --ygt-accent-50: 240 249 255;
     --ygt-accent-100: 224 242 254;
     --ygt-accent-200: 186 230 253;
@@ -154,11 +158,11 @@
   @media (hover: hover) and (pointer: fine) {
     .ygt-card-3d:hover {
       transform: perspective(1000px) translateY(-3px) scale(1.008);
-      box-shadow: 0 20px 40px -15px rgba(14, 165, 233, 0.14),
+      box-shadow: 0 20px 40px -15px rgb(var(--ygt-accent-500, 14 165 233) / 0.14),
                   0 8px 20px -8px rgba(15, 23, 42, 0.08);
     }
     .dark .ygt-card-3d:hover {
-      box-shadow: 0 24px 48px -14px rgba(14, 165, 233, 0.22),
+      box-shadow: 0 24px 48px -14px rgb(var(--ygt-accent-500, 14 165 233) / 0.22),
                   0 10px 24px -10px rgba(0, 0, 0, 0.65);
     }
   }
@@ -2780,6 +2784,64 @@ img[src*="3d-cyan-"] {
     opacity: 0;
   }
 }
+
+/* =========================================================
+   You Got This — Semantic Accent Tokens & Resumen Utilities
+   ========================================================= */
+.ygt-account-shell {
+  --accent-soft: var(--ygt-accent-soft, #7dd3fc);
+  --accent-soft-end: var(--ygt-accent-soft-end, #38bdf8);
+  --accent-strong: var(--ygt-accent-strong-light, #0369a1);
+  --accent-surface: rgb(var(--ygt-accent-100, 224 242 254) / 0.58);
+  --accent-border: rgb(var(--ygt-accent-300, 125 211 252) / 0.72);
+  --accent-ring: rgb(var(--ygt-accent-500, 14 165 233) / 0.52);
+  --accent-bar-track: rgba(15, 23, 42, 0.08);
+}
+
+.dark .ygt-account-shell {
+  --accent-soft: var(--ygt-accent-soft, #7dd3fc);
+  --accent-soft-end: var(--ygt-accent-soft-end, #38bdf8);
+  --accent-strong: var(--ygt-accent-strong-dark, #7dd3fc);
+  --accent-surface: rgb(var(--ygt-accent-400, 56 189 248) / 0.14);
+  --accent-border: rgb(var(--ygt-accent-400, 56 189 248) / 0.34);
+  --accent-ring: rgb(var(--ygt-accent-400, 56 189 248) / 0.65);
+  --accent-bar-track: rgba(255, 255, 255, 0.11);
+}
+
+/* Accessible keyboard focus indicator derived from user accent color */
+.ygt-account-shell :where(a, button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 2px;
+}
+
+/* Subtle warm-soft progress bar fill derived from accent */
+.ygt-progress-bar-fill {
+  background: linear-gradient(90deg, var(--accent-soft), var(--accent-soft-end));
+  transform-origin: left center;
+  transition: transform 420ms var(--ease-out);
+}
+
+/* Agenda quick actions: hidden until row hover/focus-within on fine-pointer devices */
+@media (hover: hover) and (pointer: fine) {
+  .ygt-agenda-row .ygt-agenda-actions {
+    opacity: 0;
+    transition: opacity 160ms var(--ease-out);
+  }
+  .ygt-agenda-row:hover .ygt-agenda-actions,
+  .ygt-agenda-row:focus-within .ygt-agenda-actions {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ygt-progress-bar-fill {
+    transition: none !important;
+  }
+  .ygt-agenda-row .ygt-agenda-actions {
+    transition: none !important;
+  }
+}
+
 
 
 

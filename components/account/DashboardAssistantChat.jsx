@@ -93,7 +93,7 @@ function FormattedAssistantReply({ content }) {
   flushList();
 
   return (
-    <div className="space-y-2 text-[13.5px] sm:text-sm font-rounded leading-relaxed text-neutral-700 dark:text-neutral-200 max-w-[72ch] tabular-nums">
+    <div className="space-y-2 text-sm sm:text-[15px] font-sans leading-relaxed text-neutral-700 dark:text-neutral-200 max-w-[72ch] tabular-nums">
       {blocks.map((block, idx) => {
         if (block.type === "ul") {
           return (
@@ -651,26 +651,17 @@ export default function DashboardAssistantChat({ displayName = "" }) {
   }, [uid]);
 
   return (
-    <div className="space-y-4">
-      {/* Header Row: Creative Random Greeting + AI Search Bar (replaces "Gestionar Dimensiones" button) */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="space-y-1.5 min-w-0">
-          <div className="inline-flex items-center gap-2 text-xs font-rounded font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
-            <span>Vista General</span>
-          </div>
-          <h1
-            data-testid="assistant-dynamic-greeting"
-            className="text-2xl sm:text-3xl font-heading font-black tracking-tight text-neutral-950 dark:text-white leading-tight"
-          >
-            {greetingHeading}
-          </h1>
-          <p className="text-xs sm:text-sm font-rounded text-neutral-600 dark:text-neutral-300 max-w-xl">
-            Tu progreso global, inercia diaria y avance consolidado en tus dimensiones activas.
-          </p>
-        </div>
+    <div className="w-full max-w-3xl mx-auto min-h-[34dvh] sm:min-h-[38dvh] flex flex-col justify-center py-6 sm:py-10 space-y-6 sm:space-y-7">
+      {/* Protagonist Greeting + Prominent Chat Input */}
+      <div className="space-y-6 sm:space-y-7 text-center">
+        <h1
+          data-testid="assistant-dynamic-greeting"
+          className="text-3xl sm:text-4xl lg:text-[2.625rem] font-heading font-bold tracking-tight text-neutral-950 dark:text-white leading-[1.14] text-balance"
+        >
+          {greetingHeading}
+        </h1>
 
-        {/* Minimalist AI Search Bar in place of the former button */}
-        <div className="w-full lg:w-[440px] xl:w-[480px] shrink-0">
+        <div className="w-full max-w-2xl mx-auto">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -678,15 +669,15 @@ export default function DashboardAssistantChat({ displayName = "" }) {
                 sendMessage(inputValue.trim() || currentSuggestion);
               }
             }}
-            className="relative flex items-center gap-2 rounded-full bg-neutral-100/90 dark:bg-neutral-950/85 border border-neutral-200/85 dark:border-white/12 focus-within:border-neutral-400 dark:focus-within:border-white/30 pl-4 pr-1.5 py-1.5 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)] transition-colors duration-200"
+            className="relative flex items-center gap-2 rounded-2xl bg-white dark:bg-neutral-900/90 border border-neutral-200/90 dark:border-white/15 focus-within:border-[var(--accent-strong)] focus-within:shadow-[0_0_0_3px_var(--accent-surface)] pl-4 sm:pl-5 pr-2 py-2 transition-[border-color,box-shadow] duration-200"
           >
             <Search
-              className="w-4 h-4 text-neutral-400 dark:text-neutral-500 shrink-0"
+              className="w-5 h-5 text-neutral-400 dark:text-neutral-500 shrink-0"
               strokeWidth={1.75}
               aria-hidden="true"
             />
 
-            <div className="relative flex-1 min-w-0">
+            <div className="relative flex-1 min-w-0 text-left">
               <label htmlFor="ygt-dashboard-assistant-input" className="sr-only">
                 Preguntar a VAXUR AI
               </label>
@@ -699,15 +690,15 @@ export default function DashboardAssistantChat({ displayName = "" }) {
                 disabled={!uid || isSending || transcribing}
                 maxLength={1200}
                 autoComplete="off"
-                className="w-full h-9 bg-transparent border-0 outline-none text-xs sm:text-sm font-rounded text-neutral-950 dark:text-white pr-2"
+                className="w-full min-h-[44px] bg-transparent border-0 outline-none focus-visible:outline-none text-base font-sans text-neutral-950 dark:text-white pr-2"
               />
 
-              {/* Cycling fading suggestions inside the search bar every 1.5s before user types */}
+              {/* Cycling fading suggestions inside the chat bar before user types */}
               {inputValue.length === 0 && (
                 <span
                   aria-hidden="true"
                   data-testid="assistant-fading-suggestion"
-                  className={`pointer-events-none select-none absolute inset-y-0 left-0 right-2 flex items-center truncate text-xs sm:text-sm font-rounded text-neutral-400 dark:text-neutral-500 transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+                  className={`pointer-events-none select-none absolute inset-y-0 left-0 right-2 flex items-center truncate text-base font-sans text-neutral-500 dark:text-neutral-400 transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none motion-reduce:translate-y-0 ${
                     suggestionVisible
                       ? "opacity-100 translate-y-0"
                       : "opacity-0 -translate-y-0.5"
@@ -731,21 +722,28 @@ export default function DashboardAssistantChat({ displayName = "" }) {
                   ? "Detener y transcribir"
                   : "Dictar por voz"
               }
-              className={`ygt-glass-icon-btn h-9 w-9 shrink-0 rounded-full disabled:opacity-40 ${
-                listening ? "ring-1 ring-red-500/60 text-red-600 dark:text-red-400" : ""
+              className={`min-w-[44px] min-h-[44px] w-11 h-11 shrink-0 rounded-xl inline-flex items-center justify-center border border-transparent text-neutral-600 dark:text-neutral-300 hover:bg-[var(--accent-surface)] hover:text-[var(--accent-strong)] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-[background-color,color,transform] duration-150 ${
+                listening
+                  ? "bg-red-500/10 border-red-500/40 text-red-600 dark:text-red-400"
+                  : ""
               }`}
             >
-              {listening ? <Square size={15} aria-hidden="true" /> : <Mic size={16} aria-hidden="true" />}
+              {listening ? (
+                <Square className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Mic className="w-[18px] h-[18px]" aria-hidden="true" />
+              )}
             </button>
+
             {messages.length > 0 && (
               <button
                 type="button"
                 onClick={handleReset}
                 title="Limpiar conversación"
                 aria-label="Limpiar conversación"
-                className="ygt-glass-icon-btn w-8 h-8 rounded-full text-neutral-500 dark:text-neutral-400 shrink-0"
+                className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-xl inline-flex items-center justify-center text-neutral-500 dark:text-neutral-400 hover:bg-[var(--accent-surface)] hover:text-[var(--accent-strong)] shrink-0 cursor-pointer transition-[background-color,color,transform] duration-150"
               >
-                <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                <RotateCcw className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
               </button>
             )}
 
@@ -753,16 +751,22 @@ export default function DashboardAssistantChat({ displayName = "" }) {
               type="submit"
               disabled={!uid || isSending || listening || transcribing}
               aria-label="Enviar consulta"
-              className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 flex items-center justify-center shrink-0 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] hover:opacity-90 active:scale-[0.95]"
+              className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-xl bg-[var(--accent-strong)] text-white dark:text-neutral-950 flex items-center justify-center shrink-0 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] hover:opacity-90 active:scale-[0.96]"
             >
-              <ArrowUp className="w-4 h-4" strokeWidth={2} aria-hidden="true" />
+              <ArrowUp className="w-5 h-5" strokeWidth={2} aria-hidden="true" />
             </button>
           </form>
-          <p role="status" className="text-xs text-neutral-600 dark:text-neutral-400 mt-1 px-2">
-            {listening
-              ? "Escuchando… pulsa el botón cuadrado para transcribir."
-              : voiceFeedback}
-          </p>
+
+          {(listening || voiceFeedback) && (
+            <p
+              role="status"
+              className="text-sm text-neutral-600 dark:text-neutral-400 mt-2.5 text-center"
+            >
+              {listening
+                ? "Escuchando… pulsa el botón cuadrado para transcribir."
+                : voiceFeedback}
+            </p>
+          )}
         </div>
       </div>
 
@@ -770,28 +774,28 @@ export default function DashboardAssistantChat({ displayName = "" }) {
       {errorMsg && (
         <p
           role="alert"
-          className="text-xs font-rounded font-medium text-red-600 dark:text-red-400"
+          className="text-sm font-medium text-red-700 dark:text-red-400 text-center"
         >
           {errorMsg}
         </p>
       )}
 
-      {/* Expandable Inline Conversation Thread */}
+      {/* Expandable Inline Conversation Thread (single container level) */}
       {(messages.length > 0 || isSending) && (
         <div
           aria-live="polite"
-          className="max-h-[340px] overflow-y-auto rounded-2xl bg-neutral-50/80 dark:bg-neutral-950/60 border border-neutral-200/75 dark:border-white/[0.08] p-4 space-y-3"
+          className="max-h-[360px] overflow-y-auto rounded-2xl bg-neutral-50/90 dark:bg-neutral-900/70 border border-neutral-200/80 dark:border-white/10 p-4 sm:p-5 space-y-4"
         >
           {messages.map((msg) =>
             msg.role === "user" ? (
               <div key={msg.id} className="flex justify-end">
-                <div className="max-w-[86%] sm:max-w-[74%] rounded-2xl px-3.5 py-2 bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 text-xs sm:text-sm font-rounded leading-relaxed whitespace-pre-wrap">
+                <div className="max-w-[86%] sm:max-w-[76%] rounded-2xl px-4 py-2.5 bg-[var(--accent-strong)] text-white dark:text-neutral-950 text-sm sm:text-[15px] font-sans leading-relaxed whitespace-pre-wrap">
                   {msg.content}
                 </div>
               </div>
             ) : (
               <div key={msg.id} className="flex justify-start">
-                <div className="max-w-[94%] sm:max-w-[86%] rounded-2xl px-4 py-3 bg-white dark:bg-white/[0.04] border border-neutral-200/75 dark:border-white/[0.08] space-y-3">
+                <div className="max-w-[96%] sm:max-w-[88%] space-y-3 py-1">
                   <FormattedAssistantReply content={msg.content} />
 
                   {Array.isArray(msg.actions) && msg.actions.length > 0 && (
@@ -800,9 +804,9 @@ export default function DashboardAssistantChat({ displayName = "" }) {
                         act.matchedFacet && act.facetName ? (
                           <span
                             key={`${msg.id}_act_${aIdx}`}
-                            className="ygt-glass-pill ygt-glass-pill-success text-[11px] font-semibold px-2.5 py-1 inline-flex items-center gap-1.5"
+                            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
                           >
-                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                             <span>
                               {act.task?.title}: asociada a {act.facetName}
                               {act.elementName ? ` > ${act.elementName}` : ""}
@@ -815,11 +819,11 @@ export default function DashboardAssistantChat({ displayName = "" }) {
                             onClick={() =>
                               window.dispatchEvent(new CustomEvent("ygt:open-facet-inbox"))
                             }
-                            className="ygt-glass-pill ygt-glass-pill-warn text-[11px] font-semibold px-2.5 py-1 inline-flex items-center gap-1.5 cursor-pointer"
+                            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium bg-amber-500/12 text-amber-800 dark:text-amber-300 cursor-pointer"
                           >
-                            <Inbox className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <Inbox className="w-4 h-4 shrink-0" aria-hidden="true" />
                             <span>
-                              {act.task?.title}: sin faceta → Abrir Buzón IA
+                              {act.task?.title}: sin faceta · Abrir Buzón IA
                             </span>
                           </button>
                         )
@@ -828,39 +832,37 @@ export default function DashboardAssistantChat({ displayName = "" }) {
                   )}
 
                   {Array.isArray(msg.deliverables) && msg.deliverables.length > 0 && (
-                    <div className="pt-2 border-t border-neutral-200/70 dark:border-white/[0.08] space-y-2">
+                    <div className="pt-2 border-t border-neutral-200/70 dark:border-white/[0.08] divide-y divide-neutral-200/60 dark:divide-white/[0.07]">
                       {msg.deliverables.map((d, dIdx) => {
                         const dKey = `${msg.id}_${d.taskKey || dIdx}`;
                         const isExpanded = Boolean(expandedDeliverables[dKey]);
                         return (
-                          <div
-                            key={dKey}
-                            className="p-2.5 rounded-xl bg-neutral-50/90 dark:bg-neutral-950/70 border border-neutral-200/70 dark:border-white/10 space-y-2"
-                          >
+                          <div key={dKey} className="py-2.5 space-y-2">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <p className="text-xs font-rounded font-semibold text-neutral-900 dark:text-white min-w-0 truncate">
-                                <span className="font-bold text-cyan-700 dark:text-cyan-400">
-                                  {d.courseAbbr};
+                              <p className="text-sm font-medium text-neutral-950 dark:text-white min-w-0 truncate">
+                                <span className="font-semibold text-[var(--accent-strong)]">
+                                  {d.courseAbbr}
                                 </span>{" "}
+                                <span className="text-neutral-400">·</span>{" "}
                                 <span>{d.generalConcept}</span>
                               </p>
                               <div className="flex items-center gap-2 shrink-0">
-                                <span className="text-[11px] font-rounded text-neutral-500 dark:text-neutral-400 tabular-nums inline-flex items-center gap-1">
-                                  <Clock className="w-3 h-3 opacity-60" aria-hidden="true" />
+                                <span className="text-sm text-neutral-600 dark:text-neutral-400 tabular-nums inline-flex items-center gap-1">
+                                  <Clock className="w-3.5 h-3.5 opacity-60" aria-hidden="true" />
                                   {d.dueFormatted}
                                 </span>
                                 <button
                                   type="button"
                                   onClick={() => toggleDeliverableInfo(dKey)}
-                                  className="ygt-glass-btn min-h-[26px] px-2.5 py-0.5 text-[11px] font-rounded font-semibold"
+                                  className="min-h-[44px] px-3 rounded-lg text-sm font-medium text-[var(--accent-strong)] hover:bg-[var(--accent-surface)] transition-colors cursor-pointer"
                                 >
-                                  {isExpanded ? "Ocultar info" : "Más info"}
+                                  {isExpanded ? "Ocultar" : "Más info"}
                                 </button>
                               </div>
                             </div>
 
                             {isExpanded && (
-                              <div className="pt-2 border-t border-neutral-200/60 dark:border-white/[0.07] space-y-1.5 text-[11px] font-rounded text-neutral-600 dark:text-neutral-300">
+                              <div className="pl-3 border-l-2 border-neutral-200 dark:border-white/10 space-y-1 text-sm text-neutral-600 dark:text-neutral-300">
                                 <p>
                                   <strong className="text-neutral-900 dark:text-white">
                                     Aula:
@@ -881,20 +883,20 @@ export default function DashboardAssistantChat({ displayName = "" }) {
                                   {d.fullDueText ? ` · ${d.fullDueText}` : ""}
                                 </p>
                                 {d.rawDetails && (
-                                  <p className="text-neutral-500 dark:text-neutral-400">
+                                  <p className="text-neutral-600 dark:text-neutral-400">
                                     {d.rawDetails}
                                   </p>
                                 )}
                                 {d.moodleUrl && (
-                                  <div className="pt-1 flex justify-end">
+                                  <div className="pt-1">
                                     <a
                                       href={d.moodleUrl}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="ygt-glass-btn min-h-[28px] px-3 py-1 text-[11px] font-rounded font-semibold gap-1.5 text-neutral-900 dark:text-white"
+                                      className="inline-flex items-center gap-1.5 min-h-[44px] text-sm font-medium text-[var(--accent-strong)] hover:underline"
                                     >
                                       <span>Ir a la tarea</span>
-                                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                                     </a>
                                   </div>
                                 )}
@@ -912,13 +914,13 @@ export default function DashboardAssistantChat({ displayName = "" }) {
 
           {isSending && (
             <div className="flex justify-start">
-              <div className="inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 bg-white dark:bg-white/[0.04] border border-neutral-200/75 dark:border-white/[0.08] text-xs font-rounded text-neutral-500 dark:text-neutral-400">
+              <div className="inline-flex items-center gap-2.5 py-2 text-sm text-neutral-600 dark:text-neutral-400">
                 <span className="inline-flex gap-1" aria-hidden="true">
-                  <span className="w-1.5 h-1.5 rounded-full bg-neutral-400 animate-pulse" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-neutral-400 animate-pulse [animation-delay:150ms]" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-neutral-400 animate-pulse [animation-delay:300ms]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-strong)] motion-safe:animate-pulse" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-strong)] motion-safe:animate-pulse [animation-delay:150ms]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-strong)] motion-safe:animate-pulse [animation-delay:300ms]" />
                 </span>
-                <span>Analizando tu panel...</span>
+                <span>Analizando tu panel…</span>
               </div>
             </div>
           )}

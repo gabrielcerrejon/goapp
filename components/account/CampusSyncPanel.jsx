@@ -754,6 +754,24 @@ export default function CampusSyncPanel({ variant = "full" }) {
         dot: "bg-emerald-500",
       };
 
+  // Minimal status indicator for OverviewWorkspace (quiet green/amber/neutral dot + label)
+  if (variant === "indicator") {
+    return (
+      <Link
+        href={`/${locale}/account/calendar#campus-sync`}
+        title={showStaleAlert && syncStatus.reason ? syncStatus.reason : `Campus Sync: ${statusBadge.text}`}
+        aria-label={`Estado de Campus Sync: ${statusBadge.text}. Ir a gestionar Campus Sync`}
+        className="inline-flex items-center gap-2 min-h-[44px] px-2 -mx-2 rounded-lg text-sm font-medium text-neutral-600 dark:text-neutral-400 hover:text-[var(--accent-strong)] transition-colors shrink-0"
+      >
+        <span
+          className={`w-2 h-2 rounded-full shrink-0 ${statusBadge.dot}`}
+          aria-hidden="true"
+        />
+        <span>{statusBadge.text}</span>
+      </Link>
+    );
+  }
+
   // Compact banner for OverviewWorkspace
   if (variant === "compact") {
     return (

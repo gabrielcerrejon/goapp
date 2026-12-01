@@ -3,7 +3,8 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { useLocale } from "next-intl";
 import useMoments from "@/hooks/useMoments";
-import { getMomentPhotoObjectUrl } from "@/services/moments";
+import { getLocalDateStr } from "@/services/moments";
+import MomentPhoto from "@/components/account/MomentPhoto";
 import {
   Cyan3DCylinderBar,
   Cyan3DSphere,
@@ -17,8 +18,6 @@ import {
   X,
   Lock,
   ShieldCheck,
-  RefreshCw,
-  Image as ImageIcon,
 } from "lucide-react";
 
 const MONTH_NAMES_ES = [
@@ -149,93 +148,6 @@ async function compressImageFile(file) {
   }
 }
 
-/**
- * Foto de un momento. En producción vive en Storage privado y se descarga
- * autenticada (las reglas de Storage se aplican). En modo dev es un data URL local.
- */
-function MomentPhoto({ moment, alt, className }) {
-  const [src, setSrc] = useState(moment.photoUrl || "");
-  const [status, setStatus] = useState(moment.photoUrl ? "loaded" : "loading"); // 'loading' | 'loaded' | 'error'
-  const [retryIndex, setRetryIndex] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (moment.photoUrl) {
-      setSrc(moment.photoUrl);
-      setStatus("loaded");
-      return undefined;
-    }
-    if (!moment.photoPath) {
-      setSrc("");
-      setStatus("error");
-      return undefined;
-    }
-
-    setStatus("loading");
-
-    // Timeout de seguridad: si tras 8 segundos no responde, evitar carga infinita
-    const safetyTimer = setTimeout(() => {
-      if (!cancelled && status === "loading") {
-        setStatus("error");
-      }
-    }, 8000);
-
-    getMomentPhotoObjectUrl(moment.photoPath)
-      .then((url) => {
-        if (cancelled) return;
-        clearTimeout(safetyTimer);
-        if (url) {
-          setSrc(url);
-          setStatus("loaded");
-        } else {
-          setStatus("error");
-        }
-      })
-      .catch(() => {
-        if (cancelled) return;
-        clearTimeout(safetyTimer);
-        setStatus("error");
-      });
-
-    return () => {
-      cancelled = true;
-      clearTimeout(safetyTimer);
-    };
-  }, [moment.photoUrl, moment.photoPath, retryIndex]);
-
-  if (status === "error") {
-    return (
-      <div className="w-full h-full flex flex-col items-center justify-center p-3 bg-neutral-100 dark:bg-neutral-950 text-neutral-400 gap-1.5">
-        <ImageIcon className="w-6 h-6 opacity-40" />
-        <span className="text-[10px] font-sans font-medium text-center">Foto no disponible</span>
-        <button
-          type="button"
-          onClick={() => setRetryIndex((i) => i + 1)}
-          className="text-[10px] font-heading font-bold uppercase underline underline-offset-2 hover:text-neutral-900 dark:hover:text-white transition-colors cursor-pointer inline-flex items-center gap-1"
-        >
-          <RefreshCw className="w-2.5 h-2.5" />
-          <span>Reintentar</span>
-        </button>
-      </div>
-    );
-  }
-
-  if (!src) {
-    return <div className="w-full h-full animate-pulse bg-neutral-100 dark:bg-neutral-900" />;
-  }
-
-  // eslint-disable-next-line @next/next/no-img-element
-  return (
-    <img
-      src={src}
-      alt={alt}
-      className={className}
-      onLoad={() => setStatus("loaded")}
-      onError={() => setStatus("error")}
-    />
-  );
-}
-
 export default function MomentsGalleryWorkspace() {
   const locale = useLocale() || "es-ES";
   const {
@@ -318,7 +230,7 @@ export default function MomentsGalleryWorkspace() {
     e.preventDefault();
     if (!pendingBlob || submitting) return;
 
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getLocalDateStr(new Date());
     const date = todayStr.startsWith(selectedMonth) ? todayStr : `${selectedMonth}-01`;
 
     setSubmitting(true);

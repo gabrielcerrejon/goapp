@@ -80,7 +80,23 @@ async function blobToDataUrl(blob) {
 }
 
 /**
- * Extrae el prefijo mensual YYYY-MM de una fecha ISO o Date.
+ * Devuelve YYYY-MM-DD en la zona horaria local del dispositivo (evita saltos de mes por UTC).
+ */
+export function getLocalDateStr(dateInput = new Date()) {
+  const d =
+    dateInput instanceof Date
+      ? dateInput
+      : typeof dateInput?.toDate === 'function'
+      ? dateInput.toDate()
+      : new Date(dateInput);
+  const safe = Number.isNaN(d.getTime()) ? new Date() : d;
+  return `${safe.getFullYear()}-${String(safe.getMonth() + 1).padStart(2, '0')}-${String(
+    safe.getDate()
+  ).padStart(2, '0')}`;
+}
+
+/**
+ * Extrae el prefijo mensual YYYY-MM de una fecha ISO, Date o Timestamp de Firestore.
  */
 export function getMonthKey(dateInput) {
   if (!dateInput) {
@@ -90,12 +106,46 @@ export function getMonthKey(dateInput) {
   if (typeof dateInput === 'string' && /^\d{4}-\d{2}/.test(dateInput)) {
     return dateInput.slice(0, 7);
   }
+  if (typeof dateInput === 'object') {
+    if (typeof dateInput.toDate === 'function') {
+      const d = dateInput.toDate();
+      if (!Number.isNaN(d.getTime())) {
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      }
+    } else if (typeof dateInput.seconds === 'number') {
+      const d = new Date(dateInput.seconds * 1000);
+      if (!Number.isNaN(d.getTime())) {
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      }
+    }
+  }
   const d = new Date(dateInput);
   if (Number.isNaN(d.getTime())) {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   }
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/**
+ * Resuelve de forma consistente la clave YYYY-MM de un momento a partir de
+ * `monthKey`, `date`, el prefijo del slot `id` (`YYYY-MM_NN`) o `createdAtMs`.
+ */
+export function resolveMomentMonthKey(moment) {
+  if (!moment) return getMonthKey(new Date());
+  if (typeof moment.monthKey === 'string' && /^\d{4}-\d{2}/.test(moment.monthKey)) {
+    return moment.monthKey.slice(0, 7);
+  }
+  if (moment.date) {
+    return getMonthKey(moment.date);
+  }
+  if (typeof moment.id === 'string' && /^\d{4}-\d{2}_/.test(moment.id)) {
+    return moment.id.slice(0, 7);
+  }
+  if (moment.createdAtMs) {
+    return getMonthKey(new Date(moment.createdAtMs));
+  }
+  return getMonthKey(new Date());
 }
 
 const MOMENTS_LISTENER_GRACE_MS = 60 * 1000;
@@ -209,10 +259,17 @@ export async function getMomentPhotoObjectUrl(photoPath) {
   const promise = (async () => {
     // Descarga autenticada desde el servidor que reconstruye los fragmentos WebP de Firestore
     try {
+      if (!auth?.currentUser && typeof auth?.authStateReady === 'function') {
+        await Promise.race([
+          auth.authStateReady().catch(() => {}),
+          new Promise((resolve) => setTimeout(resolve, 2500)),
+        ]);
+      }
       const token = await auth?.currentUser?.getIdToken?.().catch(() => null);
       const headers = token ? { Authorization: `Bearer ${token}` } : {};
       const res = await fetch(`/api/account/moments/photo?path=${encodeURIComponent(photoPath)}`, {
         headers,
+        credentials: 'same-origin',
       });
       if (res.ok) {
         const blob = await res.blob();
@@ -271,7 +328,7 @@ async function deletePhotoObject(photoPath) {
 export async function createMoment(uid, momentData) {
   if (!uid) throw new Error('Usuario no autenticado.');
 
-  const dateStr = momentData.date || new Date().toISOString().slice(0, 10);
+  const dateStr = momentData.date || getLocalDateStr(new Date());
   const monthKey = getMonthKey(dateStr);
   // El título es el pie de foto (opcional, una línea, máx. 20 caracteres en la UI).
   const title = String(momentData.title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
@@ -507,7 +564,7 @@ export async function migrateLegacyMoments(uid) {
         }
       }
 
-      await setDoc(doc(db, 'users', uid, 'moments', id), {
+      const docPayload = {
         id,
         title: String(el.title || '').trim().slice(0, 120),
         description: String(el.description || '').slice(0, 600),
@@ -517,7 +574,22 @@ export async function migrateLegacyMoments(uid) {
         facetName: String(el.facetName || 'General').slice(0, 120),
         photoPath,
         createdAtMs: el.createdAtMs || Date.now(),
-      });
+      };
+      try {
+        await setDoc(doc(db, 'users', uid, 'moments', id), docPayload);
+      } catch (migWriteErr) {
+        const errMsg = String(migWriteErr?.code || migWriteErr?.message || '').toLowerCase();
+        const isPermDenied =
+          errMsg.includes('permission-denied') || errMsg.includes('insufficient permissions');
+        if (isPermDenied && photoPath.endsWith('.webp')) {
+          await setDoc(doc(db, 'users', uid, 'moments', id), {
+            ...docPayload,
+            photoPath: photoPathFor(uid, id, 'jpg'),
+          });
+        } else {
+          throw migWriteErr;
+        }
+      }
       migrated += 1;
     }
 

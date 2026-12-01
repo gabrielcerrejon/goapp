@@ -191,6 +191,19 @@ export default function FacetsWorkspace() {
   const selectedAvgLevel = getFacetAvgLevel(selectedFacet);
   const selectedStageMeta = getLevelStageMeta(selectedAvgLevel);
 
+  // Global inertia & geometric evolution (moved from Resumen to Mi Progreso)
+  const overallLevelNum =
+    facets.length > 0
+      ? Math.max(
+          1,
+          Math.round(
+            facets.reduce((acc, f) => acc + getFacetAvgLevel(f), 0) / facets.length
+          )
+        )
+      : 1;
+  const overallLevel = `LVL ${overallLevelNum}`;
+  const overallStageMeta = getLevelStageMeta(overallLevelNum);
+
   // Handlers for Facets
   const handleOpenCreateFacet = () => {
     setEditingFacetId(null);
@@ -1344,6 +1357,56 @@ export default function FacetsWorkspace() {
             </div>
             <div className="text-[10px] text-neutral-500 rounded-full border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 px-3 py-1 self-start sm:self-auto">
               Patrón interpretativo: <code className="text-neutral-900 dark:text-neutral-100 font-bold">&lt;faceta&gt;, &lt;subfaceta&gt;.</code>
+            </div>
+          </div>
+
+          {/* Nivel de Inercia Global + Evolución Geométrica (trasladados desde Resumen) */}
+          <div className="rounded-2xl bg-white dark:bg-neutral-900/95 border border-neutral-200/80 dark:border-white/10 p-5 sm:p-6 space-y-5">
+            <Cyan3DCylinderBar
+              progress={stats.overallCommitmentScore}
+              level={overallLevel}
+              label="Nivel de Inercia Global"
+            />
+
+            <div className="space-y-3 pt-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-neutral-700 dark:text-neutral-200">
+                  Evolución geométrica actual: Fase {overallStageMeta.stage} ({overallStageMeta.name})
+                </span>
+                <span className="text-sm font-semibold text-[var(--accent-strong)] tabular-nums shrink-0 whitespace-nowrap">
+                  {overallLevel}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {[1, 2, 3, 4].map((stageNum) => {
+                  const meta = getLevelStageMeta(stageNum);
+                  const isCurrent = overallStageMeta.stage === stageNum;
+                  const isCompleted = overallStageMeta.stage > stageNum;
+
+                  return (
+                    <div
+                      key={stageNum}
+                      className={`ygt-mobile-flat flex items-center gap-3 px-3.5 py-3 rounded-xl border transition-colors ${
+                        isCurrent
+                          ? "bg-[var(--accent-surface)] border-[var(--accent-border)]"
+                          : isCompleted
+                          ? "bg-neutral-50 dark:bg-neutral-950/75 border-neutral-200/80 dark:border-white/15"
+                          : "bg-neutral-50/70 dark:bg-neutral-950/45 border-neutral-200/60 dark:border-white/[0.08] opacity-75"
+                      }`}
+                    >
+                      <LevelShapeIcon level={stageNum} size={28} className="shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-neutral-500 dark:text-neutral-400 tabular-nums">
+                          {stageNum === 4 ? "LVL 4+" : `LVL ${stageNum}`}
+                        </p>
+                        <p className="text-sm font-semibold text-neutral-950 dark:text-white truncate">
+                          {meta.name}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
 

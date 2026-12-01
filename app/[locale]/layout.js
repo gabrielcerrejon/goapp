@@ -306,9 +306,24 @@ export default async function RootLayout({ children, params }) {
                     gold: '#eab308',
                     mono: '#71717a'
                   };
+                  var accentTokens = {
+                    blue: ['#7dd3fc', '#38bdf8', '#0369a1', '#7dd3fc'],
+                    emerald: ['#6ee7b7', '#34d399', '#047857', '#6ee7b7'],
+                    violet: ['#c4b5fd', '#a78bfa', '#6d28d9', '#c4b5fd'],
+                    rose: ['#fda4af', '#fb7185', '#be123c', '#fda4af'],
+                    gold: ['#fde047', '#facc15', '#92400e', '#fde047'],
+                    mono: ['#a1a1aa', '#71717a', '#3f3f46', '#d4d4d8']
+                  };
                   if (storedAccent && accentFilters[storedAccent]) {
                     document.documentElement.dataset.accent = storedAccent;
                     document.documentElement.style.setProperty('--ygt-asset-filter', accentFilters[storedAccent]);
+                    var tok = accentTokens[storedAccent];
+                    if (tok) {
+                      document.documentElement.style.setProperty('--ygt-accent-soft', tok[0]);
+                      document.documentElement.style.setProperty('--ygt-accent-soft-end', tok[1]);
+                      document.documentElement.style.setProperty('--ygt-accent-strong-light', tok[2]);
+                      document.documentElement.style.setProperty('--ygt-accent-strong-dark', tok[3]);
+                    }
                     var mainHex = accentMains[storedAccent];
                     if (mainHex) {
                       document.documentElement.style.setProperty('--ygt-cyl-main', mainHex);

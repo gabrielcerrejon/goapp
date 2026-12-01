@@ -9,6 +9,7 @@ import {
   deleteAllMoments as apiDeleteAllMoments,
   migrateLegacyMoments,
   getMonthKey,
+  resolveMomentMonthKey,
   MAX_MOMENTS_PER_MONTH,
 } from '@/services/moments';
 
@@ -29,31 +30,28 @@ export default function useMoments() {
 
     setIsLoading(true);
     let cancelled = false;
-    let unsub = null;
 
-    (async () => {
-      // Migración única de la galería heredada (fotos base64 → Storage privado).
-      try {
-        await migrateLegacyMoments(uid);
-      } catch (migrationErr) {
-        console.warn('[useMoments] Migración de momentos pendiente:', migrationErr?.message);
+    // Suscribirse inmediatamente a los momentos existentes sin bloquear por la migración legacy.
+    const unsub = getMomentsRealtime(
+      uid,
+      (items) => {
+        if (cancelled) return;
+        setMoments(items || []);
+        setIsLoading(false);
+        setError(null);
+      },
+      (err) => {
+        if (cancelled) return;
+        console.error('[useMoments] Error listening to moments:', err);
+        setError(err);
+        setIsLoading(false);
       }
-      if (cancelled) return;
+    );
 
-      unsub = getMomentsRealtime(
-        uid,
-        (items) => {
-          setMoments(items || []);
-          setIsLoading(false);
-          setError(null);
-        },
-        (err) => {
-          console.error('[useMoments] Error listening to moments:', err);
-          setError(err);
-          setIsLoading(false);
-        }
-      );
-    })();
+    // Migración única en segundo plano de la galería heredada (si existiera).
+    migrateLegacyMoments(uid).catch((migrationErr) => {
+      console.warn('[useMoments] Migración de momentos pendiente:', migrationErr?.message);
+    });
 
     return () => {
       cancelled = true;
@@ -79,12 +77,12 @@ export default function useMoments() {
   const currentMonthKey = useMemo(() => getMonthKey(new Date()), []);
 
   const currentMonthMoments = useMemo(
-    () => moments.filter((m) => (m.monthKey || getMonthKey(m.date)) === currentMonthKey),
+    () => moments.filter((m) => resolveMomentMonthKey(m) === currentMonthKey),
     [moments, currentMonthKey]
   );
 
   const getMonthMoments = useCallback(
-    (monthKey) => moments.filter((m) => (m.monthKey || getMonthKey(m.date)) === monthKey),
+    (monthKey) => moments.filter((m) => resolveMomentMonthKey(m) === monthKey),
     [moments]
   );
 
