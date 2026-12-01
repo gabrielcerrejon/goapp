@@ -5,6 +5,14 @@ import {
   ACCENT_COLORS,
   getAccentCssVars,
 } from '../../lib/constants/accentColors';
+import { resolveFacetColor } from '../../lib/facets/colors';
+import {
+  buildLockInAutostartHref,
+  findLatestSessionFromFacets,
+  getLockInRecentMeta,
+  readRecentLockInUsage,
+  saveRecentLockInUsage,
+} from '../../lib/lockin/recent';
 import {
   getLocalDateStr,
   getMonthKey,
@@ -31,6 +39,83 @@ describe('Resumen Redesign, Accent Token System, /ear Reuse & Moments Fix', () =
     // Blue -> celeste, Rose (red) -> rosa
     expect(getAccentCssVars('blue')['--ygt-accent-soft']).toBe('#7dd3fc');
     expect(getAccentCssVars('rose')['--ygt-accent-soft']).toBe('#fda4af');
+  });
+
+  it('derives soft progress bar tones from each dimension chosen color (e.g. rojo -> rosa, verde -> menta)', () => {
+    const uniColor = resolveFacetColor({ colorId: '11' }); // Tomate / Rojo
+    expect(uniColor?.softStart).toBe('#fda4af');
+    expect(uniColor?.softEnd).toBe('#fb7185');
+
+    const vaxurColor = resolveFacetColor({ colorId: '10' }); // Albahaca / Verde
+    expect(vaxurColor?.softStart).toBe('#86efac');
+    expect(vaxurColor?.softEnd).toBe('#4ade80');
+
+    expect(resolveFacetColor({ colorId: '' })).toBeNull();
+  });
+
+  it('tracks the most recently used Lock in tool and builds autostart URLs for Resumen', () => {
+    const uid = 'uid_lockin_recent_test';
+    const memStore = new Map<string, string>();
+    const prevWindow = (globalThis as any).window;
+    (globalThis as any).window = {
+      localStorage: {
+        getItem: (k: string) => memStore.get(k) ?? null,
+        setItem: (k: string, v: string) => memStore.set(k, v),
+      },
+      dispatchEvent: () => true,
+    };
+
+    try {
+      const saved = saveRecentLockInUsage(uid, {
+        mode: 'pomo',
+        pomoCycles: 4,
+        pomoFocusMin: 50,
+        pomoRestMin: 10,
+        target: {
+          facetId: 'fac_uni',
+          facetName: 'Universidad',
+          elementId: 'el_prop',
+          elementName: 'Propulsión',
+        },
+      });
+
+      expect(saved.mode).toBe('pomo');
+      const resolved = readRecentLockInUsage(uid, []);
+      expect(resolved.mode).toBe('pomo');
+      expect(resolved.pomoFocusMin).toBe(50);
+      expect(getLockInRecentMeta(resolved).title).toBe('Pomodoro · 50/10 min');
+
+      const href = buildLockInAutostartHref('es-ES', resolved);
+      expect(href).toContain('/es-ES/account/lock-in?');
+      expect(href).toContain('autostart=pomo');
+      expect(href).toContain('focus=50');
+      expect(href).toContain('facetId=fac_uni');
+    } finally {
+      if (prevWindow === undefined) {
+        delete (globalThis as any).window;
+      } else {
+        (globalThis as any).window = prevWindow;
+      }
+    }
+
+    // Fallback to session history when no local storage exists
+    const fromHistory = findLatestSessionFromFacets([
+      {
+        id: 'fac_vaxur',
+        name: 'Vaxur',
+        elements: [
+          {
+            id: 'el_dev',
+            name: 'App',
+            lockInSessions: [
+              { mode: 'tempo', durationMs: 45 * 60000, recordedAt: '2026-12-01T10:00:00.000Z' },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(fromHistory?.mode).toBe('tempo');
+    expect(fromHistory?.tempoMinutes).toBe(45);
   });
 
   it('resolves moment month keys cleanly across string dates, Timestamps, and slot IDs', () => {
@@ -63,11 +148,12 @@ describe('Resumen Redesign, Accent Token System, /ear Reuse & Moments Fix', () =
     expect(migrateIdx).toBeGreaterThan(realtimeIdx);
   });
 
-  it('keeps Resumen clean (4 blocks, chat hero, borderless dimensions, Today mini-agenda, reused EarAiShortcuts + FXReplay + Drive, no hardcoded blues)', () => {
+  it('keeps Resumen clean (4 blocks, chat hero, larger logos, per-dimension colors, Lock in recent shortcut, reused EarAiShortcuts + FXReplay + Drive, no hardcoded blues)', () => {
     const overview = readRepoFile('components/account/OverviewWorkspace.jsx');
     const chat = readRepoFile('components/account/DashboardAssistantChat.jsx');
     const shortcuts = readRepoFile('components/account/EarAiShortcuts.jsx');
     const facets = readRepoFile('components/facets/FacetsWorkspace.jsx');
+    const lockin = readRepoFile('components/account/LockInWorkspace.jsx');
 
     // Removed clutter from Resumen
     expect(chat).not.toContain('Vista General');
@@ -80,6 +166,14 @@ describe('Resumen Redesign, Accent Token System, /ear Reuse & Moments Fix', () =
     // Moved Global Inertia & Geometric Evolution to Mi Progreso (FacetsWorkspace)
     expect(facets).toContain('Nivel de Inercia Global');
     expect(facets).toContain('Evolución geométrica actual');
+
+    // Larger dimension logos + per-dimension bar color + Lock in recent shortcut
+    expect(overview).toContain('size={40}');
+    expect(overview).toContain('resolveFacetColor(facet)');
+    expect(overview).toContain('barGradient');
+    expect(overview).toContain('overview-lockin-recent-start');
+    expect(lockin).toContain('saveRecentLockInUsage');
+    expect(lockin).toContain('autostart');
 
     // Accessible progressbar & soft accent fill
     expect(overview).toContain('role="progressbar"');

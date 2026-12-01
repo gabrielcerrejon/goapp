@@ -651,7 +651,7 @@ export default function DashboardAssistantChat({ displayName = "" }) {
   }, [uid]);
 
   return (
-    <div className="w-full max-w-3xl mx-auto min-h-[34dvh] sm:min-h-[38dvh] flex flex-col justify-center py-6 sm:py-10 space-y-6 sm:space-y-7">
+    <div className="w-full max-w-3xl mx-auto min-h-[25dvh] sm:min-h-[29dvh] flex flex-col justify-end pt-10 sm:pt-14 pb-2 sm:pb-3 space-y-6">
       {/* Protagonist Greeting + Prominent Chat Input */}
       <div className="space-y-6 sm:space-y-7 text-center">
         <h1

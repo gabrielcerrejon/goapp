@@ -17,7 +17,9 @@ import {
   formatStopwatchParts,
 } from "@/lib/lockin/timers";
 import { LockInCronoProvider, useLockInCrono } from "@/contexts/LockInCronoContext";
+import { useAuth } from "@/contexts/AuthContext";
 import useFacets from "@/hooks/useFacets";
+import { saveRecentLockInUsage } from "@/lib/lockin/recent";
 import LockInTargetSelector, {
   LockInTargetGateModal,
   resolveLockInTarget,
@@ -775,6 +777,8 @@ function PomoFullscreenOverlay({
  * Main Lock in workspace combining Stopwatch, Tempo (dark fullscreen), and Pomo (maroon/green tomato zero).
  */
 function LockInWorkspaceContent() {
+  const { user } = useAuth();
+  const uid = user?.uid || null;
   const [selectedSection, setSelectedSection] = useState("stopwatch");
 
   // ── 0. Facet > Subfacet Target & Evaluation State ──
@@ -821,6 +825,7 @@ function LockInWorkspaceContent() {
   // ── 4. Mandatory Subfacet Gate & Productivity Self-Evaluation State ──
   const [targetGateOpen, setTargetGateOpen] = useState(false);
   const pendingLaunchRef = useRef(null);
+  const didAutostartRef = useRef(false);
   const [pendingEval, setPendingEval] = useState(null);
   const [isSavingEval, setIsSavingEval] = useState(false);
 
@@ -868,20 +873,40 @@ function LockInWorkspaceContent() {
   );
 
   const launchCronoDirect = useCallback(
-    (forceStart = false) => {
+    (forceStart = false, resolvedTarget = null) => {
       setSelectedSection("stopwatch");
+      saveRecentLockInUsage(uid, {
+        mode: "crono",
+        tempoMinutes,
+        pomoCycles,
+        pomoFocusMin,
+        pomoRestMin,
+        target: resolvedTarget || activeTarget || sessionTarget,
+      });
       if (!swRunning && (forceStart || swElapsedMs === 0)) {
         startStopwatch();
       }
       setCronoFullscreenOpen(true);
     },
-    [swElapsedMs, swRunning, startStopwatch, setCronoFullscreenOpen]
+    [
+      uid,
+      tempoMinutes,
+      pomoCycles,
+      pomoFocusMin,
+      pomoRestMin,
+      activeTarget,
+      sessionTarget,
+      swElapsedMs,
+      swRunning,
+      startStopwatch,
+      setCronoFullscreenOpen,
+    ]
   );
 
   const launchCrono = useCallback(
     (forceStart = false) => {
-      requireTargetThen(() => {
-        launchCronoDirect(forceStart);
+      requireTargetThen((resolved) => {
+        launchCronoDirect(forceStart, resolved);
       });
     },
     [requireTargetThen, launchCronoDirect]
@@ -889,13 +914,22 @@ function LockInWorkspaceContent() {
 
   const launchTempo = useCallback(
     (mins) => {
-      requireTargetThen(() => {
+      requireTargetThen((resolved) => {
+        const nextMinutes = typeof mins === "number" ? mins : tempoMinutes;
         if (typeof mins === "number") setTempoMinutes(mins);
         setSelectedSection("tempo");
+        saveRecentLockInUsage(uid, {
+          mode: "tempo",
+          tempoMinutes: nextMinutes,
+          pomoCycles,
+          pomoFocusMin,
+          pomoRestMin,
+          target: resolved,
+        });
         setTempoFullscreenOpen(true);
       });
     },
-    [requireTargetThen]
+    [requireTargetThen, uid, tempoMinutes, pomoCycles, pomoFocusMin, pomoRestMin]
   );
 
   const openPomoPicker = useCallback(() => {
@@ -906,11 +940,106 @@ function LockInWorkspaceContent() {
   }, [requireTargetThen]);
 
   const launchPomoFromOk = useCallback(() => {
-    requireTargetThen(() => {
+    requireTargetThen((resolved) => {
       setPomoPickerOpen(false);
+      setSelectedSection("pomo");
+      saveRecentLockInUsage(uid, {
+        mode: "pomo",
+        tempoMinutes,
+        pomoCycles,
+        pomoFocusMin,
+        pomoRestMin,
+        target: resolved,
+      });
       setPomoFullscreenOpen(true);
     });
-  }, [requireTargetThen]);
+  }, [requireTargetThen, uid, tempoMinutes, pomoCycles, pomoFocusMin, pomoRestMin]);
+
+  // Direct autostart when launched from the Resumen Lock in shortcut (?autostart=crono|tempo|pomo)
+  useEffect(() => {
+    if (didAutostartRef.current || typeof window === "undefined" || isLoadingFacets) {
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    const autostart = params.get("autostart");
+    if (!autostart) {
+      didAutostartRef.current = true;
+      return;
+    }
+    didAutostartRef.current = true;
+
+    const paramFacetId = params.get("facetId");
+    const paramElementId = params.get("elementId");
+    const explicitTarget =
+      paramFacetId && paramElementId
+        ? resolveLockInTarget({ facetId: paramFacetId, elementId: paramElementId }, facets)
+        : null;
+    const targetToUse = explicitTarget || resolveLockInTarget(sessionTarget, facets);
+    if (explicitTarget) {
+      setSessionTarget(explicitTarget);
+    }
+
+    const cleanUrl = `${window.location.pathname}${window.location.hash || ""}`;
+    window.history.replaceState(null, "", cleanUrl);
+
+    const runWithTarget = (resolved) => {
+      if (autostart === "tempo") {
+        const minsRaw = Number(params.get("minutes"));
+        const safeMins = Number.isFinite(minsRaw) && minsRaw >= 1 && minsRaw <= 180 ? Math.round(minsRaw) : tempoMinutes;
+        setTempoMinutes(safeMins);
+        setSelectedSection("tempo");
+        saveRecentLockInUsage(uid, {
+          mode: "tempo",
+          tempoMinutes: safeMins,
+          pomoCycles,
+          pomoFocusMin,
+          pomoRestMin,
+          target: resolved,
+        });
+        setTempoFullscreenOpen(true);
+      } else if (autostart === "pomo") {
+        const cRaw = Number(params.get("cycles"));
+        const fRaw = Number(params.get("focus"));
+        const rRaw = Number(params.get("rest"));
+        const safeCycles = Number.isFinite(cRaw) && cRaw >= 1 && cRaw <= 12 ? Math.round(cRaw) : pomoCycles;
+        const safeFocus = Number.isFinite(fRaw) && fRaw >= 5 && fRaw <= 90 ? Math.round(fRaw) : pomoFocusMin;
+        const safeRest = Number.isFinite(rRaw) && rRaw >= 0 && rRaw <= 30 ? Math.round(rRaw) : pomoRestMin;
+        setPomoCycles(safeCycles);
+        setPomoFocusMin(safeFocus);
+        setPomoRestMin(safeRest);
+        setSelectedSection("pomo");
+        saveRecentLockInUsage(uid, {
+          mode: "pomo",
+          tempoMinutes,
+          pomoCycles: safeCycles,
+          pomoFocusMin: safeFocus,
+          pomoRestMin: safeRest,
+          target: resolved,
+        });
+        setPomoFullscreenOpen(true);
+      } else {
+        launchCronoDirect(true, resolved);
+      }
+    };
+
+    if (targetToUse) {
+      runWithTarget(targetToUse);
+    } else {
+      pendingLaunchRef.current = runWithTarget;
+      setTargetGateOpen(true);
+    }
+  }, [
+    isLoadingFacets,
+    facets,
+    sessionTarget,
+    setSessionTarget,
+    uid,
+    tempoMinutes,
+    pomoCycles,
+    pomoFocusMin,
+    pomoRestMin,
+    launchCronoDirect,
+  ]);
 
   const handleSaveProductivityEval = useCallback(
     async (productivity) => {

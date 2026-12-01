@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useLocale } from "next-intl";
 import toast from "react-hot-toast";
 import { useAuth } from "@/contexts/AuthContext";
@@ -9,22 +10,36 @@ import useUser from "@/hooks/useUser";
 import useFacets from "@/hooks/useFacets";
 import useTasks from "@/hooks/useTasks";
 import useMoments from "@/hooks/useMoments";
+import { useLockInCrono } from "@/contexts/LockInCronoContext";
 import { getLocalDateStr } from "@/services/moments";
+import {
+  LOCKIN_RECENT_EVENT,
+  buildLockInAutostartHref,
+  getLockInRecentMeta,
+  readRecentLockInUsage,
+  saveRecentLockInUsage,
+} from "@/lib/lockin/recent";
 import CampusSyncPanel from "@/components/account/CampusSyncPanel";
 import DashboardAssistantChat from "@/components/account/DashboardAssistantChat";
 import EarAiShortcuts, {
   OVERVIEW_EXTRA_SHORTCUTS,
 } from "@/components/account/EarAiShortcuts";
+import {
+  FlatStopwatchIcon,
+  FlatTomatoIcon,
+  MinimalHourglassMark,
+} from "@/components/account/LockInIcons";
 import MomentPhoto from "@/components/account/MomentPhoto";
 import FacetVisualIcon from "@/components/shared/FacetVisualIcon";
 import { getTaskCompactPresentation } from "@/lib/campus/taskPresentation";
-import { resolveTaskColor } from "@/lib/facets/colors";
+import { resolveFacetColor, resolveTaskColor } from "@/lib/facets/colors";
 import {
   Camera,
   Check,
   Clock,
   ExternalLink,
   Info,
+  Play,
   Plus,
   Star,
   X,
@@ -89,10 +104,22 @@ function formatTodayCalendarLabel(date = new Date()) {
   return raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : "";
 }
 
+function LockInModeIcon({ mode }) {
+  if (mode === "tempo") {
+    return <MinimalHourglassMark className="w-4 h-4 shrink-0" />;
+  }
+  if (mode === "pomo") {
+    return <FlatTomatoIcon className="w-4 h-4 shrink-0" />;
+  }
+  return <FlatStopwatchIcon className="w-4 h-4 shrink-0" />;
+}
+
 export default function OverviewWorkspace() {
   const locale = useLocale() || "es-ES";
+  const router = useRouter();
   const { user } = useAuth();
-  const { userData } = useUser(user?.uid);
+  const uid = user?.uid || null;
+  const { userData } = useUser(uid);
   const { facets, isLoading: facetsLoading } = useFacets();
   const {
     tasks,
@@ -109,9 +136,22 @@ export default function OverviewWorkspace() {
     isLoading: momentsLoading,
     MAX_MOMENTS_PER_MONTH,
   } = useMoments();
+  const lockInCrono = useLockInCrono();
 
   const [evaluatingId, setEvaluatingId] = useState(null);
   const [expandedAgendaIds, setExpandedAgendaIds] = useState({});
+  const [recentLockInTick, setRecentLockInTick] = useState(0);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const onRecentUpdate = () => setRecentLockInTick((t) => t + 1);
+    window.addEventListener(LOCKIN_RECENT_EVENT, onRecentUpdate);
+    window.addEventListener("storage", onRecentUpdate);
+    return () => {
+      window.removeEventListener(LOCKIN_RECENT_EVENT, onRecentUpdate);
+      window.removeEventListener("storage", onRecentUpdate);
+    };
+  }, []);
 
   const toggleAgendaInfo = (taskId) => {
     setExpandedAgendaIds((prev) => ({ ...prev, [taskId]: !prev[taskId] }));
@@ -142,6 +182,7 @@ export default function OverviewWorkspace() {
 
       const breakdown = stats.facetBreakdown.find((b) => b.facetId === facet.id);
       const progress = Math.min(100, Math.max(0, Number(breakdown?.commitmentScore) || 0));
+      const facetColor = resolveFacetColor(facet);
 
       return {
         id: facet.id,
@@ -149,9 +190,40 @@ export default function OverviewWorkspace() {
         photo: facet.photo || "",
         levelNum: avgLevel,
         progress,
+        barGradient: facetColor
+          ? `linear-gradient(90deg, ${facetColor.softStart}, ${facetColor.softEnd})`
+          : null,
+        accentHex: facetColor?.hex || null,
       };
     });
   }, [facets, stats.facetBreakdown]);
+
+  const recentLockIn = useMemo(() => {
+    void recentLockInTick;
+    return readRecentLockInUsage(uid, facets);
+  }, [uid, facets, recentLockInTick]);
+
+  const recentLockInMeta = useMemo(
+    () => getLockInRecentMeta(recentLockIn),
+    [recentLockIn]
+  );
+
+  const isCronoActive =
+    recentLockInMeta.mode === "crono" &&
+    Boolean(lockInCrono?.swRunning || (lockInCrono?.swElapsedMs || 0) > 0);
+
+  const handleLaunchRecentLockIn = () => {
+    if (recentLockInMeta.mode === "crono") {
+      if (recentLockIn.target && lockInCrono?.setSessionTarget && !lockInCrono?.sessionTarget) {
+        lockInCrono.setSessionTarget(recentLockIn.target);
+      }
+      saveRecentLockInUsage(uid, recentLockIn);
+      if (lockInCrono?.startStopwatch && !lockInCrono.swRunning) {
+        lockInCrono.startStopwatch();
+      }
+    }
+    router.push(buildLockInAutostartHref(locale, recentLockIn));
+  };
 
   const { agendaItems, showingUpcomingFallback } = useMemo(() => {
     const actionable = tasks.filter(
@@ -262,7 +334,7 @@ export default function OverviewWorkspace() {
       : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4";
 
   return (
-    <div className="w-full max-w-6xl mx-auto pb-16 space-y-12 sm:space-y-16">
+    <div className="w-full max-w-6xl mx-auto pb-14 space-y-7 sm:space-y-9">
       {/* ─── BLOQUE 1: CHAT COMO PROTAGONISTA ─── */}
       <section aria-label="Asistente personal" className="w-full">
         <DashboardAssistantChat displayName={displayName} />
@@ -271,7 +343,7 @@ export default function OverviewWorkspace() {
       {/* ─── BLOQUE 2: DIMENSIONES EN COLUMNAS + RESUMEN SUTIL DE PENDIENTES ─── */}
       <section
         aria-labelledby="overview-dimensions-heading"
-        className="pt-8 border-t border-neutral-200/75 dark:border-white/[0.08] space-y-6"
+        className="pt-6 border-t border-neutral-200/75 dark:border-white/[0.08] space-y-5"
       >
         <div className="flex items-center justify-between gap-4">
           <h2
@@ -292,7 +364,7 @@ export default function OverviewWorkspace() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
             {[1, 2, 3, 4].map((i) => (
               <div key={i} className="space-y-3 motion-safe:animate-pulse">
-                <div className="h-6 w-32 rounded bg-neutral-200/70 dark:bg-white/10" />
+                <div className="h-9 w-36 rounded bg-neutral-200/70 dark:bg-white/10" />
                 <div className="h-2 w-full rounded-full bg-neutral-200/70 dark:bg-white/10" />
               </div>
             ))}
@@ -323,14 +395,14 @@ export default function OverviewWorkspace() {
                 className="group block min-h-[44px] py-1 lg:px-6 first:lg:pl-0 last:lg:pr-0 rounded-lg transition-colors"
               >
                 <div className="flex items-center justify-between gap-3 mb-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-3 min-w-0">
                     <FacetVisualIcon
                       facet={dim}
                       level={dim.levelNum}
-                      size={26}
+                      size={40}
                       className="shrink-0"
                     />
-                    <span className="text-[15px] font-semibold text-neutral-950 dark:text-white group-hover:text-[var(--accent-strong)] transition-colors truncate">
+                    <span className="text-base font-semibold text-neutral-950 dark:text-white group-hover:text-[var(--accent-strong)] transition-colors truncate">
                       {dim.name}
                     </span>
                   </div>
@@ -339,7 +411,7 @@ export default function OverviewWorkspace() {
                   </span>
                 </div>
 
-                {/* Thin warm-soft accent progress bar */}
+                {/* Thin soft progress bar derived from the dimension's chosen color (or global accent fallback) */}
                 <div
                   role="progressbar"
                   aria-valuenow={dim.progress}
@@ -353,6 +425,7 @@ export default function OverviewWorkspace() {
                     className="ygt-progress-bar-fill h-full w-full rounded-full"
                     style={{
                       transform: `scaleX(${dim.progress / 100})`,
+                      ...(dim.barGradient ? { background: dim.barGradient } : {}),
                     }}
                   />
                 </div>
@@ -361,7 +434,7 @@ export default function OverviewWorkspace() {
                 <div className="mt-1.5 flex justify-end">
                   <span
                     aria-hidden="true"
-                    className="text-sm font-medium text-[var(--accent-strong)] tabular-nums opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 motion-reduce:transition-none"
+                    className="text-sm font-medium text-neutral-800 dark:text-neutral-200 tabular-nums opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 motion-reduce:transition-none"
                   >
                     {dim.progress}%
                   </span>
@@ -404,10 +477,10 @@ export default function OverviewWorkspace() {
         </div>
       </section>
 
-      {/* ─── BLOQUE 3: HOY (IZQUIERDA) + IAS DE /EAR, FXREPLAY Y GOOGLE DRIVE (DERECHA) ─── */}
+      {/* ─── BLOQUE 3: HOY (IZQUIERDA) + IAS DE /EAR, FXREPLAY, DRIVE Y LOCK IN RECIENTE (DERECHA) ─── */}
       <section
         aria-label="Agenda de hoy y accesos rápidos"
-        className="pt-8 border-t border-neutral-200/75 dark:border-white/[0.08] grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start"
+        className="pt-6 border-t border-neutral-200/75 dark:border-white/[0.08] grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start"
       >
         {/* Izquierda: Mini agenda de HOY */}
         <div className="lg:col-span-7 space-y-4">
@@ -678,38 +751,80 @@ export default function OverviewWorkspace() {
           )}
         </div>
 
-        {/* Derecha: Iconos de las IAs de /ear + FXReplay (Trading) + Google Drive */}
-        <div className="lg:col-span-5 space-y-4">
-          <div className="flex items-center justify-between gap-4">
-            <h2
-              id="overview-tools-heading"
-              className="text-lg font-heading font-semibold tracking-tight text-neutral-950 dark:text-white"
-            >
-              IAs y accesos
-            </h2>
-            <Link
-              href={`/${locale}/account/ear`}
-              className="inline-flex items-center min-h-[44px] px-2 -mr-2 rounded-lg text-sm font-medium text-[var(--accent-strong)] hover:underline shrink-0"
-            >
-              Abrir Ear
-            </Link>
+        {/* Derecha: Iconos de las IAs de /ear + FXReplay + Google Drive + Acceso directo reciente a Lock in */}
+        <div className="lg:col-span-5 space-y-5">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <h2
+                id="overview-tools-heading"
+                className="text-lg font-heading font-semibold tracking-tight text-neutral-950 dark:text-white"
+              >
+                IAs y accesos
+              </h2>
+              <Link
+                href={`/${locale}/account/ear`}
+                className="inline-flex items-center min-h-[44px] px-2 -mr-2 rounded-lg text-sm font-medium text-[var(--accent-strong)] hover:underline shrink-0"
+              >
+                Abrir Ear
+              </Link>
+            </div>
+
+            <EarAiShortcuts
+              variant="grid"
+              extraShortcuts={OVERVIEW_EXTRA_SHORTCUTS}
+            />
           </div>
 
-          <EarAiShortcuts
-            variant="grid"
-            extraShortcuts={OVERVIEW_EXTRA_SHORTCUTS}
-          />
+          {/* Acceso directo sutil al instrumento más reciente de Lock in */}
+          <div className="pt-4 border-t border-neutral-200/70 dark:border-white/[0.08] flex items-center justify-between gap-3">
+            <Link
+              href={`/${locale}/account/lock-in`}
+              className="group flex items-center gap-3 min-w-0 min-h-[44px] rounded-lg transition-colors"
+            >
+              <span className="w-9 h-9 rounded-xl bg-neutral-100/80 dark:bg-white/[0.05] text-neutral-700 dark:text-neutral-200 group-hover:bg-[var(--accent-surface)] group-hover:text-[var(--accent-strong)] inline-flex items-center justify-center shrink-0 transition-colors">
+                <LockInModeIcon mode={recentLockInMeta.mode} />
+              </span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium text-neutral-950 dark:text-white group-hover:text-[var(--accent-strong)] transition-colors truncate">
+                    {recentLockInMeta.title}
+                  </span>
+                  {isCronoActive && (
+                    <span className="inline-flex items-center gap-1 text-sm text-[var(--accent-strong)] shrink-0">
+                      <span
+                        className="w-1.5 h-1.5 rounded-full bg-[var(--accent-strong)] motion-safe:animate-pulse"
+                        aria-hidden="true"
+                      />
+                      <span>{lockInCrono?.swRunning ? "En curso" : "Pausado"}</span>
+                    </span>
+                  )}
+                </div>
+                <p className="text-sm text-neutral-500 dark:text-neutral-400 truncate">
+                  {recentLockIn.target
+                    ? `${recentLockIn.target.facetName} · ${recentLockIn.target.elementName}`
+                    : "Último en Lock in"}
+                </p>
+              </div>
+            </Link>
 
-          <p className="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
-            Accesos directos de Ear, FXReplay y Google Drive.
-          </p>
+            <button
+              type="button"
+              onClick={handleLaunchRecentLockIn}
+              data-testid="overview-lockin-recent-start"
+              aria-label={`Iniciar ${recentLockInMeta.title} en Lock in`}
+              className="min-h-[44px] min-w-[44px] px-3.5 rounded-xl inline-flex items-center justify-center gap-1.5 text-sm font-medium bg-[var(--accent-surface)] text-[var(--accent-strong)] hover:opacity-90 active:scale-[0.97] transition-[opacity,transform] duration-150 shrink-0 cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+              <span>{isCronoActive ? "Abrir" : "Iniciar"}</span>
+            </button>
+          </div>
         </div>
       </section>
 
       {/* ─── BLOQUE 4: GALERÍA DE MOMENTOS ─── */}
       <section
         aria-labelledby="overview-moments-heading"
-        className="pt-8 border-t border-neutral-200/75 dark:border-white/[0.08] space-y-5"
+        className="pt-6 border-t border-neutral-200/75 dark:border-white/[0.08] space-y-5"
       >
         <div className="flex items-center justify-between gap-4">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 min-w-0">
