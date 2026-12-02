@@ -419,7 +419,7 @@ export default function DayAgendaDetailedView({
         <div className="ygt-bezel-core bg-white dark:bg-neutral-900/95 border border-neutral-200/70 dark:border-white/[0.08] p-5 sm:p-6 space-y-5">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-sky-600 dark:text-sky-400">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
                 <CalendarIcon className="w-3.5 h-3.5" />
                 <span>Agenda Detallada del Día</span>
               </span>
@@ -474,7 +474,7 @@ export default function DayAgendaDetailedView({
                   onClick={onOpenPushSettings}
                   className="ygt-glass-btn min-h-[36px] px-3.5 text-xs font-semibold gap-1.5"
                 >
-                  <Bell className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                  <Bell className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
                   <span>Avisos Móvil</span>
                 </button>
               )}
@@ -491,7 +491,7 @@ export default function DayAgendaDetailedView({
             </div>
             <div className="rounded-xl border border-neutral-200/80 dark:border-neutral-800 bg-neutral-50/70 dark:bg-neutral-950/50 px-3.5 py-2.5">
               <span className="text-[10px] font-mono uppercase text-neutral-500">Pendientes</span>
-              <p className="text-lg font-heading font-black text-sky-600 dark:text-sky-400 tabular-nums">
+              <p className="text-lg font-heading font-black text-cyan-600 dark:text-cyan-400 tabular-nums">
                 {dayStats.pending}
               </p>
             </div>
@@ -518,7 +518,7 @@ export default function DayAgendaDetailedView({
             >
               <div className="flex items-center justify-between gap-2 text-[11px] font-mono uppercase tracking-wider text-neutral-500">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-neutral-700 dark:text-neutral-200">
-                  <FileText className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                  <FileText className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
                   <span>Informe diario matutino</span>
                 </span>
                 <span>{dailyReport.date}</span>

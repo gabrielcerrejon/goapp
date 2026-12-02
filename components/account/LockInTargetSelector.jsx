@@ -208,7 +208,7 @@ export default function LockInTargetSelector({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.14em] text-neutral-500 dark:text-neutral-400">
-          <Layers className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+          <Layers className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
           <span>Destino Lock In (Subfaceta obligatoria)</span>
         </div>
 
@@ -255,7 +255,7 @@ export default function LockInTargetSelector({
             value={activeFacet?.id || ""}
             disabled={isLoadingFacets || facets.length === 0 || busy}
             onChange={(e) => handleFacetChange(e.target.value)}
-            className="w-full rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-xs font-medium text-neutral-900 dark:text-neutral-100 outline-none focus:border-sky-500"
+            className="w-full rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-xs font-medium text-neutral-900 dark:text-neutral-100 outline-none focus:border-cyan-500"
           >
             {facets.length === 0 ? (
               <option value="">Sin facetas creadas</option>
@@ -278,9 +278,9 @@ export default function LockInTargetSelector({
             value={resolvedTarget?.facetId === activeFacet?.id ? resolvedTarget?.elementId || "" : ""}
             disabled={isLoadingFacets || !activeFacet || subfacets.length === 0 || busy}
             onChange={(e) => handleSubfacetChange(e.target.value)}
-            className={`w-full rounded-xl border px-3 py-2 text-xs font-medium outline-none focus:border-sky-500 ${
+            className={`w-full rounded-xl border px-3 py-2 text-xs font-medium outline-none focus:border-cyan-500 ${
               hasValidTarget
-                ? "border-sky-500/60 bg-sky-50/40 dark:bg-sky-950/20 text-neutral-900 dark:text-neutral-100"
+                ? "border-cyan-500/60 bg-cyan-50/40 dark:bg-cyan-950/20 text-neutral-900 dark:text-neutral-100"
                 : "border-amber-400/70 bg-amber-50/40 dark:bg-amber-950/20 text-neutral-900 dark:text-neutral-100"
             }`}
           >
@@ -321,14 +321,14 @@ export default function LockInTargetSelector({
               value={newFacetName}
               onChange={(e) => setNewFacetName(e.target.value)}
               placeholder="Nombre faceta (carpeta)..."
-              className="w-full rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-2.5 py-1.5 text-xs text-neutral-900 dark:text-neutral-100 outline-none focus:border-sky-500"
+              className="w-full rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-2.5 py-1.5 text-xs text-neutral-900 dark:text-neutral-100 outline-none focus:border-cyan-500"
             />
             <input
               type="text"
               value={newInitialSubfacetName}
               onChange={(e) => setNewInitialSubfacetName(e.target.value)}
               placeholder="Primera subfaceta obligatoria..."
-              className="w-full rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-2.5 py-1.5 text-xs text-neutral-900 dark:text-neutral-100 outline-none focus:border-sky-500"
+              className="w-full rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-2.5 py-1.5 text-xs text-neutral-900 dark:text-neutral-100 outline-none focus:border-cyan-500"
             />
           </div>
           <div className="flex items-center justify-end gap-2">
@@ -342,7 +342,7 @@ export default function LockInTargetSelector({
             <button
               type="submit"
               disabled={busy}
-              className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-sky-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-lg bg-cyan-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-cyan-700 disabled:opacity-50"
             >
               <Check className="h-3 w-3" />
               <span>{busy ? "Creando..." : "Crear y seleccionar"}</span>
@@ -362,7 +362,7 @@ export default function LockInTargetSelector({
             value={newSubfacetName}
             onChange={(e) => setNewSubfacetName(e.target.value)}
             placeholder={`Nueva subfaceta en ${activeFacet.name}...`}
-            className="flex-1 min-w-[180px] rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-2.5 py-1.5 text-xs text-neutral-900 dark:text-neutral-100 outline-none focus:border-sky-500"
+            className="flex-1 min-w-[180px] rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-2.5 py-1.5 text-xs text-neutral-900 dark:text-neutral-100 outline-none focus:border-cyan-500"
           />
           <button
             type="button"
@@ -374,7 +374,7 @@ export default function LockInTargetSelector({
           <button
             type="submit"
             disabled={busy}
-            className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-sky-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-lg bg-cyan-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-cyan-700 disabled:opacity-50"
           >
             <Check className="h-3 w-3" />
             <span>{busy ? "Añadiendo..." : "Añadir subfaceta"}</span>
@@ -394,7 +394,7 @@ export default function LockInTargetSelector({
             type="button"
             disabled={!hasValidTarget || busy}
             onClick={() => onConfirm(resolvedTarget)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-sky-700 disabled:opacity-45 disabled:cursor-not-allowed"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-cyan-700 disabled:opacity-45 disabled:cursor-not-allowed"
           >
             <Check className="h-3.5 w-3.5" />
             <span>{confirmLabel}</span>
@@ -434,7 +434,7 @@ export function LockInTargetGateModal({
       <div className="w-full max-w-lg rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#111214] p-5 shadow-2xl">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-sky-600 dark:text-sky-400">
+            <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-cyan-600 dark:text-cyan-400">
               Antes de empezar
             </p>
             <h3 className="mt-0.5 text-base font-semibold text-neutral-950 dark:text-neutral-50">

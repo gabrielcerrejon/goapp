@@ -5,7 +5,14 @@ import {
   ACCENT_COLORS,
   getAccentCssVars,
 } from '../../lib/constants/accentColors';
-import { resolveFacetColor } from '../../lib/facets/colors';
+import {
+  getFacetAccentCssVars,
+  resolveFacetColor,
+} from '../../lib/facets/colors';
+import {
+  getProductivityBarGradient,
+  getProductivityBlueColor,
+} from '../../lib/lockin/stats';
 import {
   buildLockInAutostartHref,
   findLatestSessionFromFacets,
@@ -41,16 +48,28 @@ describe('Resumen Redesign, Accent Token System, /ear Reuse & Moments Fix', () =
     expect(getAccentCssVars('rose')['--ygt-accent-soft']).toBe('#fda4af');
   });
 
-  it('derives soft progress bar tones from each dimension chosen color (e.g. rojo -> rosa, verde -> menta)', () => {
+  it('derives soft progress bar tones and full CSS variable overrides from each dimension chosen color (e.g. rojo -> rosa, verde -> menta)', () => {
     const uniColor = resolveFacetColor({ colorId: '11' }); // Tomate / Rojo
     expect(uniColor?.softStart).toBe('#fda4af');
     expect(uniColor?.softEnd).toBe('#fb7185');
+    const uniVars = getFacetAccentCssVars(uniColor);
+    expect(uniVars['--ygt-cyl-main']).toBe('#d50000');
+    expect(uniVars['--ygt-accent-500']).toBe('213 0 0');
 
     const vaxurColor = resolveFacetColor({ colorId: '10' }); // Albahaca / Verde
     expect(vaxurColor?.softStart).toBe('#86efac');
     expect(vaxurColor?.softEnd).toBe('#4ade80');
+    const vaxurVars = getFacetAccentCssVars(vaxurColor);
+    expect(vaxurVars['--ygt-cyl-main']).toBe('#0b8043');
+    expect(vaxurVars['--ygt-accent-500']).toBe('11 128 67');
+
+    expect(getProductivityBlueColor(50, vaxurColor)).toContain('#0b8043');
+    expect(getProductivityBarGradient(50, vaxurColor)).toContain('#86efac');
+    expect(getProductivityBlueColor(50, 'accent')).toContain('--ygt-accent-600');
+    expect(getProductivityBarGradient(50, 'accent')).toContain('--ygt-accent-soft');
 
     expect(resolveFacetColor({ colorId: '' })).toBeNull();
+    expect(getFacetAccentCssVars(null)).toEqual({});
   });
 
   it('tracks the most recently used Lock in tool and builds autostart URLs for Resumen', () => {
@@ -166,6 +185,11 @@ describe('Resumen Redesign, Accent Token System, /ear Reuse & Moments Fix', () =
     // Moved Global Inertia & Geometric Evolution to Mi Progreso (FacetsWorkspace)
     expect(facets).toContain('Nivel de Inercia Global');
     expect(facets).toContain('Evolución geométrica actual');
+    expect(facets).toContain('getFacetAccentCssVars');
+    expect(facets).toContain('selectedFacetCssVars');
+    expect(facets).toContain('size={20}');
+    expect(facets).not.toContain('w-full h-24 mb-3');
+    expect(facets).not.toMatch(/\b(text|bg|border)-sky-\d+/);
 
     // Larger dimension logos + per-dimension bar color + Lock in recent shortcut
     expect(overview).toContain('size={40}');
@@ -188,8 +212,8 @@ describe('Resumen Redesign, Accent Token System, /ear Reuse & Moments Fix', () =
     expect(shortcuts).toContain('https://drive.google.com');
     expect(EAR_AI_SHORTCUTS.length).toBeGreaterThanOrEqual(3);
 
-    // No hardcoded Tailwind sky-/blue- colors in Resumen components
-    for (const src of [overview, chat, shortcuts]) {
+    // No hardcoded Tailwind sky-/blue- colors in Resumen & LockIn components
+    for (const src of [overview, chat, shortcuts, lockin]) {
       expect(src).not.toMatch(/\b(text|bg|border)-sky-\d+/);
       expect(src).not.toMatch(/\b(text|bg|border)-blue-\d+/);
     }

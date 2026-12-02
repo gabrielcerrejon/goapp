@@ -1423,7 +1423,7 @@ function LockInWorkspaceContent() {
                 type="button"
                 onClick={handleFinishCronoForEval}
                 data-testid="stopwatch-finish-eval-btn"
-                className="min-h-[46px] px-5 py-2.5 rounded-full bg-sky-600 hover:bg-sky-700 text-white text-xs font-heading font-bold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer"
+                className="min-h-[46px] px-5 py-2.5 rounded-full bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-heading font-bold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" strokeWidth={2.2} aria-hidden="true" />
                 <span>Finalizar y evaluar</span>

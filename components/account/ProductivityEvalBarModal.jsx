@@ -107,8 +107,8 @@ export default function ProductivityEvalBarModal({
 
   if (!open || !mounted || typeof document === "undefined") return null;
 
-  const activeBlue = getProductivityBlueColor(value);
-  const barGradient = getProductivityBarGradient(value);
+  const activeBlue = getProductivityBlueColor(value, "accent");
+  const barGradient = getProductivityBarGradient(value, "accent");
   const formattedTime = formatInvestedTime(durationMs);
   const modeLabel = MODE_LABELS[mode] || "Sesión";
 
@@ -158,7 +158,7 @@ export default function ProductivityEvalBarModal({
             </span>
             <span className="text-neutral-300 dark:text-neutral-700">/</span>
             <span className="inline-flex items-center gap-1.5 font-semibold text-neutral-900 dark:text-neutral-100">
-              <Layers className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+              <Layers className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
               <span className="truncate max-w-[200px]">{target.elementName}</span>
             </span>
           </div>
@@ -185,7 +185,7 @@ export default function ProductivityEvalBarModal({
             onPointerCancel={handlePointerUp}
             onKeyDown={handleKeyDown}
             style={{ transition: "none" }}
-            className="relative h-14 w-full touch-none select-none cursor-ew-resize overflow-hidden rounded-xl border border-neutral-300 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-900 outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+            className="relative h-14 w-full touch-none select-none cursor-ew-resize overflow-hidden rounded-xl border border-neutral-300 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-900 outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
           >
             {/* Relleno progresivo en azul segun posicion derecha (cero animacion) */}
             <div

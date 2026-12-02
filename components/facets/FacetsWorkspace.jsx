@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import {
   FACET_COLOR_PALETTE,
+  getFacetAccentCssVars,
   resolveFacetColor,
 } from '@/lib/facets/colors';
 import { validateAndPrepareFacetImageFile } from '@/lib/facets/media';
@@ -190,6 +191,9 @@ export default function FacetsWorkspace() {
   const selectedFacet = facets.find((f) => f.id === activeFacetId) || facets[0] || null;
   const selectedAvgLevel = getFacetAvgLevel(selectedFacet);
   const selectedStageMeta = getLevelStageMeta(selectedAvgLevel);
+  const selectedFacetColor = resolveFacetColor(selectedFacet);
+  const selectedFacetCssVars = getFacetAccentCssVars(selectedFacetColor);
+  const selectedProductivityColor = selectedFacetColor || 'accent';
 
   // Global inertia & geometric evolution (moved from Resumen to Mi Progreso)
   const overallLevelNum =
@@ -819,9 +823,22 @@ export default function FacetsWorkspace() {
                           <div
                             key={facet.id}
                             onClick={() => setActiveFacetId(facet.id)}
+                            style={
+                              isSelected && facetColor
+                                ? {
+                                    borderColor: facetColor.borderHex,
+                                    backgroundColor: facetColor.softBg,
+                                  }
+                                : isSelected
+                                ? {
+                                    borderColor: 'var(--accent-border)',
+                                    backgroundColor: 'var(--accent-surface)',
+                                  }
+                                : undefined
+                            }
                             className={`ygt-card-interactive group flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer ${
                               isSelected
-                                ? 'border-cyan-500/45 dark:border-cyan-400/45 bg-cyan-500/[0.06] dark:bg-cyan-400/[0.08] shadow-xs'
+                                ? 'shadow-xs'
                                 : 'border-neutral-200/80 dark:border-neutral-800/80 hover:border-neutral-400 dark:hover:border-neutral-600 bg-white dark:bg-neutral-900/50'
                             }`}
                           >
@@ -885,7 +902,11 @@ export default function FacetsWorkspace() {
                 {/* Área Principal: Elementos de la Dimensión Seleccionada */}
                 <div className="lg:col-span-8">
                   {selectedFacet ? (
-                    <div key={selectedFacet.id} className="ygt-enter space-y-6">
+                    <div
+                      key={selectedFacet.id}
+                      style={selectedFacetCssVars}
+                      className="ygt-enter space-y-6"
+                    >
                       {/* Cabecera de la Dimensión Activa */}
                       <div className="ygt-bezel-shell bg-neutral-100/80 dark:bg-white/[0.04] border border-neutral-200/80 dark:border-white/10">
                         <div className="ygt-bezel-core bg-white dark:bg-neutral-900/95 border border-neutral-200/70 dark:border-white/[0.08] p-5 sm:p-6 space-y-4">
@@ -921,7 +942,7 @@ export default function FacetsWorkspace() {
                                   return (
                                     <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] font-mono">
                                       <span className="inline-flex items-center gap-1 rounded-full border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/70 px-2.5 py-0.5 text-neutral-700 dark:text-neutral-200">
-                                        <Clock className="w-3 h-3 text-sky-600 dark:text-sky-400" />
+                                        <Clock className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
                                         <span>{formatInvestedTime(folderStats.totalMs)}</span>
                                       </span>
                                       <span className="rounded-full border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/70 px-2.5 py-0.5 text-neutral-600 dark:text-neutral-300">
@@ -933,7 +954,8 @@ export default function FacetsWorkspace() {
                                           className="rounded-full px-2.5 py-0.5 font-semibold text-white"
                                           style={{
                                             backgroundColor: getProductivityBlueColor(
-                                              folderStats.avgProductivity
+                                              folderStats.avgProductivity,
+                                              selectedProductivityColor
                                             ),
                                           }}
                                         >
@@ -978,7 +1000,7 @@ export default function FacetsWorkspace() {
                         </div>
                       </div>
 
-                      {/* Grid de Elementos */}
+                      {/* Grid de Elementos (Subfacetas) */}
                       {(!selectedFacet.elements || selectedFacet.elements.length === 0) ? (
                         <div className="py-20 rounded-3xl border border-dashed border-neutral-300 dark:border-neutral-800 text-center">
                           <p className="text-xs font-sans text-neutral-500 mb-3">
@@ -1012,8 +1034,8 @@ export default function FacetsWorkspace() {
                               >
                                 <div className="ygt-bezel-core bg-white dark:bg-neutral-900/95 border border-neutral-200/60 dark:border-white/[0.07] p-5 h-full flex flex-col justify-between gap-4">
                                   <div>
-                                    {elem.photo ? (
-                                      <div className="w-full h-40 mb-3 bg-neutral-100 dark:bg-neutral-950 rounded-xl overflow-hidden border border-neutral-200/70 dark:border-white/5">
+                                    {elem.photo && (
+                                      <div className="w-full h-32 mb-3 bg-neutral-100 dark:bg-neutral-950 rounded-xl overflow-hidden border border-neutral-200/70 dark:border-white/5">
                                         {/* eslint-disable-next-line @next/next/no-img-element */}
                                         <img
                                           src={elem.photo}
@@ -1024,27 +1046,14 @@ export default function FacetsWorkspace() {
                                           }}
                                         />
                                       </div>
-                                    ) : (
-                                      <div className="w-full h-24 mb-3 bg-neutral-50 dark:bg-neutral-950/60 rounded-xl border border-neutral-200/70 dark:border-white/5 flex items-center justify-center">
-                                        <LevelShapeIcon
-                                          key={`hero-${elem.id}-${elemLvl}`}
-                                          level={elemLvl}
-                                          size={48}
-                                        />
-                                      </div>
                                     )}
 
-                                    <div className="flex items-start justify-between gap-2">
-                                      <div className="flex items-center gap-2.5 min-w-0">
-                                        {elem.photo && (
-                                          <LevelShapeIcon
-                                            key={`badge-${elem.id}-${elemLvl}`}
-                                            level={elemLvl}
-                                            size={28}
-                                            className="shrink-0"
-                                          />
-                                        )}
-                                        <h3 className="font-heading font-bold text-sm sm:text-base uppercase tracking-tight text-neutral-950 dark:text-white leading-snug">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div className="min-w-0">
+                                        <span className="block text-[11px] font-sans font-medium text-neutral-500 dark:text-neutral-400 truncate">
+                                          {selectedFacet.name}
+                                        </span>
+                                        <h3 className="font-sans font-semibold text-sm text-neutral-950 dark:text-white leading-snug truncate">
                                           {elem.name}
                                         </h3>
                                       </div>
@@ -1156,7 +1165,7 @@ export default function FacetsWorkspace() {
                                         >
                                           <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
                                             <span className="inline-flex items-center gap-1.5 text-neutral-500 dark:text-neutral-400">
-                                              <Clock className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                                              <Clock className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
                                               <span>Tiempo invertido</span>
                                             </span>
                                             <span className="font-semibold text-neutral-900 dark:text-neutral-100 tabular-nums">
@@ -1175,7 +1184,10 @@ export default function FacetsWorkspace() {
                                                   <span
                                                     className="font-bold tabular-nums"
                                                     style={{
-                                                      color: getProductivityBlueColor(avgProd),
+                                                      color: getProductivityBlueColor(
+                                                        avgProd,
+                                                        selectedProductivityColor
+                                                      ),
                                                     }}
                                                   >
                                                     {avgProd}%
@@ -1186,7 +1198,10 @@ export default function FacetsWorkspace() {
                                                     className="h-full rounded-full"
                                                     style={{
                                                       width: `${Math.max(4, Math.min(100, avgProd))}%`,
-                                                      background: getProductivityBarGradient(avgProd),
+                                                      background: getProductivityBarGradient(
+                                                        avgProd,
+                                                        selectedProductivityColor
+                                                      ),
                                                       transition: "none",
                                                     }}
                                                   />
@@ -1226,7 +1241,8 @@ export default function FacetsWorkspace() {
                                                         className="font-semibold tabular-nums"
                                                         style={{
                                                           color: getProductivityBlueColor(
-                                                            sess.productivity
+                                                            sess.productivity,
+                                                            selectedProductivityColor
                                                           ),
                                                         }}
                                                       >
@@ -1246,16 +1262,26 @@ export default function FacetsWorkspace() {
                                       );
                                     })()}
 
-                                    <Cyan3DCylinderBar
-                                      progress={elemPct}
-                                      level={`LVL ${elemLvl}`}
-                                      label={
-                                        ticketInfo.isMaxLevel
-                                          ? `Nivel máximo (${ticketInfo.totalTicketsEarned} tickets totales)`
-                                          : `${ticketInfo.tickets} / ${ticketInfo.target} tickets para LVL ${elemLvl + 1}`
-                                      }
-                                      size="sm"
-                                    />
+                                    <div className="flex items-end gap-2.5">
+                                      <LevelShapeIcon
+                                        key={`bar-icon-${elem.id}-${elemLvl}`}
+                                        level={elemLvl}
+                                        size={20}
+                                        className="shrink-0 mb-0.5"
+                                      />
+                                      <div className="flex-1 min-w-0">
+                                        <Cyan3DCylinderBar
+                                          progress={elemPct}
+                                          level={`LVL ${elemLvl}`}
+                                          label={
+                                            ticketInfo.isMaxLevel
+                                              ? `Nivel máximo (${ticketInfo.totalTicketsEarned} tickets totales)`
+                                              : `${ticketInfo.tickets} / ${ticketInfo.target} tickets para LVL ${elemLvl + 1}`
+                                          }
+                                          size="sm"
+                                        />
+                                      </div>
+                                    </div>
 
                                     {/* Registro con fechas en el panel de avances */}
                                     {recentTicketLog.length > 0 && (
@@ -1516,9 +1542,13 @@ export default function FacetsWorkspace() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
-                  {stats.facetBreakdown.map((item) => (
+                  {stats.facetBreakdown.map((item) => {
+                    const matchedFacet = facets.find((f) => f.id === item.facetId);
+                    const dimColorVars = getFacetAccentCssVars(resolveFacetColor(matchedFacet));
+                    return (
                     <div
                       key={item.facetId}
+                      style={dimColorVars}
                       className="p-4 rounded-2xl border border-neutral-200/70 dark:border-neutral-800 bg-neutral-50/70 dark:bg-neutral-950/60 space-y-3"
                     >
                       <div className="flex items-center justify-between">
@@ -1544,7 +1574,8 @@ export default function FacetsWorkspace() {
                         <span>⌛ {item.pending}</span>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             </div>

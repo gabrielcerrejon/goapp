@@ -158,6 +158,7 @@ export function Cyan3DCylinderBar({
   label = "Nivel de Inercia",
   showHeader = true,
   size = "md",
+  colorStyle = undefined,
   className = "",
 }) {
   const [isHovered, setIsHovered] = useState(false);
@@ -168,6 +169,7 @@ export function Cyan3DCylinderBar({
 
   return (
     <div
+      style={colorStyle}
       onMouseEnter={() => {
         if (canFineHover()) setIsHovered(true);
       }}
@@ -177,7 +179,12 @@ export function Cyan3DCylinderBar({
       {showHeader && (
         <div className="flex items-center justify-between text-[11px] font-sans font-medium text-neutral-400 mb-2">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shrink-0" />
+            <span
+              className="w-1.5 h-1.5 rounded-full shrink-0"
+              style={{
+                backgroundColor: "var(--ygt-cyl-main, rgb(var(--ygt-accent-500, 14 165 233)))",
+              }}
+            />
             <span className="text-neutral-500 dark:text-neutral-400 uppercase tracking-wider font-semibold truncate">
               {label}
             </span>

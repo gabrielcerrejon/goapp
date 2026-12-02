@@ -407,7 +407,7 @@ export default function CalendarWorkspace() {
                 aria-label="Avisos móviles"
                 title="Estado de notificaciones al móvil"
               >
-                <Bell className="w-4 h-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+                <Bell className="w-4 h-4 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
                 {importantTasks.length > 0 && (
                   <span className="absolute -top-1 -right-1 inline-flex items-center justify-center rounded-full bg-amber-500 text-white min-w-[16px] h-4 px-1 text-[9px] font-bold tabular-nums">
                     {importantTasks.length}

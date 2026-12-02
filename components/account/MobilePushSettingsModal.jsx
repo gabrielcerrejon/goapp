@@ -307,7 +307,7 @@ export default function MobilePushSettingsModal({
           {/* Header */}
           <div className="flex items-start justify-between gap-3 pb-3 border-b border-neutral-200/80 dark:border-white/10">
             <div className="space-y-1">
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-sky-600 dark:text-sky-400">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
                 <Smartphone className="w-3.5 h-3.5" />
                 <span>Avisos Push Móvil</span>
               </div>
@@ -405,7 +405,7 @@ export default function MobilePushSettingsModal({
                 onChange={(e) =>
                   handleSaveSetting({ morningDigest: e.target.checked, enabled: true })
                 }
-                className="h-4 w-4 accent-sky-600"
+                className="h-4 w-4 accent-cyan-600"
               />
             </label>
 
@@ -479,7 +479,7 @@ export default function MobilePushSettingsModal({
               type="button"
               disabled={Boolean(busyAction) || importantTasks.length === 0}
               onClick={() => handleSendNow(false)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-sky-600 hover:bg-sky-700 text-white px-4 py-2 text-xs font-heading font-bold uppercase tracking-wider disabled:opacity-45 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-full bg-cyan-600 hover:bg-cyan-700 text-white px-4 py-2 text-xs font-heading font-bold uppercase tracking-wider disabled:opacity-45 cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" />
               <span>
