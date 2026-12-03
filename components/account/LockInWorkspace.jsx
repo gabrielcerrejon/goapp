@@ -25,6 +25,7 @@ import LockInTargetSelector, {
   resolveLockInTarget,
 } from "@/components/account/LockInTargetSelector";
 import ProductivityEvalBarModal from "@/components/account/ProductivityEvalBarModal";
+import SubfacetLockInTimeSection from "@/components/account/SubfacetLockInTimeSection";
 
 const TEMPO_PRESETS_MIN = [15, 25, 45, 60];
 const POMO_CYCLE_CHOICES = [1, 2, 3, 4, 6, 8];
@@ -788,6 +789,8 @@ function LockInWorkspaceContent() {
     createFacet,
     addElement,
     recordLockInSession,
+    tareLockInTime,
+    updateLockInGoal,
   } = useFacets();
 
   // ── 1. Precision Crono state (shared via LockInCronoContext for PiP & cross-route persistence) ──
@@ -1473,6 +1476,17 @@ function LockInWorkspaceContent() {
           )}
         </div>
       </section>
+
+      {/* ─── CONTADOR EXCLUSIVO DE TIEMPO LOCK IN POR SUBFACETA + TARADO ─── */}
+      <SubfacetLockInTimeSection
+        facets={facets}
+        target={activeTarget || sessionTarget}
+        onSelectTarget={setSessionTarget}
+        onTareTime={tareLockInTime}
+        onUpdateGoal={updateLockInGoal}
+        liveUnsavedMs={swElapsedMs}
+        isLoadingFacets={isLoadingFacets}
+      />
 
       {/* ─── SELECTOR DE CICLOS DE POMODORO (OK -> GRANATE FULLSCREEN) ─── */}
       {pomoPickerOpen && (

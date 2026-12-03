@@ -11,6 +11,8 @@ import {
   updateElementInFacet as apiUpdateElement, 
   removeElementFromFacet as apiRemoveElement,
   recordSubfacetLockInSession as apiRecordSubfacetLockInSession,
+  tareSubfacetLockInTime as apiTareSubfacetLockInTime,
+  updateSubfacetLockInGoal as apiUpdateSubfacetLockInGoal,
   addManualTicketToSubfacet as apiAddManualTicketToSubfacet,
   isDevMode
 } from '@/services/facets';
@@ -101,6 +103,34 @@ export default function useFacets() {
     });
   }, [uid, facets]);
 
+  const tareLockInTime = useCallback(async (facetId, elementId, options = {}) => {
+    if (!uid) throw new Error('Debes iniciar sesión para tarar el tiempo de Lock in.');
+    const targetFacet = facets.find((f) => f.id === facetId);
+    const elementSnapshot = Array.isArray(targetFacet?.elements)
+      ? targetFacet.elements.find((e) => e.id === elementId) || null
+      : null;
+    return apiTareSubfacetLockInTime(uid, {
+      facetId,
+      elementId,
+      targetHours: options?.targetHours ?? null,
+      elementSnapshot,
+    });
+  }, [uid, facets]);
+
+  const updateLockInGoal = useCallback(async (facetId, elementId, options = {}) => {
+    if (!uid) throw new Error('Debes iniciar sesión para actualizar el objetivo de Lock in.');
+    const targetFacet = facets.find((f) => f.id === facetId);
+    const elementSnapshot = Array.isArray(targetFacet?.elements)
+      ? targetFacet.elements.find((e) => e.id === elementId) || null
+      : null;
+    return apiUpdateSubfacetLockInGoal(uid, {
+      facetId,
+      elementId,
+      targetHours: options?.targetHours ?? null,
+      elementSnapshot,
+    });
+  }, [uid, facets]);
+
   const addManualTicket = useCallback(async (facetId, elementId, payload = {}) => {
     if (!uid) throw new Error('Debes iniciar sesión para registrar un ticket.');
     return apiAddManualTicketToSubfacet(uid, facetId, elementId, payload);
@@ -118,6 +148,8 @@ export default function useFacets() {
     updateElement,
     removeElement,
     recordLockInSession,
+    tareLockInTime,
+    updateLockInGoal,
     addManualTicket,
   };
 }

@@ -17,7 +17,12 @@ import {
 } from 'firebase/firestore';
 import * as devAdapter from '@/lib/dev/adapter';
 import { isDevMode } from '@/lib/dev/isDevMode';
-import { computeNextSubfacetStats } from '@/lib/lockin/stats';
+import {
+  computeNextSubfacetStats,
+  computeTareSubfacetStats,
+  computeUpdateSubfacetTargetHours,
+  normalizeLockInTargetHours,
+} from '@/lib/lockin/stats';
 import { sanitizeFacetColorInput } from '@/lib/facets/colors';
 import { sanitizeFacetImageData } from '@/lib/facets/media';
 import {
@@ -118,6 +123,18 @@ function sanitizeElement(el, fallbackId = null) {
   }
   if (Array.isArray(el?.lockInSessions)) {
     base.lockInSessions = el.lockInSessions.slice(0, 25);
+  }
+  if (el?.lockInTare && typeof el.lockInTare === 'object') {
+    const normalizedHours = normalizeLockInTargetHours(el.lockInTare.targetHours);
+    base.lockInTare = {
+      taredAt: el.lockInTare.taredAt ? String(el.lockInTare.taredAt).slice(0, 64) : '',
+      previousTotalMs: Math.max(0, Math.round(Number(el.lockInTare.previousTotalMs) || 0)),
+      lifetimeMs: Math.max(0, Math.round(Number(el.lockInTare.lifetimeMs) || 0)),
+      targetHours: normalizedHours,
+      targetMs: normalizedHours
+        ? Math.round(normalizedHours * 3_600_000)
+        : Math.max(0, Math.round(Number(el.lockInTare.targetMs) || 0)),
+    };
   }
   if (Number.isFinite(Number(el?.tickets))) {
     base.tickets = Math.max(0, Math.round(Number(el.tickets)));
@@ -1021,3 +1038,74 @@ export async function recordSubfacetLockInSession(
     ticketEntry: lockInTicketGain.entry,
   };
 }
+
+/**
+ * Tara (reinicia a 0) el contador de tiempo invertido en Lock in de una subfaceta concreta,
+ * conservando niveles, tickets y el acumulado histórico en `lockInTare`,
+ * y opcionalmente fijando un objetivo de horas de trabajo (`targetHours`).
+ */
+export async function tareSubfacetLockInTime(
+  uid,
+  { facetId, elementId, targetHours = null, elementSnapshot = null } = {}
+) {
+  if (!uid || !facetId || !elementId) {
+    throw new Error('Se requiere una faceta y subfaceta válidas para tarar el tiempo de Lock in.');
+  }
+
+  let currentElement = elementSnapshot;
+
+  if (!currentElement) {
+    const resolved = await readSubfacetElement(uid, facetId, elementId).catch(() => ({ element: {} }));
+    currentElement = resolved.element || {};
+  }
+
+  const taredAt = new Date().toISOString();
+  const next = computeTareSubfacetStats(currentElement || {}, {
+    taredAt,
+    targetHours,
+  });
+
+  const updated = await updateElementInFacet(uid, facetId, elementId, {
+    lockInStats: next.lockInStats,
+    lockInSessions: next.lockInSessions,
+    lockInTare: next.lockInTare,
+  });
+
+  return {
+    element: updated,
+    lockInStats: next.lockInStats,
+    lockInTare: next.lockInTare,
+  };
+}
+
+/**
+ * Actualiza el objetivo de horas de Lock in de una subfaceta sin reiniciar a 0 su contador.
+ */
+export async function updateSubfacetLockInGoal(
+  uid,
+  { facetId, elementId, targetHours = null, elementSnapshot = null } = {}
+) {
+  if (!uid || !facetId || !elementId) {
+    throw new Error('Se requiere una faceta y subfaceta válidas para fijar el objetivo de horas.');
+  }
+
+  let currentElement = elementSnapshot;
+
+  if (!currentElement) {
+    const resolved = await readSubfacetElement(uid, facetId, elementId).catch(() => ({ element: {} }));
+    currentElement = resolved.element || {};
+  }
+
+  const next = computeUpdateSubfacetTargetHours(currentElement || {}, { targetHours });
+
+  const updated = await updateElementInFacet(uid, facetId, elementId, {
+    lockInTare: next.lockInTare,
+  });
+
+  return {
+    element: updated,
+    lockInTare: next.lockInTare,
+  };
+}
+
+

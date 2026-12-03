@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useLayoutEffect, useCallback } from 'react
 import useFacets from '@/hooks/useFacets';
 import useTasks from '@/hooks/useTasks';
 import CampusSyncPanel from '@/components/account/CampusSyncPanel';
+import SubfacetLockInTimeSection from '@/components/account/SubfacetLockInTimeSection';
 import {
   LevelShapeIcon,
   Cyan3DCylinderBar,
@@ -74,6 +75,8 @@ export default function FacetsWorkspace() {
     addElement,
     updateElement,
     removeElement,
+    tareLockInTime,
+    updateLockInGoal,
     addManualTicket,
   } = useFacets();
 
@@ -93,13 +96,13 @@ export default function FacetsWorkspace() {
     syncCalendarEvents,
   } = useTasks();
 
-  // Active Main View Tab: 'facets' | 'progress'
+  // Active Main View Tab: 'facets' | 'progress' | 'time'
   const [activeTab, setActiveTab] = useState('facets');
 
   // Dual-layer clip-path indicator measurement for primary tabs
   const tabsContainerRef = useRef(null);
   const tabBtnRefs = useRef({});
-  const [tabClipInset, setTabClipInset] = useState('inset(4px 50% 4px 4px round 9999px)');
+  const [tabClipInset, setTabClipInset] = useState('inset(4px 66% 4px 4px round 9999px)');
 
   const updateTabIndicator = useCallback(() => {
     const container = tabsContainerRef.current;
@@ -127,7 +130,7 @@ export default function FacetsWorkspace() {
   const [activeFacetId, setActiveFacetId] = useState(null);
   const didApplyUrlDimRef = useRef(false);
 
-  // Sync deep-linked ?dimension=<id> query parameter without Suspense
+  // Sync deep-linked ?dimension=<id> or ?tab=time query parameter without Suspense
   useEffect(() => {
     if (
       didApplyUrlDimRef.current ||
@@ -138,9 +141,12 @@ export default function FacetsWorkspace() {
     }
     const params = new URLSearchParams(window.location.search);
     const dimId = params.get('dimension');
+    const tabParam = params.get('tab');
     if (dimId && facets.some((f) => f.id === dimId)) {
       setActiveFacetId(dimId);
       setActiveTab('facets');
+    } else if (tabParam === 'time' || tabParam === 'progress' || tabParam === 'facets') {
+      setActiveTab(tabParam);
     }
     didApplyUrlDimRef.current = true;
   }, [facets]);
@@ -642,7 +648,11 @@ export default function FacetsWorkspace() {
       <div className="ygt-enter flex flex-col sm:flex-row sm:items-center justify-between pb-8 border-b border-neutral-200/80 dark:border-neutral-800/80 gap-6">
         <div>
           <h1 className="text-2xl sm:text-3xl font-heading font-black uppercase tracking-tight text-neutral-950 dark:text-white">
-            {activeTab === 'facets' ? translate('Áreas & Elementos') : translate('Progreso & Compromiso Real')}
+            {activeTab === 'facets'
+              ? translate('Áreas & Elementos')
+              : activeTab === 'time'
+              ? translate('Tiempo en Lock in')
+              : translate('Progreso & Compromiso Real')}
           </h1>
         </div>
 
@@ -672,6 +682,17 @@ export default function FacetsWorkspace() {
             >
               {translate('Progreso')} ({tasks.length})
             </button>
+            <button
+              ref={(el) => {
+                tabBtnRefs.current.time = el;
+              }}
+              type="button"
+              onClick={() => setActiveTab('time')}
+              data-testid="facets-time-tab-btn"
+              className="no-tactile-transform relative z-10 flex-1 sm:flex-initial text-center px-4 py-2 rounded-full text-xs font-heading font-bold uppercase tracking-wider text-neutral-600 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white transition-colors duration-200 cursor-pointer tabular-nums"
+            >
+              {translate('Tiempo')}
+            </button>
 
             <div
               aria-hidden="true"
@@ -683,6 +704,9 @@ export default function FacetsWorkspace() {
               </span>
               <span className="flex-1 sm:flex-initial text-center px-4 py-2 rounded-full text-xs font-heading font-bold uppercase tracking-wider text-white dark:text-neutral-950 tabular-nums whitespace-nowrap">
                 {translate('Progreso')} ({tasks.length})
+              </span>
+              <span className="flex-1 sm:flex-initial text-center px-4 py-2 rounded-full text-xs font-heading font-bold uppercase tracking-wider text-white dark:text-neutral-950 tabular-nums whitespace-nowrap">
+                {translate('Tiempo')}
               </span>
             </div>
           </div>
@@ -698,7 +722,7 @@ export default function FacetsWorkspace() {
                 <Plus className="w-3.5 h-3.5" />
               </span>
             </button>
-          ) : (
+          ) : activeTab === 'progress' ? (
             <div className="flex items-center gap-2.5 w-full sm:w-auto">
               <button
                 type="button"
@@ -722,7 +746,7 @@ export default function FacetsWorkspace() {
                 </span>
               </button>
             </div>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -1847,6 +1871,20 @@ export default function FacetsWorkspace() {
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* VISTA 3: CONTADOR EXCLUSIVO DE TIEMPO LOCK IN POR SUBFACETA    */}
+      {/* ============================================================== */}
+      {activeTab === 'time' && (
+        <div className="ygt-enter">
+          <SubfacetLockInTimeSection
+            facets={facets}
+            onTareTime={tareLockInTime}
+            onUpdateGoal={updateLockInGoal}
+            isLoadingFacets={isFacetsLoading}
+          />
         </div>
       )}
 
